@@ -128,7 +128,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 ## 📄 License, Code Signing Policy & Attribution
 
 ### Code Signing Policy
-- **Signing program:** Free open-source code signing is intended to be provided by **[SignPath.io](https://signpath.io/)**, certificate by **[SignPath Foundation](https://signpath.org/)** *(enrollment in progress; initial `v0.1.0-beta` artifacts use a local self-signed SHA-256 certificate verified via `SHA256SUMS.txt`)*.
+- **Signing status:** Current `v0.1.0-beta` executables (`Capri.exe`, `Capri-Win-*-Setup.exe`) are signed with a local self-signed SHA-256 certificate and published with `SHA256SUMS.txt`. Trusted CA code signing (via GitHub Actions / SignPath or an equivalent CA certificate) is planned as the project grows.
 - **Build & roles:** Official release artifacts (`Capri.exe`, `Capri-Win-*-Setup.exe`) are built reproducibly via GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) from tested commits on `main`. Only repository maintainers / committers (`clearbranch0123`) are authorized to trigger release builds and approve signing requests.
 - **Privacy policy:** Capri for Windows 11 collects **zero telemetry and zero analytics**. Chat history, memory, and API keys stay locally in `%APPDATA%\Capri` and are never transmitted to any external server unless the user explicitly configures an opt-in cloud provider or web/MCP tool (see full policy in [`SECURITY.md`](SECURITY.md#code-signing-policy)).
 

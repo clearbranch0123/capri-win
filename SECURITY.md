@@ -52,5 +52,5 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 - Official Windows release artifacts (`Capri.exe` and `Capri-Win-*-Setup.exe`) are built reproducibly via GitHub Actions (`.github/workflows/release.yml`) from commits on `main` that pass the full automated test suite (`.github/workflows/ci.yml`).
 - Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and approve code-signing requests.
-- Public release binaries are intended to use **free open-source code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)** once enrolled (initial `v0.1.0-beta` artifacts use a self-signed SHA-256 certificate verified via `SHA256SUMS.txt`).
+- Current beta artifacts (`v0.1.0-beta`) use a local self-signed SHA-256 certificate verified via `SHA256SUMS.txt`. Trusted CA code signing via GitHub Actions (e.g. SignPath or an equivalent CA certificate) is planned for future releases as the project grows.
 - **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.
