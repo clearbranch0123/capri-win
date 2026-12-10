@@ -1,0 +1,5346 @@
+from __future__ import annotations
+
+import asyncio
+import html
+import json
+import logging
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections import OrderedDict
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import (
+    QEvent,
+    QPoint,
+    QRectF,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import (
+    QAction,
+    QBrush,
+    QColor,
+    QCursor,
+    QIcon,
+    QKeyEvent,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+    QShortcut,
+)
+from PySide6.QtNetwork import QLocalServer
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSlider,
+    QSystemTrayIcon,
+    QTabWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextBrowser,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import __codename__, __version__
+from ..core.agent import AgentEvent, CapriAgent
+from ..core.config import (
+    PROVIDER_DEFAULTS,
+    USER_CONFIG_DIR,
+    AppConfig,
+    delete_env_value,
+    get_user_config_dir,
+    is_local_llm_endpoint,
+    load_config,
+    provider_env_key_name,
+    save_config,
+    update_env_value,
+)
+from ..core.emotions import EmotionEngine
+from ..core.memory import (
+    CATEGORIES,
+    CATEGORY_LABELS,
+    RETENTION_MODES,
+    MemoryCandidate,
+    MemoryEntry,
+    MemoryStore,
+    memory_payload_contains_secret,
+)
+from ..core.models import fetch_available_models, format_models_list, resolve_model_name
+from ..core.prompts import get_system_prompt
+from ..core.sessions import SessionRecord, TurnRecord
+from ..tools.desktop import capri_self_control, focus_window, get_system_status, list_windows
+from ..tools.memory import add_memory, clear_all_memories, delete_memory, load_memories
+from ..tools.registry import registry
+from .client import notify_avatar, notify_avatar_locomotion, send_avatar_control
+from .i18n import (
+    category_label,
+    format_active_tools,
+    format_facts,
+    format_rounds,
+    is_english_ui,
+    mood_label,
+    resolve_ui_lang,
+    tr_ui,
+)
+from .icons import get_app_icon, get_icon, render_svg_pixmap
+from .motion import MotionController, MotionTokens
+from .theme import (
+    COLORS,
+    METRICS,
+    TYPE,
+    apply_dark_palette,
+    button_danger_qss,
+    button_ghost_qss,
+    button_primary_qss,
+    button_secondary_qss,
+    crimson_cta_qss,
+    dialog_base_qss,
+    input_qss,
+    markdown_document_css,
+    menu_qss,
+    message_box_qss,
+    scrollbar_qss,
+    table_qss,
+)
+from .widgets import (
+    AttachmentStripWidget,
+    AudioWaveVisualizer,
+    CapriSignalMark,
+    ClickableOverlay,
+    CodeBlockWidget,
+    ComposerCapsuleFrame,
+    ComposerTextEdit,
+    CrimsonEdgeCard,
+    ElidingLabel,
+    FlowLayout,
+    MarkdownMessageBrowser,
+    SegmentedEngramBar,
+    UserMonogramBadge,
+    WelcomeCanvas,
+    split_markdown_blocks,
+)
+
+logger = logging.getLogger(__name__)
+from ..core.resources import get_assets_dir
+
+ASSETS_DIR = get_assets_dir()
+
+
+def _clean_stage_label(label: str) -> str:
+    """Strip trailing colored emoji glyphs for clean Crimson Graphite UI chrome on Windows 11."""
+    clean = (label or "").rstrip(" ⚙️⚡❄️🤍").strip()
+    return clean or (label or "")
+
+
+def get_cyberdeck_ipc_socket_path() -> str:
+    """Return per-user Windows Named Pipe name for single-instance & hotkey IPC."""
+    from .avatar_ipc import get_cyberdeck_pipe_name
+    return get_cyberdeck_pipe_name()
+
+
+def send_cyberdeck_ipc(cmd: str, socket_path: Optional[str] = None, timeout: float = 0.4) -> bool:
+    """Send a lightweight JSON command ('toggle'|'show'|'hide'|'ask'|'quit') to a running Cyberdeck."""
+    from .client import send_cyberdeck_command
+    return send_cyberdeck_command(cmd, socket_path=socket_path, timeout=timeout)
+
+
+from .deck.chat_card import (  # noqa: E402
+    ChatMessageCard,
+    _format_rounds_ru,
+    fade_in_card,
+    play_ui_sound,
+)
+
+
+from .deck.workers import (  # noqa: E402
+    _ACTIVE_QTHREADS,
+    APIKeyCheckWorker,
+    AgentWorker,
+    MCPConnectWorker,
+    MicCalibrationWorker,
+    RegionCaptureWorker,
+    VoiceRecordWorker,
+    _track_qthread,
+    check_api_key_sync,
+)
+
+
+from .deck.dialogs import (  # noqa: E402
+    CapriChangelogDialog,
+    CapriFirstRunWizard,
+    CapriMemoryEditDialog,
+    CapriMemoryWorkbenchDialog,
+    CapriResetDialog,
+    CapriSessionsDialog,
+    CapriToolApprovalDialog,
+    _make_dialog_header,
+)
+
+
+from .deck.settings_dialog import CapriProviderSettingsDialog  # noqa: E402
+
+
+
+
+class CapriCyberdeckWindow(QWidget):
+    """
+    Main Cyberdeck desktop companion window — LIVING SIGNAL v2 redesign.
+    """
+
+    wake_text_signal = Signal(str)
+    wake_triggered_signal = Signal()
+    barge_in_triggered_signal = Signal()
+    barge_in_text_signal = Signal(str)
+
+    def __init__(self, config: AppConfig | None = None):
+        super().__init__()
+        self.config = config or load_config()
+        self.agent = CapriAgent(self.config)
+        self.emotions = self.agent.emotions
+        self.session_manager = self.agent.session_manager
+        self.motion = MotionController(
+            parent=self,
+            reduced_motion=bool(getattr(self.config.ui, "reduced_motion", False)),
+        )
+        self.current_user_card: Optional[ChatMessageCard] = None
+        self.current_response_card: Optional[ChatMessageCard] = None
+        self._response_has_content: bool = False
+        self.drag_position = QPoint()
+
+        self.thread: Optional[QThread] = None
+        self.worker: Optional[AgentWorker] = None
+        self.mcp_worker: Optional[MCPConnectWorker] = None
+        self.wake_listener = None
+        self.barge_in_monitor = None
+        self.avatar_proc: Optional[subprocess.Popen] = None
+        self._force_quit: bool = False
+        self._focus_gate_until: float = 0.0
+        self.tray_icon: Optional[QSystemTrayIcon] = None
+        self.ipc_server: Optional[QLocalServer] = None
+        self._ipc_socket_path: Optional[str] = None
+        self._hotkey_manager = None
+
+        self.current_tools_log: list[str] = []
+        self.current_thought_text = ""
+        self._composer_focused = False
+        self._composer_recording = False
+        self._stream_pending_text: Optional[str] = None
+        self._stream_flush_timer = QTimer(self)
+        self._stream_flush_timer.setSingleShot(True)
+        self._stream_flush_timer.timeout.connect(self._flush_stream_chunk)
+
+        self.wake_text_signal.connect(self._handle_wake_text)
+        self.wake_triggered_signal.connect(self._handle_wake_triggered)
+        self.barge_in_triggered_signal.connect(self._on_barge_in_triggered)
+        self.barge_in_text_signal.connect(self._handle_barge_in_text)
+
+        self._init_window()
+        self._init_ui()
+        self._init_timers()
+
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            self._init_tray_icon()
+            self.start_ipc_server()
+            self._init_global_hotkeys()
+
+        if getattr(self.config.ui, "avatar_enabled", True):
+            self._ensure_avatar_running()
+
+        if getattr(self.config.voice, "wake_word_enabled", False):
+            self._start_wake_listener()
+
+        # Restore active session turns or show intentional WelcomeCanvas when empty
+        active_sess_id = self.agent.current_session_id
+        turns = self.agent.session_manager.get_turns(active_sess_id, limit=50)
+        sess = self.agent.session_manager.get_session(active_sess_id)
+        sess_title = sess.title if sess else "Новый диалог"
+        self.lbl_active_session_title.setText(sess_title)
+        self.lbl_turn_counter.setText(_format_rounds_ru(len(turns)))
+
+        if turns:
+            self._populate_turns_ui(turns)
+        else:
+            self._refresh_welcome_canvas(context="startup")
+        self._update_welcome_visibility()
+        self._refresh_sidebar_sessions()
+
+        # Offer first-run setup wizard on real desktop launch when no API key is configured (skip for local Ollama/LM Studio)
+        if (
+            not (self.config.llm.api_key or "").strip()
+            and not is_local_llm_endpoint(self.config.llm.provider, self.config.llm.base_url)
+            and os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+        ):
+            QTimer.singleShot(250, self._show_first_run_wizard)
+
+    def _init_window(self):
+        self.setWindowTitle(f"CAPRI // LIVING SIGNAL v{__version__}")
+        self.setObjectName("capri-cyberdeck")
+        self.setWindowIcon(get_app_icon())
+        QApplication.setApplicationName("capri-cyberdeck")
+        QApplication.setDesktopFileName("capri-cyberdeck")
+
+        self.setMinimumSize(480, 360)
+        self.resize(1120, 720)
+
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setMouseTracking(True)
+        self.setAcceptDrops(True)
+        self._resize_margin = 5
+        self._corner_margin = 12
+
+    def _init_ui(self):
+        # Full-bleed split inside 1px painted outer hairline — zero double boxes
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(1, 1, 1, 1)
+        main_layout.setSpacing(0)
+
+        self.central_layout = QHBoxLayout()
+        self.central_layout.setContentsMargins(0, 0, 0, 0)
+        self.central_layout.setSpacing(0)
+
+        # ── LEFT NAVIGATION RAIL / DRAWER ─────────────────────────────
+        self.left_panel = QFrame(self)
+        self.left_panel.setObjectName("leftPanel")
+        self.left_panel.setMinimumWidth(0)
+        self.left_panel.setMinimumHeight(0)
+        self.left_panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        self.left_panel.setMaximumWidth(METRICS.sidebar_default)
+        self.left_panel.setStyleSheet(f"""
+            QFrame#leftPanel {{
+                background: {COLORS.nav};
+                border: none;
+                border-right: 1px solid {COLORS.border_hairline};
+                border-top-left-radius: 10px;
+                border-bottom-left-radius: 10px;
+            }}
+        """)
+        lp_layout = QVBoxLayout(self.left_panel)
+        lp_layout.setContentsMargins(12, 12, 12, 12)
+        lp_layout.setSpacing(8)
+        self.lp_layout = lp_layout
+
+        # Brand micro-header (hidden at compact heights < 520px to maximize session list room)
+        self.sidebar_brand_row = QWidget(self.left_panel)
+        brand_layout = QHBoxLayout(self.sidebar_brand_row)
+        brand_layout.setContentsMargins(2, 0, 2, 4)
+        brand_layout.setSpacing(8)
+
+        self.brand_mark = CapriSignalMark(
+            size=26,
+            avatar_enabled=bool(getattr(self.config.ui, "avatar_enabled", True)),
+            parent=self.sidebar_brand_row,
+        )
+        brand_layout.addWidget(self.brand_mark)
+
+        lbl_brand = QLabel("CAPRI")
+        lbl_brand.setStyleSheet(
+            f"color: {COLORS.text_primary}; font-family: {TYPE.display}; font-size: 14px; font-weight: 700; letter-spacing: 1.6px;"
+        )
+        brand_layout.addWidget(lbl_brand)
+        brand_layout.addStretch()
+
+        self.lbl_logo = QLabel(f"v{__version__}")
+        self.lbl_logo.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10.5px; font-weight: 600;"
+        )
+        brand_layout.addWidget(self.lbl_logo)
+
+        self.btn_rail_settings = QPushButton()
+        self.btn_rail_settings.setIcon(get_icon("settings", COLORS.text_muted, 14))
+        self.btn_rail_settings.setIconSize(QSize(14, 14))
+        self.btn_rail_settings.setFixedSize(26, 26)
+        self.btn_rail_settings.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_rail_settings.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_rail_settings.setToolTip("Настройки нейроядра и интерфейса")
+        self.btn_rail_settings.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.text_muted,
+                hover_text=COLORS.text_primary,
+                hover_bg=COLORS.surface_raised,
+                padding="0px",
+                radius=7,
+            )
+        )
+        self.btn_rail_settings.clicked.connect(self._show_provider_settings)
+        brand_layout.addWidget(self.btn_rail_settings)
+        lp_layout.addWidget(self.sidebar_brand_row)
+
+        # Primary CTA: New Chat (Signature Crimson Red accent + inline right-aligned Ctrl N keycap)
+        self.btn_new_session = QPushButton(tr_ui("Новый чат", "New Chat", self.config))
+        self.btn_new_session.setIcon(get_icon("plus", "#FFFFFF", 15, stroke_width=2.1))
+        self.btn_new_session.setIconSize(QSize(15, 15))
+        self.btn_new_session.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_new_session.setToolTip(
+            tr_ui("Начать новую чистую сессию диалога (/new, Ctrl+N)", "Start a clean new chat session (/new, Ctrl+N)", self.config)
+        )
+        self.btn_new_session.setFixedHeight(38)
+        self.btn_new_session.setStyleSheet(crimson_cta_qss("0px 12px", radius=11))
+        cta_badge_lay = QHBoxLayout(self.btn_new_session)
+        cta_badge_lay.setContentsMargins(0, 0, 10, 0)
+        cta_badge_lay.addStretch()
+        lbl_ctrl_n = QLabel("Ctrl N", self.btn_new_session)
+        lbl_ctrl_n.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        lbl_ctrl_n.setStyleSheet(
+            f"color: rgba(255, 255, 255, 0.72); font-family: {TYPE.mono}; font-size: 10px; font-weight: 600; background: transparent; border: none;"
+        )
+        cta_badge_lay.addWidget(lbl_ctrl_n)
+        self.btn_new_session.clicked.connect(self._start_new_session)
+        lp_layout.addWidget(self.btn_new_session)
+
+        # Full-history SQLite search input with right-aligned Ctrl K keycap
+        self.search_session_input = QLineEdit()
+        self.search_session_input.setPlaceholderText(tr_ui("Поиск диалогов...", "Search chats...", self.config))
+        self.search_session_input.addAction(
+            get_icon("search", COLORS.text_muted, 14),
+            QLineEdit.ActionPosition.LeadingPosition,
+        )
+        self.search_session_input.setClearButtonEnabled(True)
+        self.search_session_input.setFixedHeight(34)
+        self.search_session_input.setStyleSheet(input_qss("4px 46px 4px 8px", radius=10))
+        search_badge_lay = QHBoxLayout(self.search_session_input)
+        search_badge_lay.setContentsMargins(0, 0, 10, 0)
+        search_badge_lay.addStretch()
+        self._lbl_ctrl_k = QLabel("Ctrl K", self.search_session_input)
+        self._lbl_ctrl_k.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._lbl_ctrl_k.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10px; font-weight: 600; background: transparent; border: none;"
+        )
+        search_badge_lay.addWidget(self._lbl_ctrl_k)
+        self.search_session_input.textChanged.connect(
+            lambda txt: self._lbl_ctrl_k.setVisible(not bool(txt))
+        )
+        self.search_session_input.textChanged.connect(self._on_search_session_text_changed)
+        lp_layout.addWidget(self.search_session_input)
+
+        # Global keyboard shortcuts for quick navigation
+        self._shortcut_new_chat = QShortcut(QKeySequence("Ctrl+N"), self)
+        self._shortcut_new_chat.activated.connect(self._start_new_session)
+        self._shortcut_search = QShortcut(QKeySequence("Ctrl+K"), self)
+        self._shortcut_search.activated.connect(self._focus_session_search)
+
+        # Session history list (chat icons + Crimson Red active pill)
+        self.session_list_widget = QListWidget()
+        self.session_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.session_list_widget.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.session_list_widget.setIconSize(QSize(14, 14))
+        self.session_list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.session_list_widget.customContextMenuRequested.connect(self._on_session_context_menu)
+        self.session_list_widget.installEventFilter(self)
+        self.session_list_widget.setStyleSheet(f"""
+            QListWidget {{
+                background: transparent;
+                border: none;
+                color: {COLORS.text_secondary};
+                font-family: {TYPE.sans};
+                font-size: 12.5px;
+                outline: none;
+                padding: 2px 0px;
+            }}
+            QListWidget::item {{
+                padding: 7px 10px;
+                border-radius: 8px;
+                margin-bottom: 2px;
+                border-left: 2px solid transparent;
+            }}
+            QListWidget::item:hover {{
+                background: {COLORS.surface};
+                color: {COLORS.text_primary};
+            }}
+            QListWidget::item:selected {{
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 rgba(225, 45, 83, 0.24),
+                    stop:0.70 rgba(26, 29, 40, 0.88),
+                    stop:1 rgba(20, 23, 32, 0.55)
+                );
+                color: {COLORS.text_primary};
+                border-left: 2px solid {COLORS.crimson};
+                font-weight: 600;
+            }}
+            {scrollbar_qss(4)}
+        """)
+        self.session_list_widget.itemClicked.connect(self._on_sidebar_session_clicked)
+        self.session_list_widget.setMinimumHeight(60)
+        lp_layout.addWidget(self.session_list_widget, stretch=1)
+
+        # Hidden compatibility telemetry label
+        self.lbl_sys_info = QLabel()
+        self.lbl_sys_info.setVisible(False)
+        self._update_sys_info()
+        lp_layout.addWidget(self.lbl_sys_info)
+
+        # Unified Relic Engram telemetry card (icon-labeled live metrics, collapses at height < 520px)
+        hud_box = QFrame(self.left_panel)
+        self.hud_box = hud_box
+        hud_box.setObjectName("relicHud")
+        hud_box.setStyleSheet(f"""
+            QFrame#relicHud {{
+                background: {COLORS.surface_alt};
+                border: 1px solid {COLORS.border_subtle};
+                border-radius: 12px;
+            }}
+        """)
+        hb_layout = QVBoxLayout(hud_box)
+        hb_layout.setContentsMargins(12, 11, 12, 11)
+        hb_layout.setSpacing(7)
+
+        sync_row = QHBoxLayout()
+        sync_row.setSpacing(6)
+        lbl_syn_icon = QLabel()
+        lbl_syn_icon.setPixmap(get_icon("layers", COLORS.text_primary, 14).pixmap(14, 14))
+        sync_row.addWidget(lbl_syn_icon)
+
+        lbl_syn_header = QLabel(tr_ui("Энграмма", "Engram", self.config))
+        self.lbl_syn_header = lbl_syn_header
+        lbl_syn_header.setStyleSheet(
+            f"color: {COLORS.text_primary}; font-family: {TYPE.sans}; font-size: 12px; font-weight: 700;"
+        )
+        sync_row.addWidget(lbl_syn_header)
+        sync_row.addStretch()
+
+        self.lbl_engram_pct = QLabel("70%")
+        self.lbl_engram_pct.setStyleSheet(
+            f"color: {COLORS.signal_cyan}; font-family: {TYPE.mono}; font-size: 12px; font-weight: 700;"
+        )
+        sync_row.addWidget(self.lbl_engram_pct)
+        hb_layout.addLayout(sync_row)
+
+        self.bar_engram = SegmentedEngramBar(segments=5, parent=hud_box)
+        self.bar_engram.setFixedHeight(7)
+        hb_layout.addWidget(self.bar_engram)
+
+        stage_row = QHBoxLayout()
+        stage_row.setSpacing(6)
+        dot_stage = QLabel()
+        dot_stage.setFixedSize(7, 7)
+        dot_stage.setStyleSheet(f"background: {COLORS.signal_cyan}; border-radius: 3px; border: none;")
+        stage_row.addWidget(dot_stage)
+
+        self.lbl_stage = ElidingLabel(_clean_stage_label(self.emotions.get_relationship_stage_label(resolve_ui_lang(self.config))), hud_box)
+        self.lbl_stage.setStyleSheet(
+            f"color: {COLORS.text_primary}; font-family: {TYPE.sans}; font-size: 11px; font-weight: 600;"
+        )
+        stage_row.addWidget(self.lbl_stage, stretch=1)
+        hb_layout.addLayout(stage_row)
+
+        # Compact real telemetry rows with icons
+        live_grid = QGridLayout()
+        live_grid.setContentsMargins(0, 2, 0, 0)
+        live_grid.setHorizontalSpacing(6)
+        live_grid.setVerticalSpacing(4)
+
+        def _mk_icon_key(icon_name: str, txt: str) -> tuple[QWidget, QLabel]:
+            row_w = QWidget(hud_box)
+            row_w.setStyleSheet("background: transparent; border: none;")
+            rl = QHBoxLayout(row_w)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setSpacing(6)
+            ic = QLabel(row_w)
+            ic.setPixmap(get_icon(icon_name, COLORS.text_muted, 12).pixmap(12, 12))
+            rl.addWidget(ic)
+            lb = QLabel(txt, row_w)
+            lb.setStyleSheet(f"color: {COLORS.text_secondary}; font-family: {TYPE.sans}; font-size: 11px;")
+            rl.addWidget(lb)
+            rl.addStretch()
+            return row_w, lb
+
+        def _mk_metric_val(txt: str, color: str = COLORS.text_primary) -> QLabel:
+            lbl = QLabel(txt)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            lbl.setStyleSheet(
+                f"color: {color}; font-family: {TYPE.mono}; font-size: 10.5px; font-weight: 600;"
+            )
+            return lbl
+
+        self.lbl_metric_context = _mk_metric_val("0")
+        self.lbl_metric_memory = _mk_metric_val(format_facts(0, config=self.config))
+        self.lbl_metric_tools = _mk_metric_val(format_active_tools(0, config=self.config), COLORS.amber)
+
+        row_ctx, self.lbl_key_context = _mk_icon_key("cpu", tr_ui("Контекст", "Context", self.config))
+        row_mem, self.lbl_key_memory = _mk_icon_key("memory", tr_ui("Память", "Memory", self.config))
+        row_tls, self.lbl_key_tools = _mk_icon_key("terminal", tr_ui("Инструменты", "Tools", self.config))
+        live_grid.addWidget(row_ctx, 0, 0)
+        live_grid.addWidget(self.lbl_metric_context, 0, 1)
+        live_grid.addWidget(row_mem, 1, 0)
+        live_grid.addWidget(self.lbl_metric_memory, 1, 1)
+        live_grid.addWidget(row_tls, 2, 0)
+        live_grid.addWidget(self.lbl_metric_tools, 2, 1)
+        hb_layout.addLayout(live_grid)
+
+        # Compact emotional micro-footer inside Engram card (preserves lbl_mood, lbl_trust, lbl_irrit)
+        hud_sep = QFrame(hud_box)
+        hud_sep.setFixedHeight(1)
+        hud_sep.setStyleSheet(f"background: {COLORS.border_hairline}; border: none;")
+        hb_layout.addWidget(hud_sep)
+
+        self.lbl_mood = QLabel(tr_ui("Настроение: Игривое", "Mood: Playful", self.config))
+        self.lbl_mood.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.sans}; font-size: 10px;"
+        )
+        hb_layout.addWidget(self.lbl_mood)
+
+        metrics_row = QHBoxLayout()
+        metrics_row.setSpacing(6)
+        self.lbl_trust = QLabel(tr_ui("Доверие +25", "Trust +25", self.config))
+        self.lbl_trust.setStyleSheet(
+            f"color: {COLORS.mint}; font-family: {TYPE.mono}; font-size: 10px;"
+        )
+        self.lbl_irrit = QLabel(tr_ui("Шум 0%", "Noise 0%", self.config))
+        self.lbl_irrit.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10px;"
+        )
+        metrics_row.addWidget(self.lbl_trust)
+        metrics_row.addStretch()
+        metrics_row.addWidget(self.lbl_irrit)
+        hb_layout.addLayout(metrics_row)
+
+        lp_layout.addWidget(hud_box)
+
+        # Streamlined bottom utility dock (clean pill row + icon dock — compact & reachable at 360px)
+        nav_sep = QFrame()
+        nav_sep.setFixedHeight(1)
+        nav_sep.setStyleSheet(f"background: {COLORS.border_hairline}; border: none;")
+        lp_layout.addWidget(nav_sep)
+
+        primary_nav = QHBoxLayout()
+        primary_nav.setSpacing(6)
+        primary_nav.setContentsMargins(0, 0, 0, 0)
+
+        pill_nav_qss = f"""
+            QPushButton {{
+                background: {COLORS.surface_alt};
+                color: {COLORS.text_secondary};
+                border: 1px solid {COLORS.border_hairline};
+                border-radius: 8px;
+                padding: 5px 10px;
+                font-family: {TYPE.sans};
+                font-size: 11.5px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background: {COLORS.surface_raised};
+                border-color: {COLORS.border_interactive};
+                color: {COLORS.text_primary};
+            }}
+        """
+
+        self.btn_sessions = QPushButton(tr_ui("Сессии", "Sessions", self.config))
+        self.btn_sessions.setIcon(get_icon("sessions", COLORS.text_secondary, 13))
+        self.btn_sessions.setIconSize(QSize(13, 13))
+        self.btn_sessions.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_sessions.setToolTip(tr_ui("Архив и резервные копии диалогов (/sessions)", "Chat history & backups (/sessions)", self.config))
+        self.btn_sessions.setStyleSheet(pill_nav_qss)
+        self.btn_sessions.clicked.connect(self._show_sessions_dialog)
+        primary_nav.addWidget(self.btn_sessions, stretch=1)
+
+        self.btn_memory_wb = QPushButton(tr_ui("Память", "Memory", self.config))
+        self.btn_memory_wb.setIcon(get_icon("memory", COLORS.text_secondary, 13))
+        self.btn_memory_wb.setIconSize(QSize(13, 13))
+        self.btn_memory_wb.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_memory_wb.setToolTip("Memory Workbench — банк долговременной памяти (/memory)")
+        self.btn_memory_wb.setStyleSheet(pill_nav_qss)
+        self.btn_memory_wb.clicked.connect(self._show_memory_workbench)
+        primary_nav.addWidget(self.btn_memory_wb, stretch=1)
+        lp_layout.addLayout(primary_nav)
+
+        # Compact horizontal icon-utility dock at the very bottom
+        icon_dock = QHBoxLayout()
+        icon_dock.setContentsMargins(2, 2, 2, 0)
+        icon_dock.setSpacing(6)
+
+        dock_icon_qss = button_ghost_qss(
+            text_color=COLORS.text_muted,
+            hover_text=COLORS.text_primary,
+            hover_bg=COLORS.surface_raised,
+            padding="0px",
+            radius=8,
+        )
+
+        self.btn_changelog = QPushButton()
+        self.btn_changelog.setIcon(get_icon("changelog", COLORS.text_muted, 15))
+        self.btn_changelog.setIconSize(QSize(15, 15))
+        self.btn_changelog.setFixedSize(32, 30)
+        self.btn_changelog.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_changelog.setToolTip("Хроника обновлений (CHANGELOG.md)")
+        self.btn_changelog.setStyleSheet(dock_icon_qss)
+        self.btn_changelog.clicked.connect(self._show_changelog)
+        icon_dock.addWidget(self.btn_changelog)
+
+        btn_dock_relic = QPushButton()
+        btn_dock_relic.setIcon(get_icon("layers", COLORS.text_muted, 15))
+        btn_dock_relic.setIconSize(QSize(15, 15))
+        btn_dock_relic.setFixedSize(32, 30)
+        btn_dock_relic.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        btn_dock_relic.setToolTip(tr_ui("Открыть панель Relic Construct", "Open Relic Construct Dashboard", self.config))
+        btn_dock_relic.setStyleSheet(dock_icon_qss)
+        btn_dock_relic.clicked.connect(self._open_relic_dashboard)
+        self.btn_dock_relic = btn_dock_relic
+        icon_dock.addWidget(btn_dock_relic)
+
+        self.btn_lang_toggle = QPushButton(resolve_ui_lang(self.config).upper())
+        self.btn_lang_toggle.setFixedSize(36, 28)
+        self.btn_lang_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_lang_toggle.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_lang_toggle.setToolTip(
+            tr_ui(
+                "Сменить язык интерфейса: Русский ↔ English (/lang)",
+                "Switch UI language: English ↔ Русский (/lang)",
+                self.config,
+            )
+        )
+        self.btn_lang_toggle.setStyleSheet(f"""
+            QPushButton {{
+                background: {COLORS.surface_alt};
+                color: {COLORS.text_secondary};
+                border: 1px solid {COLORS.border_subtle};
+                border-radius: 7px;
+                font-family: {TYPE.mono};
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                padding: 0px;
+            }}
+            QPushButton:hover {{
+                background: {COLORS.signal_cyan_soft};
+                color: {COLORS.signal_cyan};
+                border-color: {COLORS.signal_cyan_border};
+            }}
+        """)
+        self.btn_lang_toggle.clicked.connect(self._toggle_ui_language_clicked)
+        icon_dock.addWidget(self.btn_lang_toggle)
+
+        icon_dock.addStretch()
+
+        self.btn_reset = QPushButton()
+        self.btn_reset.setIcon(get_icon("reset", COLORS.text_muted, 14))
+        self.btn_reset.setIconSize(QSize(14, 14))
+        self.btn_reset.setFixedSize(32, 30)
+        self.btn_reset.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_reset.setToolTip("Сбросить энграмму и эмоциональное состояние (/reset)")
+        self.btn_reset.setStyleSheet(button_danger_qss(filled=False, padding="0px", radius=8))
+        self.btn_reset.clicked.connect(self._prompt_reset_capri)
+        icon_dock.addWidget(self.btn_reset)
+
+        self.btn_quit = QPushButton()
+        self.btn_quit.setIcon(get_icon("power", COLORS.crimson, 15))
+        self.btn_quit.setIconSize(QSize(15, 15))
+        self.btn_quit.setFixedSize(32, 30)
+        self.btn_quit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_quit.setToolTip("Полностью выключить Капри (закрыть окно, трей и аватар)")
+        self.btn_quit.setStyleSheet(button_danger_qss(filled=False, padding="0px", radius=8))
+        self.btn_quit.clicked.connect(self._quit_application)
+        icon_dock.addWidget(self.btn_quit)
+
+        lp_layout.addLayout(icon_dock)
+
+        self.central_layout.addWidget(self.left_panel)
+
+        self._sidebar_expanded = True
+        self._drawer_open = False
+
+        # ── RIGHT MAIN WORKSPACE ──────────────────────────────────────
+        self.workspace_panel = QWidget(self)
+        self.workspace_panel.setObjectName("workspacePanel")
+        self.workspace_panel.setStyleSheet("QWidget#workspacePanel { background: transparent; }")
+        right_panel = QVBoxLayout(self.workspace_panel)
+        right_panel.setContentsMargins(0, 0, 0, 0)
+        right_panel.setSpacing(0)
+
+        # Calm frameless Windows 11 header row
+        self.header_bar = QFrame(self.workspace_panel)
+        self.header_bar.setObjectName("headerBar")
+        self.header_bar.setFixedHeight(METRICS.header_height)
+        self.header_bar.setStyleSheet(f"""
+            QFrame#headerBar {{
+                background: transparent;
+                border: none;
+                border-bottom: 1px solid {COLORS.border_hairline};
+            }}
+        """)
+        top_bar = QHBoxLayout(self.header_bar)
+        top_bar.setContentsMargins(12, 0, 12, 0)
+        top_bar.setSpacing(8)
+
+        self.btn_toggle_sidebar = QPushButton()
+        self.btn_toggle_sidebar.setIcon(get_icon("sidebar", COLORS.text_secondary, 16))
+        self.btn_toggle_sidebar.setIconSize(QSize(16, 16))
+        self.btn_toggle_sidebar.setFixedSize(34, 34)
+        self.btn_toggle_sidebar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_toggle_sidebar.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_toggle_sidebar.setToolTip("Показать / скрыть навигацию")
+        self.btn_toggle_sidebar.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.text_secondary,
+                hover_text=COLORS.text_primary,
+                hover_bg=COLORS.surface,
+                padding="0px",
+                radius=8,
+            )
+        )
+        self.btn_toggle_sidebar.clicked.connect(self._toggle_sidebar)
+        top_bar.addWidget(self.btn_toggle_sidebar)
+
+        self.lbl_active_session_title = ElidingLabel("Новый диалог")
+        self.lbl_active_session_title.setStyleSheet(f"""
+            color: {COLORS.text_primary};
+            font-family: {TYPE.sans};
+            font-size: 13.5px;
+            font-weight: 600;
+        """)
+        top_bar.addWidget(self.lbl_active_session_title, stretch=1)
+
+        self.lbl_turn_counter = QLabel("0 раундов")
+        self.lbl_turn_counter.setVisible(False)
+
+        self.btn_mode = QPushButton()
+        self.btn_mode.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mode.setToolTip("Переключить режим компаньона (Normal / Focus / Playful / Quiet)")
+        self.btn_mode.setFixedHeight(30)
+        self.btn_mode.clicked.connect(self._cycle_mode)
+        self._refresh_mode_button()
+        top_bar.addWidget(self.btn_mode)
+
+        self.lbl_status_chip = QPushButton("● Online")
+        self.lbl_status_chip.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.lbl_status_chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.lbl_status_chip.setFixedHeight(28)
+        self.lbl_status_chip.setToolTip("Статус / Game Mode (клик — переключить Авто / Вкл / Выкл)")
+        self.lbl_status_chip.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px; "
+            f"color: {COLORS.signal_cyan}; font-family: {TYPE.mono}; font-size: 11px; font-weight: 600; padding: 0px 8px; }}"
+            f"QPushButton:hover {{ background: {COLORS.surface_raised}; border-color: {COLORS.border_subtle}; }}"
+        )
+        self.lbl_status_chip.clicked.connect(self._cycle_game_mode_from_ui)
+        top_bar.addWidget(self.lbl_status_chip)
+
+        # Clean separator before right-hand icon action cluster
+        hdr_sep = QFrame(self.header_bar)
+        hdr_sep.setFixedSize(1, 18)
+        hdr_sep.setStyleSheet(f"background: {COLORS.border_subtle}; border: none;")
+        top_bar.addWidget(hdr_sep)
+
+        prov_name = (self.config.llm.provider or "GROQ").upper()
+        self.btn_provider = QPushButton(prov_name)
+        self.btn_provider.setIcon(get_icon("cpu", COLORS.text_secondary, 13))
+        self.btn_provider.setIconSize(QSize(13, 13))
+        self.btn_provider.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_provider.setToolTip("Настройки нейроядра, модели и Reduced Motion")
+        self.btn_provider.setFixedHeight(30)
+        self.btn_provider.setStyleSheet(f"""
+            QPushButton {{
+                background: {COLORS.surface_alt};
+                color: {COLORS.text_secondary};
+                border: 1px solid {COLORS.border_hairline};
+                border-radius: 9px;
+                padding: 0px 10px;
+                font-family: {TYPE.mono};
+                font-size: 10.5px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: {COLORS.surface_raised};
+                border-color: {COLORS.border_interactive};
+                color: {COLORS.text_primary};
+            }}
+            QPushButton:focus {{
+                border-color: {COLORS.focus_ring};
+            }}
+        """)
+        self.btn_provider.clicked.connect(self._show_provider_settings)
+        top_bar.addWidget(self.btn_provider)
+
+        self.btn_relic_hud = QPushButton()
+        self.btn_relic_hud.setIcon(get_icon("layers", COLORS.text_secondary, 15))
+        self.btn_relic_hud.setIconSize(QSize(15, 15))
+        self.btn_relic_hud.setFixedSize(32, 32)
+        self.btn_relic_hud.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_relic_hud.setToolTip("Открыть панель Relic Construct")
+        self.btn_relic_hud.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.text_secondary,
+                hover_text=COLORS.signal_cyan,
+                hover_bg=COLORS.surface_raised,
+                padding="0px",
+                radius=8,
+            )
+        )
+        self.btn_relic_hud.clicked.connect(self._open_relic_dashboard)
+        top_bar.addWidget(self.btn_relic_hud)
+
+        self.btn_quick_ask = QPushButton()
+        self.btn_quick_ask.setIcon(get_icon("zap", COLORS.crimson, 15))
+        self.btn_quick_ask.setIconSize(QSize(15, 15))
+        self.btn_quick_ask.setFixedSize(32, 32)
+        self.btn_quick_ask.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_quick_ask.setToolTip("Быстрый вопрос — компактный мини-бар (Ctrl+Alt+Space)")
+        self.btn_quick_ask.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.crimson,
+                hover_text=COLORS.text_primary,
+                hover_bg=COLORS.crimson_soft,
+                padding="0px",
+                radius=8,
+            )
+        )
+        self.btn_quick_ask.clicked.connect(self._toggle_quick_ask)
+        top_bar.addWidget(self.btn_quick_ask)
+
+        # Compatibility hidden version button (accessible in sidebar & overflow menu)
+        self.btn_ver = QPushButton(f"v{__version__}")
+        self.btn_ver.setVisible(False)
+        self.btn_ver.clicked.connect(self._show_changelog)
+
+        self.btn_more = QPushButton()
+        self.btn_more.setIcon(get_icon("more", COLORS.text_secondary, 16))
+        self.btn_more.setIconSize(QSize(16, 16))
+        self.btn_more.setFixedSize(32, 32)
+        self.btn_more.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_more.setToolTip("Статус, анимации и дополнительные действия")
+        self.btn_more.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.text_secondary,
+                hover_text=COLORS.text_primary,
+                hover_bg=COLORS.surface,
+                padding="0px",
+                radius=8,
+            )
+        )
+        self.btn_more.clicked.connect(self._open_overflow_menu)
+        top_bar.addWidget(self.btn_more)
+
+        win_sep = QFrame(self.header_bar)
+        win_sep.setFixedSize(1, 16)
+        win_sep.setStyleSheet(f"background: {COLORS.border_subtle}; border: none;")
+        top_bar.addWidget(win_sep)
+
+        win_ctrl_qss = button_ghost_qss(
+            text_color=COLORS.text_muted,
+            hover_text=COLORS.text_primary,
+            hover_bg=COLORS.surface_raised,
+            padding="0px",
+            radius=8,
+        )
+
+        self.btn_minimize = QPushButton()
+        self.btn_minimize.setIcon(get_icon("minimize", COLORS.text_muted, 14))
+        self.btn_minimize.setIconSize(QSize(14, 14))
+        self.btn_minimize.setFixedSize(30, 30)
+        self.btn_minimize.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_minimize.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_minimize.setToolTip("Свернуть окно")
+        self.btn_minimize.setStyleSheet(win_ctrl_qss)
+        self.btn_minimize.clicked.connect(self.showMinimized)
+        top_bar.addWidget(self.btn_minimize)
+
+        self.btn_maximize = QPushButton()
+        self.btn_maximize.setIcon(get_icon("maximize", COLORS.text_muted, 13))
+        self.btn_maximize.setIconSize(QSize(13, 13))
+        self.btn_maximize.setFixedSize(30, 30)
+        self.btn_maximize.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_maximize.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_maximize.setToolTip("Развернуть / восстановить окно")
+        self.btn_maximize.setStyleSheet(win_ctrl_qss)
+        self.btn_maximize.clicked.connect(self._toggle_maximize_restore)
+        top_bar.addWidget(self.btn_maximize)
+
+        self.btn_close = QPushButton()
+        self.btn_close.setIcon(get_icon("close", COLORS.text_muted, 15))
+        self.btn_close.setIconSize(QSize(15, 15))
+        self.btn_close.setFixedSize(30, 30)
+        self.btn_close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_close.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_close.setToolTip("Закрыть окно")
+        self.btn_close.setStyleSheet(
+            button_ghost_qss(
+                text_color=COLORS.text_muted,
+                hover_text=COLORS.coral,
+                hover_bg=COLORS.coral_soft,
+                padding="0px",
+                radius=8,
+            )
+        )
+        self.btn_close.clicked.connect(self.close)
+        top_bar.addWidget(self.btn_close)
+
+        right_panel.addWidget(self.header_bar)
+
+        # Conversation scroll surface (borderless canvas — dominant visual weight)
+        self.scroll_area = QScrollArea(self.workspace_panel)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setStyleSheet(f"""
+            QScrollArea {{
+                background: transparent;
+                border: none;
+            }}
+            {scrollbar_qss(6)}
+        """)
+
+        scroll_content = QWidget()
+        scroll_content.setMinimumWidth(0)
+        scroll_content.setStyleSheet("background: transparent;")
+        sc_layout = QHBoxLayout(scroll_content)
+        sc_layout.setContentsMargins(28, 0, 28, 0)
+        sc_layout.addStretch(1)
+        self._sc_layout = sc_layout
+
+        self.chat_container = QWidget(scroll_content)
+        self.chat_container.setMinimumWidth(0)
+        self.chat_container.setMaximumWidth(METRICS.column_max_width)
+        self.chat_container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.chat_container.setStyleSheet("background: transparent;")
+        self.chat_layout = QVBoxLayout(self.chat_container)
+        self.chat_layout.setContentsMargins(6, 14, 6, 12)
+        self.chat_layout.setSpacing(6)
+
+        self.welcome_canvas = WelcomeCanvas(
+            avatar_enabled=bool(getattr(self.config.ui, "avatar_enabled", True)),
+            parent=self.chat_container,
+        )
+        self.welcome_canvas.suggestion_triggered.connect(self._on_welcome_suggestion)
+        self.chat_layout.addWidget(self.welcome_canvas)
+        self.chat_layout.addStretch(1)
+
+        sc_layout.addWidget(self.chat_container, 100)
+        sc_layout.addStretch(1)
+
+        self.scroll_area.setWidget(scroll_content)
+        right_panel.addWidget(self.scroll_area, stretch=1)
+
+        # ── COMPOSER AREA (aligned to shared fluid conversation column) ─────
+        composer_outer = QHBoxLayout()
+        composer_outer.setContentsMargins(28, 4, 28, 16)
+        composer_outer.setSpacing(0)
+        composer_outer.addStretch(1)
+        self._composer_outer = composer_outer
+
+        composer_col = QWidget(self.workspace_panel)
+        composer_col.setMinimumWidth(0)
+        composer_col.setMaximumWidth(METRICS.column_max_width)
+        composer_col.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.composer_col = composer_col
+        composer_col_layout = QVBoxLayout(composer_col)
+        composer_col_layout.setContentsMargins(0, 0, 0, 0)
+        composer_col_layout.setSpacing(8)
+
+        # State-driven AudioWaveVisualizer (aligned to composer, hidden in idle!)
+        self.visualizer = AudioWaveVisualizer(
+            parent=composer_col,
+            reduced_motion=self.motion.reduced_motion,
+        )
+        composer_col_layout.addWidget(self.visualizer)
+
+        # User-controlled Pending Memory Candidate approval bar (hidden when queue is empty)
+        self.memory_candidate_bar = QFrame(composer_col)
+        self.memory_candidate_bar.setObjectName("MemoryCandidateBar")
+        self.memory_candidate_bar.setStyleSheet(f"""
+            QFrame#MemoryCandidateBar {{
+                background: {COLORS.surface_raised};
+                border: 1px solid {COLORS.crimson};
+                border-radius: 12px;
+            }}
+        """)
+        mem_bar_layout = QHBoxLayout(self.memory_candidate_bar)
+        mem_bar_layout.setContentsMargins(12, 8, 10, 8)
+        mem_bar_layout.setSpacing(8)
+
+        mem_text_col = QVBoxLayout()
+        mem_text_col.setContentsMargins(0, 0, 0, 0)
+        mem_text_col.setSpacing(2)
+
+        self.lbl_mem_cand_badge = QLabel("")
+        self.lbl_mem_cand_badge.setStyleSheet(
+            f"color: {COLORS.crimson}; font-family: {TYPE.mono}; font-size: 10px; font-weight: 700; border: none;"
+        )
+        self.lbl_mem_cand_text = QLabel("")
+        self.lbl_mem_cand_text.setWordWrap(True)
+        self.lbl_mem_cand_text.setStyleSheet(f"color: {COLORS.text_primary}; font-size: 12px; border: none;")
+        mem_text_col.addWidget(self.lbl_mem_cand_badge)
+        mem_text_col.addWidget(self.lbl_mem_cand_text)
+        mem_bar_layout.addLayout(mem_text_col, stretch=1)
+
+        self.btn_mem_approve = QPushButton(tr_ui("Запомнить", "Save", self.config))
+        self.btn_mem_approve.setMinimumHeight(28)
+        self.btn_mem_approve.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mem_approve.setStyleSheet(button_primary_qss("4px 11px"))
+        self.btn_mem_approve.clicked.connect(self._on_approve_pending_memory)
+        mem_bar_layout.addWidget(self.btn_mem_approve)
+
+        self.btn_mem_edit = QPushButton(tr_ui("Править", "Edit", self.config))
+        self.btn_mem_edit.setMinimumHeight(28)
+        self.btn_mem_edit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mem_edit.setStyleSheet(button_secondary_qss("4px 10px"))
+        self.btn_mem_edit.clicked.connect(self._on_edit_pending_memory)
+        mem_bar_layout.addWidget(self.btn_mem_edit)
+
+        self.btn_mem_reject = QPushButton(tr_ui("Отклонить", "Dismiss", self.config))
+        self.btn_mem_reject.setMinimumHeight(28)
+        self.btn_mem_reject.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mem_reject.setStyleSheet(button_danger_qss(filled=False, padding="4px 10px"))
+        self.btn_mem_reject.clicked.connect(self._on_reject_pending_memory)
+        mem_bar_layout.addWidget(self.btn_mem_reject)
+
+        self.memory_candidate_bar.setVisible(False)
+        composer_col_layout.addWidget(self.memory_candidate_bar)
+
+        # Sleek Composer Capsule with custom Crimson corner glow
+        self.composer_capsule = ComposerCapsuleFrame(composer_col)
+        capsule_layout = QVBoxLayout(self.composer_capsule)
+        capsule_layout.setContentsMargins(14, 10, 12, 10)
+        capsule_layout.setSpacing(6)
+        self.composer_capsule_layout = capsule_layout
+
+        self.attachment_strip = AttachmentStripWidget(self.composer_capsule)
+        capsule_layout.addWidget(self.attachment_strip)
+
+        self.input_field = ComposerTextEdit(self.composer_capsule, min_height=34, max_height=136)
+        self.input_field.setPlaceholderText(
+            tr_ui("Написать Капри...   / для команд", "Message Capri...   / for commands", self.config)
+        )
+        self.input_field.returnPressed.connect(self._send_message)
+        self.input_field.focusChanged.connect(self._on_composer_focus_changed)
+        self.input_field.voiceShortcutPressed.connect(self._toggle_voice_input)
+        self.input_field.filesDropped.connect(self._attach_file_paths)
+        self.input_field.imagePasted.connect(self._attach_pasted_image)
+        capsule_layout.addWidget(self.input_field)
+
+        toolbar_row = QHBoxLayout()
+        toolbar_row.setContentsMargins(0, 2, 0, 0)
+        toolbar_row.setSpacing(6)
+
+        composer_icon_qss = button_ghost_qss(
+            text_color=COLORS.text_secondary,
+            hover_text=COLORS.text_primary,
+            hover_bg=COLORS.surface_raised,
+            padding="0px",
+            radius=9,
+        )
+
+        self.btn_attach = QPushButton()
+        self.btn_attach.setIcon(get_icon("paperclip", COLORS.text_secondary, 16))
+        self.btn_attach.setIconSize(QSize(16, 16))
+        self.btn_attach.setFixedSize(34, 34)
+        self.btn_attach.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_attach.setToolTip("Прикрепить файл или изображение (Drag & Drop / Ctrl+V)")
+        self.btn_attach.setStyleSheet(composer_icon_qss)
+        self.btn_attach.clicked.connect(self._pick_attachments_dialog)
+        toolbar_row.addWidget(self.btn_attach)
+
+        self.btn_vision = QPushButton()
+        self.btn_vision.setIcon(get_icon("eye", COLORS.text_secondary, 16))
+        self.btn_vision.setIconSize(QSize(16, 16))
+        self.btn_vision.setFixedSize(34, 34)
+        self.btn_vision.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_vision.setToolTip("Посмотреть на экран через Vision AI (/look)")
+        self.btn_vision.setStyleSheet(composer_icon_qss)
+        self.btn_vision.clicked.connect(self._trigger_vision)
+        toolbar_row.addWidget(self.btn_vision)
+
+        self.btn_commands = QPushButton()
+        self.btn_commands.setIcon(get_icon("code", COLORS.text_secondary, 15))
+        self.btn_commands.setIconSize(QSize(15, 15))
+        self.btn_commands.setFixedSize(34, 34)
+        self.btn_commands.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_commands.setToolTip("Быстрые слэш-команды (/status, /gamemode, /media, /browser, /mcp, /doctor)")
+        self.btn_commands.setStyleSheet(composer_icon_qss)
+        self.btn_commands.clicked.connect(self._open_quick_commands_menu)
+        toolbar_row.addWidget(self.btn_commands)
+
+        hint_slot = QWidget(self.composer_capsule)
+        hint_slot.setMinimumWidth(0)
+        hint_slot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        hint_slot.setStyleSheet("background: transparent; border: none;")
+        hint_slot_layout = QHBoxLayout(hint_slot)
+        hint_slot_layout.setContentsMargins(4, 0, 4, 0)
+        hint_slot_layout.setSpacing(0)
+
+        self.lbl_composer_hint = ElidingLabel(
+            tr_ui(
+                "Enter — отправить · Shift+Enter — перенос · Ctrl+M — голос",
+                "Enter — send · Shift+Enter — newline · Ctrl+M — voice",
+                self.config,
+            )
+        )
+        self.lbl_composer_hint.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10px;"
+        )
+        hint_slot_layout.addWidget(self.lbl_composer_hint, stretch=1)
+        toolbar_row.addWidget(hint_slot, stretch=1)
+
+        self.btn_mic = QPushButton()
+        self.btn_mic.setFixedSize(34, 34)
+        self.btn_mic.setIconSize(QSize(16, 16))
+        self.btn_mic.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_mic.clicked.connect(self._toggle_voice_input)
+        toolbar_row.addWidget(self.btn_mic)
+
+        self.btn_send = QPushButton()
+        self.btn_send.setFixedSize(44, 34)
+        self.btn_send.setIconSize(QSize(16, 16))
+        self.btn_send.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_send.clicked.connect(self._on_send_button_clicked)
+        toolbar_row.addWidget(self.btn_send)
+
+        capsule_layout.addLayout(toolbar_row)
+        composer_col_layout.addWidget(self.composer_capsule)
+
+        composer_outer.addWidget(composer_col, 100)
+        composer_outer.addStretch(1)
+        right_panel.addLayout(composer_outer)
+
+        self.central_layout.addWidget(self.workspace_panel, stretch=1)
+        main_layout.addLayout(self.central_layout)
+
+        # Drawer backdrop for compact widths (< 1000px)
+        self.drawer_backdrop = ClickableOverlay(self)
+        self.drawer_backdrop.clicked.connect(self._close_drawer)
+
+        self._reset_mic_button()
+        self._reset_send_button()
+        self._apply_composer_state()
+        self._refresh_memory_candidate_bar()
+        self.refresh_stats()
+
+    def _refresh_memory_candidate_bar(self):
+        if not hasattr(self, "memory_candidate_bar"):
+            return
+        mem_store = getattr(self.agent, "memory_store", None)
+        pending = mem_store.list_pending() if mem_store is not None else []
+        if not pending:
+            self.memory_candidate_bar.setVisible(False)
+            return
+        cand = pending[0]
+        lang = resolve_ui_lang(self.config)
+        ret_lbl = (
+            tr_ui("ВРЕМЕННО 72Ч", "72H TEMP", lang=lang)
+            if cand.retention == "ephemeral"
+            else tr_ui("ПОСТОЯННО", "PERMANENT", lang=lang)
+        )
+        cat_lbl = category_label(cand.category, CATEGORY_LABELS, lang=lang)
+        hdr_prefix = tr_ui("ЗАПОМНИТЬ?", "REMEMBER?", lang=lang)
+        self.lbl_mem_cand_badge.setText(
+            f"{hdr_prefix} ({1}/{len(pending)}) · {ret_lbl} · {cat_lbl.upper()}"
+        )
+        self.lbl_mem_cand_text.setText(f"[{cand.key}]: {cand.fact}")
+        tooltip = f"ID: {cand.id}"
+        if cand.source_quote:
+            tooltip += f"\nИсточник: «{cand.source_quote}»"
+        self.memory_candidate_bar.setToolTip(tooltip)
+        self.memory_candidate_bar.setVisible(True)
+
+    def _on_memory_candidates(self, _candidates: list):
+        self._refresh_memory_candidate_bar()
+        self.refresh_stats()
+
+    def _on_approve_pending_memory(self):
+        mem_store = getattr(self.agent, "memory_store", None)
+        if mem_store is None:
+            return
+        pending = mem_store.list_pending()
+        if not pending:
+            self._refresh_memory_candidate_bar()
+            return
+        cand = pending[0]
+        entry = mem_store.approve_candidate(cand.id)
+        if entry is not None:
+            play_ui_sound("ui_click")
+        self._refresh_memory_candidate_bar()
+        self.refresh_stats()
+
+    def _on_edit_pending_memory(self):
+        mem_store = getattr(self.agent, "memory_store", None)
+        if mem_store is None:
+            return
+        pending = mem_store.list_pending()
+        if not pending:
+            self._refresh_memory_candidate_bar()
+            return
+        cand = pending[0]
+        dlg = CapriMemoryEditDialog(self, candidate=cand)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            data = dlg.get_data()
+            mem_store.approve_candidate(
+                cand.id,
+                key=data["key"],
+                fact=data["fact"],
+                category=data["category"],
+                importance=data["importance"],
+                retention=data.get("retention", cand.retention),
+                tags=data["tags"],
+            )
+            play_ui_sound("ui_click")
+        self._refresh_memory_candidate_bar()
+        self.refresh_stats()
+
+    def _on_reject_pending_memory(self):
+        mem_store = getattr(self.agent, "memory_store", None)
+        if mem_store is None:
+            return
+        pending = mem_store.list_pending()
+        if not pending:
+            self._refresh_memory_candidate_bar()
+            return
+        mem_store.reject_candidate(pending[0].id)
+        self._refresh_memory_candidate_bar()
+        self.refresh_stats()
+
+    def _on_composer_focus_changed(self, focused: bool):
+        self._composer_focused = focused
+        self._apply_composer_state()
+
+    def _focus_session_search(self):
+        if self.width() < METRICS.drawer_breakpoint:
+            if not self._drawer_open:
+                self._open_drawer()
+        elif not self._sidebar_expanded:
+            self._toggle_sidebar()
+        self.search_session_input.setFocus()
+        self.search_session_input.selectAll()
+
+    def _workspace_width(self) -> int:
+        w = self.width()
+        docked = (w >= METRICS.drawer_breakpoint) and getattr(self, "_sidebar_expanded", True)
+        return max(320, w - (METRICS.sidebar_default if docked else 0))
+
+    def _composer_hint_for_width(self, ws_w: int) -> str:
+        if ws_w >= 760:
+            return tr_ui(
+                "Enter — отправить · Shift+Enter — перенос · Ctrl+V — скрин · Ctrl+M — голос",
+                "Enter — send · Shift+Enter — newline · Ctrl+V — screenshot · Ctrl+M — voice",
+                self.config,
+            )
+        return tr_ui(
+            "Enter — отправить · Shift+Enter — перенос",
+            "Enter — send · Shift+Enter — newline",
+            self.config,
+        )
+
+    def _apply_composer_state(self):
+        ws_w = self._workspace_width()
+        if self._composer_recording:
+            self.lbl_composer_hint.setText(
+                tr_ui(
+                    "Идёт запись речи · клик или Esc для отмены",
+                    "Recording speech · click or Esc to cancel",
+                    self.config,
+                )
+            )
+            self.lbl_composer_hint.setStyleSheet(
+                f"color: {COLORS.coral}; font-family: {TYPE.mono}; font-size: 10px; font-weight: 600;"
+            )
+            self.lbl_composer_hint.setVisible(True)
+        else:
+            self.lbl_composer_hint.setText(self._composer_hint_for_width(ws_w))
+            self.lbl_composer_hint.setStyleSheet(
+                f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10px;"
+            )
+            self.lbl_composer_hint.setVisible(ws_w >= 540)
+
+        if hasattr(self.composer_capsule, "set_capsule_state"):
+            self.composer_capsule.set_capsule_state(
+                focused=bool(self._composer_focused),
+                recording=bool(self._composer_recording),
+            )
+
+    def _open_relic_dashboard(self):
+        play_ui_sound("ui_click")
+        if not hasattr(self, "_relic_dashboard") or self._relic_dashboard is None:
+            from .dashboard import CapriRelicDashboard
+            self._relic_dashboard = CapriRelicDashboard()
+        self._relic_dashboard.refresh_stats()
+        self._relic_dashboard.show_centered()
+
+    def _open_quick_commands_menu(self):
+        menu = QMenu(self)
+        menu.setStyleSheet(menu_qss())
+        apply_dark_palette(menu)
+        lang = resolve_ui_lang(self.config)
+        next_lang = "en" if lang == "ru" else "ru"
+        cmds = [
+            ("/status", tr_ui("Статус системы (CPU / GPU / RAM)", "System status (CPU / GPU / RAM)", lang=lang)),
+            ("/ask", tr_ui("Открыть плавающий Quick Ask Bar", "Open floating Quick Ask Bar", lang=lang)),
+            ("/pomodoro 25", tr_ui("Запустить Фокус-таймер 25м (Pomodoro)", "Start 25m Focus Timer (Pomodoro)", lang=lang)),
+            ("/look", tr_ui("Посмотреть на экран (Vision AI)", "Inspect screen (Vision AI)", lang=lang)),
+            ("/recall", tr_ui("Поиск по памяти и прошлым сессиям (/recall <запрос>)", "Search memory & past chats (/recall <query>)", lang=lang)),
+            (f"/lang {next_lang}", tr_ui("Переключить язык интерфейса на English", "Switch UI language to Русский", lang=lang)),
+            ("/gamemode", tr_ui("Игровой режим / Power Saver (/gamemode on|off|auto)", "Game Mode / Power Saver (/gamemode on|off|auto)", lang=lang)),
+            ("/media status", tr_ui("Медиаплеер Windows SMTC (/media play|pause|next)", "Windows SMTC media (/media play|pause|next)", lang=lang)),
+            ("/browser status", tr_ui("Изолированный браузер Capri", "Capri isolated browser", lang=lang)),
+            ("/mcp status", tr_ui("MCP-серверы и инструменты", "MCP servers & tools", lang=lang)),
+            ("/doctor", tr_ui("Самодиагностика (/doctor)", "Self-diagnostics (/doctor)", lang=lang)),
+        ]
+        for cmd_str, desc in cmds:
+            act = menu.addAction(f"{cmd_str}  —  {desc}")
+            act.triggered.connect(lambda _c=False, c=cmd_str: self._handle_command(c))
+        pos = self.btn_commands.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6))
+        menu.exec(pos)
+
+    def _refresh_mode_button(self):
+        mode = (self.config.companion.mode or "normal").lower()
+        mode_meta = {
+            "normal": ("Normal", COLORS.signal_cyan),
+            "focus": ("Focus", COLORS.lilac),
+            "playful": ("Playful", COLORS.crimson_hover),
+            "quiet": ("Quiet", COLORS.text_muted),
+        }
+        label, accent = mode_meta.get(mode, (mode.capitalize(), COLORS.signal_cyan))
+        self.btn_mode.setText(f"{label.upper()}  ▾")
+        self.btn_mode.setStyleSheet(f"""
+            QPushButton {{
+                background: {COLORS.surface};
+                color: {accent};
+                border: 1px solid {COLORS.border_subtle};
+                border-radius: 15px;
+                padding: 0px 13px;
+                font-family: {TYPE.mono};
+                font-size: 10.5px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+            }}
+            QPushButton:hover {{
+                background: {COLORS.surface_raised};
+                border-color: {COLORS.border_interactive};
+            }}
+            QPushButton:focus {{
+                border-color: {COLORS.focus_ring};
+            }}
+        """)
+
+    def _set_reduced_motion(self, enabled: bool, persist: bool = True):
+        flag = bool(enabled)
+        self.config.ui.reduced_motion = flag
+        self.motion.set_reduced_motion(flag)
+        if hasattr(self, "visualizer") and self.visualizer:
+            self.visualizer.set_reduced_motion(flag)
+        if persist:
+            save_config(self.config)
+
+    def _open_overflow_menu(self):
+        menu = QMenu(self)
+        menu.setStyleSheet(menu_qss())
+        lang = resolve_ui_lang(self.config)
+        next_lang = "en" if lang == "ru" else "ru"
+
+        cur_sess = self.agent.session_manager.get_session(self.agent.current_session_id)
+        rounds_text = _format_rounds_ru(cur_sess.turn_count if cur_sess else 0, lang=lang)
+        act_status = menu.addAction(f"● Online  ·  {rounds_text}  ·  v{__version__}")
+        act_status.setEnabled(False)
+
+        act_model = menu.addAction(f"{tr_ui('Модель', 'Model', lang=lang)}: {self.config.llm.model}")
+        act_model.setEnabled(False)
+        menu.addSeparator()
+
+        act_lang = menu.addAction(
+            get_icon("code", COLORS.signal_cyan, 14),
+            tr_ui("Язык интерфейса: Русский → English", "UI Language: English → Русский", lang=lang),
+        )
+        act_lang.triggered.connect(lambda: self._set_ui_language(next_lang, persist=True, announce=True))
+
+        act_reduced = QAction(tr_ui("Уменьшить анимации (Reduced Motion)", "Reduced Motion", lang=lang), menu)
+        act_reduced.setCheckable(True)
+        act_reduced.setChecked(bool(self.motion.reduced_motion))
+        act_reduced.toggled.connect(lambda checked: self._set_reduced_motion(checked, persist=True))
+        menu.addAction(act_reduced)
+
+        menu.addSeparator()
+        act_settings = menu.addAction(
+            get_icon("settings", COLORS.text_secondary, 14),
+            tr_ui("Настройки нейроядра и языка...", "Core & Interface Settings...", lang=lang),
+        )
+        act_settings.triggered.connect(self._show_provider_settings)
+
+        act_memory = menu.addAction(get_icon("memory", COLORS.text_secondary, 14), "Memory Workbench")
+        act_memory.triggered.connect(self._show_memory_workbench)
+
+        act_sessions = menu.addAction(
+            get_icon("sessions", COLORS.text_secondary, 14),
+            tr_ui("Архив сессий", "Sessions Archive", lang=lang),
+        )
+        act_sessions.triggered.connect(self._show_sessions_dialog)
+
+        act_changelog = menu.addAction(
+            get_icon("changelog", COLORS.text_secondary, 14),
+            tr_ui(f"Обновления (v{__version__})", f"Changelog (v{__version__})", lang=lang),
+        )
+        act_changelog.triggered.connect(self._show_changelog)
+
+        menu.addSeparator()
+        act_doctor = menu.addAction(
+            get_icon("activity", COLORS.signal_cyan, 14),
+            tr_ui("Диагностика (/doctor)", "Diagnostics (/doctor)", lang=lang),
+        )
+        act_doctor.triggered.connect(lambda: self._handle_command("/doctor"))
+
+        act_bugreport = menu.addAction(
+            get_icon("file", COLORS.text_secondary, 14),
+            tr_ui("Собрать баг-репорт (/bugreport)", "Generate Bug Report (/bugreport)", lang=lang),
+        )
+        act_bugreport.triggered.connect(lambda: self._handle_command("/bugreport"))
+
+        act_setup = menu.addAction(
+            get_icon("settings", COLORS.text_secondary, 14),
+            tr_ui("Мастер настройки (/setup)", "First-Run Wizard (/setup)", lang=lang),
+        )
+        act_setup.triggered.connect(self._show_first_run_wizard)
+
+        act_prof_exp = menu.addAction(
+            get_icon("download", COLORS.text_secondary, 14),
+            tr_ui("Экспорт профиля (.zip)...", "Export Profile (.zip)...", lang=lang),
+        )
+        act_prof_exp.triggered.connect(self._export_profile_dialog)
+
+        act_prof_imp = menu.addAction(
+            get_icon("upload", COLORS.text_secondary, 14),
+            tr_ui("Восстановить профиль (.zip)...", "Restore Profile (.zip)...", lang=lang),
+        )
+        act_prof_imp.triggered.connect(self._restore_profile_dialog)
+
+        pos = self.btn_more.mapToGlobal(QPoint(0, self.btn_more.height() + 4))
+        menu.exec(pos)
+
+    def _refresh_welcome_canvas(self, context: str = "startup"):
+        user_name = getattr(self.config.companion, "user_name", "User") or "User"
+        lang = resolve_ui_lang(self.config)
+        if lang == "en":
+            if context == "new_session":
+                greeting = f"New session open, {user_name}. What are we working on?"
+            else:
+                greeting = f"Online, {user_name}. What are we building?"
+        else:
+            greeting = self.emotions.generate_greeting(user_name=user_name, context=context)
+        prov = (self.config.llm.provider or "GROQ").upper()
+        stage_lbl = _clean_stage_label(self.emotions.get_relationship_stage_label(lang))
+        subtitle = f"{stage_lbl}  ·  {prov} / {self.config.llm.model}"
+        self.welcome_canvas.update_state(
+            greeting=greeting,
+            subtitle=subtitle,
+            avatar_enabled=bool(getattr(self.config.ui, "avatar_enabled", True)),
+            user_name=user_name,
+            lang=lang,
+        )
+
+    def _show_first_run_wizard(self):
+        dlg = CapriFirstRunWizard(self.config, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._set_ui_language(self.config.ui.language, persist=False, announce=False)
+            self.agent.reload_config(self.config)
+            self._barge_in_stt = None
+            self._update_sys_info()
+            self.btn_provider.setText((self.config.llm.provider or "GROQ").upper())
+            self._refresh_welcome_canvas(context="startup")
+            self._append_message(
+                tr_ui("Система", "System", self.config),
+                tr_ui(
+                    f"Настройка сохранена: пользователь **{self.config.companion.user_name}**, "
+                    f"провайдер **{(self.config.llm.provider or '').upper()}**, политика **{self.config.safety.tool_policy.upper()}**.",
+                    f"Setup saved: user **{self.config.companion.user_name}**, "
+                    f"provider **{(self.config.llm.provider or '').upper()}**, policy **{self.config.safety.tool_policy.upper()}**.",
+                    self.config,
+                ),
+            )
+
+    def _export_profile_dialog(self):
+        from ..core.backup import export_profile_backup
+        from ..core.config import USER_CONFIG_DIR
+        default_dir = USER_CONFIG_DIR / "backups"
+        default_dir.mkdir(parents=True, exist_ok=True)
+        default_name = str(default_dir / f"capri_profile_v{__version__}_{time.strftime('%Y%m%d_%H%M%S')}.capri-backup.zip")
+        out_path, _ = QFileDialog.getSaveFileName(self, "Экспорт профиля Capri", default_name, "Capri Backup (*.zip)")
+        if not out_path:
+            return
+        try:
+            res = export_profile_backup(output_path=Path(out_path))
+            self._append_message(
+                "Система",
+                f"Профиль сохранён: `{res.archive_path}` ({len(res.included_files)} файлов, схема v{res.schema_version}, без API-ключей).",
+            )
+        except Exception as e:
+            self._append_message("Система", f"Ошибка экспорта профиля: {e}")
+
+    def _reload_after_profile_restore(self):
+        """Reload all stateful subsystems consistently after profile backup restoration."""
+        self.emotions.load()
+        self.agent.memory_store.load()
+        self.agent.context_store.load()
+        if hasattr(self.agent, "initiative_engine") and self.agent.initiative_engine:
+            self.agent.initiative_engine.load()
+        if hasattr(self.agent, "session_manager") and self.agent.session_manager:
+            active_sess = self.agent.session_manager.get_or_create_active_session()
+            self.agent.current_session_id = active_sess.id
+            self.agent.reload_history(active_sess.id)
+        self._refresh_sidebar_sessions()
+        self.refresh_stats()
+
+    def _restore_profile_dialog(self):
+        from ..core.backup import restore_profile_backup
+        from ..core.config import USER_CONFIG_DIR
+        in_path, _ = QFileDialog.getOpenFileName(
+            self, "Восстановить профиль Capri", str(USER_CONFIG_DIR), "Capri Backup (*.zip)"
+        )
+        if not in_path:
+            return
+        reply = QMessageBox.question(
+            self,
+            "Восстановление профиля",
+            "Восстановить память, эмоции, контекст и историю сессий из архива?\n"
+            "Перед заменой автоматически создастся резервная копия текущего состояния.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            res = restore_profile_backup(Path(in_path))
+            self._reload_after_profile_restore()
+            self._append_message(
+                "Система",
+                f"Профиль восстановлен ({', '.join(res.restored_files)}). "
+                f"Снимок до восстановления: `{res.pre_restore_snapshot}`.",
+            )
+        except Exception as e:
+            self._append_message("Система", f"Ошибка восстановления профиля: {e}")
+
+    def _chat_card_count(self) -> int:
+        count = 0
+        for i in range(self.chat_layout.count()):
+            item = self.chat_layout.itemAt(i)
+            if item and isinstance(item.widget(), ChatMessageCard):
+                count += 1
+        return count
+
+    def _update_welcome_visibility(self):
+        if hasattr(self, "welcome_canvas") and self.welcome_canvas:
+            is_empty = self._chat_card_count() == 0
+            self.welcome_canvas.setVisible(is_empty)
+            if is_empty and hasattr(self, "scroll_area") and self.scroll_area:
+                self.welcome_canvas.sync_viewport_height(self.scroll_area.viewport().height())
+
+    def _clear_chat_cards(self):
+        for i in reversed(range(self.chat_layout.count())):
+            item = self.chat_layout.itemAt(i)
+            w = item.widget() if item else None
+            if isinstance(w, ChatMessageCard):
+                self.chat_layout.removeWidget(w)
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+    def _on_welcome_suggestion(self, action_id: str):
+        play_ui_sound("ui_click")
+        if action_id == "vision":
+            self._trigger_vision()
+        elif action_id == "status":
+            self._handle_command("/status")
+        elif action_id == "memory":
+            self._show_memory_workbench()
+        elif action_id == "context":
+            self._handle_command("/context")
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "session_list_widget", None) and event.type() == QEvent.Type.KeyPress:
+            item = self.session_list_widget.currentItem()
+            if item:
+                sess_id = item.data(Qt.ItemDataRole.UserRole)
+                sess_title = item.data(Qt.ItemDataRole.UserRole + 1) or item.text().strip()
+                if sess_id:
+                    if event.key() == Qt.Key.Key_F2:
+                        self._rename_session_by_id(sess_id, sess_title)
+                        return True
+                    if event.key() == Qt.Key.Key_Delete:
+                        self._delete_session_by_id(sess_id, sess_title)
+                        return True
+        return super().eventFilter(obj, event)
+
+    def _apply_sidebar_density(self, is_compact_h: bool):
+        if hasattr(self, "hud_box") and self.hud_box:
+            self.hud_box.setVisible(not is_compact_h)
+        if hasattr(self, "sidebar_brand_row") and self.sidebar_brand_row:
+            self.sidebar_brand_row.setVisible(not is_compact_h)
+        if hasattr(self, "btn_new_session") and self.btn_new_session:
+            self.btn_new_session.setFixedHeight(METRICS.compact_control_height if is_compact_h else METRICS.control_height)
+        if hasattr(self, "search_session_input") and self.search_session_input:
+            self.search_session_input.setFixedHeight(28 if is_compact_h else 32)
+        if hasattr(self, "lp_layout") and self.lp_layout:
+            if is_compact_h:
+                self.lp_layout.setContentsMargins(8, 8, 8, 8)
+                self.lp_layout.setSpacing(4)
+            else:
+                self.lp_layout.setContentsMargins(12, 12, 12, 12)
+                self.lp_layout.setSpacing(8)
+
+    def _toggle_sidebar(self):
+        """Toggle docked sidebar (wide) or animated overlay drawer (compact)."""
+        play_ui_sound("ui_click")
+        if self.width() < METRICS.drawer_breakpoint:
+            if self._drawer_open:
+                self._close_drawer()
+            else:
+                self._open_drawer()
+        else:
+            self._sidebar_expanded = not self._sidebar_expanded
+            if self._sidebar_expanded:
+                self.left_panel.show()
+                self.left_panel.setMaximumWidth(METRICS.sidebar_default)
+                self.left_panel.setMinimumWidth(METRICS.sidebar_min)
+            else:
+                self.left_panel.hide()
+            self._update_responsive_chrome()
+
+    def _current_column_width(self) -> int:
+        ws_w = self._workspace_width()
+        if ws_w >= 1400:
+            side = 32
+            col_max = METRICS.column_max_width
+        elif ws_w >= 960:
+            side = 24
+            col_max = METRICS.column_max_width
+        elif ws_w >= 680:
+            side = 16
+            col_max = max(320, ws_w - 2 * side)
+        else:
+            side = 8
+            col_max = max(280, ws_w - 2 * side)
+        return min(col_max, max(280, ws_w - 2 * side - 12))
+
+    def _update_responsive_chrome(self):
+        """Adapt header chips, fluid chat/composer column, card widths, and hint to workspace width."""
+        ws_w = self._workspace_width()
+        self.lbl_status_chip.setVisible(ws_w >= 580)
+        if hasattr(self, "btn_relic_hud") and self.btn_relic_hud:
+            self.btn_relic_hud.setVisible(ws_w >= 540)
+
+        if ws_w >= 1400:
+            side, col_max = 32, METRICS.column_max_width
+        elif ws_w >= 960:
+            side, col_max = 24, METRICS.column_max_width
+        elif ws_w >= 680:
+            side, col_max = 16, max(320, ws_w - 32)
+        else:
+            side, col_max = 8, max(280, ws_w - 16)
+
+        if hasattr(self, "_sc_layout") and self._sc_layout:
+            self._sc_layout.setContentsMargins(side, 0, side, 0)
+        if hasattr(self, "_composer_outer") and self._composer_outer:
+            bot_m = 10 if self.height() < METRICS.compact_height_breakpoint else 16
+            self._composer_outer.setContentsMargins(side, 4, side, bot_m)
+        if hasattr(self, "chat_container") and self.chat_container:
+            self.chat_container.setMaximumWidth(col_max)
+        if hasattr(self, "composer_col") and self.composer_col:
+            self.composer_col.setMaximumWidth(col_max)
+
+        eff_col = min(col_max, max(280, ws_w - 2 * side - 12))
+        if hasattr(self, "chat_layout") and self.chat_layout:
+            for i in range(self.chat_layout.count()):
+                item = self.chat_layout.itemAt(i)
+                w_obj = item.widget() if item else None
+                if isinstance(w_obj, ChatMessageCard):
+                    w_obj.sync_column_width(eff_col)
+
+        self._apply_composer_state()
+
+    def _open_drawer(self):
+        self._drawer_open = True
+        w = self.width()
+        drawer_w = min(280, max(240, w - 40))
+        if self.central_layout.indexOf(self.left_panel) != -1:
+            self.central_layout.removeWidget(self.left_panel)
+            self.left_panel.setParent(self)
+
+        self._apply_sidebar_density(self.height() < METRICS.compact_height_breakpoint)
+        self.left_panel.setMaximumWidth(drawer_w)
+        self.left_panel.setMinimumWidth(drawer_w)
+        self.motion.animate_drawer_open(self.left_panel, self.drawer_backdrop, drawer_w, self.height())
+
+    def _close_drawer(self):
+        self._drawer_open = False
+        if self.width() < METRICS.drawer_breakpoint:
+            self.motion.animate_drawer_close(self.left_panel, self.drawer_backdrop)
+        else:
+            self.motion.stop("drawer")
+            self.drawer_backdrop.hide()
+
+    def _update_backdrop_geometry(self):
+        if hasattr(self, "drawer_backdrop") and self.drawer_backdrop:
+            self.drawer_backdrop.setGeometry(0, 0, self.width(), self.height())
+            self.drawer_backdrop.raise_()
+            if hasattr(self, "left_panel") and self.left_panel and self.left_panel.isVisible():
+                self.left_panel.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        w = self.width()
+        h = self.height()
+        is_narrow = w < 660
+        is_compact_h = h < METRICS.compact_height_breakpoint
+
+        # Header & composer adaptation based on true workspace width (works cleanly at 480px..1920px)
+        self._update_responsive_chrome()
+
+        # Tighten composer slightly on very short tiles (360px height)
+        self.input_field.setPlaceholderText(
+            tr_ui("Написать Капри...", "Message Capri...", self.config)
+            if is_narrow
+            else tr_ui("Написать Капри...   / для команд", "Message Capri...   / for commands", self.config)
+        )
+        if is_compact_h:
+            self.input_field.set_height_bounds(32, 72)
+            self.composer_capsule_layout.setContentsMargins(10, 6, 8, 6)
+            for b in (self.btn_attach, self.btn_vision, self.btn_commands, self.btn_mic):
+                b.setFixedSize(30, 30)
+            self.btn_send.setFixedSize(38, 30)
+        else:
+            self.input_field.set_height_bounds(34, 136)
+            self.composer_capsule_layout.setContentsMargins(14, 10, 12, 10)
+            for b in (self.btn_attach, self.btn_vision, self.btn_commands, self.btn_mic):
+                b.setFixedSize(34, 34)
+            self.btn_send.setFixedSize(44, 34)
+        if self._is_generating():
+            self._set_send_button_stop_state()
+        else:
+            self._reset_send_button()
+
+        if hasattr(self, "welcome_canvas") and self.welcome_canvas:
+            self.welcome_canvas.set_compact_mode(compact_height=is_compact_h, narrow_width=is_narrow)
+            if self.welcome_canvas.isVisible() and hasattr(self, "scroll_area") and self.scroll_area:
+                vp_h = self.scroll_area.viewport().height() or max(200, h - METRICS.header_height - 110)
+                self.welcome_canvas.sync_viewport_height(vp_h)
+
+        self._apply_sidebar_density(is_compact_h)
+
+        # Docked vs Overlay Drawer breakpoint (1000 px)
+        if w >= METRICS.drawer_breakpoint:
+            self.motion.stop("drawer")
+            self._drawer_open = False
+            self.drawer_backdrop.hide()
+            if self.central_layout.indexOf(self.left_panel) == -1:
+                self.central_layout.insertWidget(0, self.left_panel)
+            self.left_panel.setMaximumWidth(METRICS.sidebar_default)
+            self.left_panel.setMinimumWidth(METRICS.sidebar_min)
+            if self._sidebar_expanded:
+                self.left_panel.show()
+            else:
+                self.left_panel.hide()
+        else:
+            if self.central_layout.indexOf(self.left_panel) != -1:
+                self.central_layout.removeWidget(self.left_panel)
+                self.left_panel.setParent(self)
+            if self._drawer_open:
+                self.motion.stop("drawer")
+                drawer_w = min(280, max(240, w - 40))
+                self.left_panel.setGeometry(0, 0, drawer_w, self.height())
+                self.left_panel.setMaximumWidth(drawer_w)
+                self.left_panel.setMinimumWidth(drawer_w)
+                self._update_backdrop_geometry()
+                self.left_panel.show()
+                self.left_panel.raise_()
+            else:
+                self.left_panel.hide()
+                self.drawer_backdrop.hide()
+
+    def _on_search_session_text_changed(self, text: str):
+        self._refresh_sidebar_sessions(search_query=text)
+
+    def _refresh_sidebar_sessions(self, search_query: Optional[str] = None):
+        """Refresh grouped sidebar session list with full SQLite search."""
+        if not hasattr(self, "session_list_widget") or not self.session_list_widget:
+            return
+        if not hasattr(self, "agent") or not self.agent or not hasattr(self.agent, "session_manager"):
+            return
+        self.session_list_widget.blockSignals(True)
+        self.session_list_widget.clear()
+        try:
+            if search_query is None:
+                search_query = self.search_session_input.text() if self.search_session_input else ""
+            query = search_query.strip()
+
+            if query:
+                if hasattr(self.agent.session_manager, "search_sessions"):
+                    sessions = self.agent.session_manager.search_sessions(query, limit=60)
+                else:
+                    sessions = [
+                        s
+                        for s in self.agent.session_manager.list_sessions(limit=500)
+                        if query.lower() in (s.title or "").lower() or query.lower() in (s.preview or "").lower()
+                    ]
+            else:
+                sessions = self.agent.session_manager.list_sessions(limit=60)
+
+            current_id = getattr(self.agent, "current_session_id", None)
+
+            lang = resolve_ui_lang(self.config)
+            if not sessions:
+                empty_txt = (
+                    tr_ui("Ничего не найдено", "No matches found", lang=lang)
+                    if query
+                    else tr_ui("Нет сохранённых диалогов", "No saved chats", lang=lang)
+                )
+                empty_item = QListWidgetItem(empty_txt)
+                empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
+                empty_item.setForeground(QColor(COLORS.text_muted))
+                self.session_list_widget.addItem(empty_item)
+                return
+
+            now = time.time()
+            local_now = time.localtime(now)
+            today_start = time.mktime((local_now.tm_year, local_now.tm_mon, local_now.tm_mday, 0, 0, 0, 0, 0, -1))
+            seven_days_ago = today_start - (6 * 86400)
+
+            k_today = tr_ui("СЕГОДНЯ", "TODAY", lang=lang)
+            k_week = tr_ui("ПОСЛЕДНИЕ 7 ДНЕЙ", "LAST 7 DAYS", lang=lang)
+            k_older = tr_ui("РАНЕЕ", "EARLIER", lang=lang)
+            groups = {
+                k_today: [],
+                k_week: [],
+                k_older: [],
+            }
+
+            for s in sessions:
+                ts = s.updated_at or s.created_at or 0
+                if ts >= today_start:
+                    groups[k_today].append(s)
+                elif ts >= seven_days_ago:
+                    groups[k_week].append(s)
+                else:
+                    groups[k_older].append(s)
+
+            active_item = None
+            for group_name, group_sessions in groups.items():
+                if not group_sessions:
+                    continue
+
+                header_item = QListWidgetItem(group_name)
+                header_item.setFlags(Qt.ItemFlag.NoItemFlags)
+                header_item.setForeground(QColor(COLORS.text_muted))
+                hdr_font = header_item.font()
+                hdr_font.setBold(True)
+                hdr_font.setPointSize(8)
+                header_item.setFont(hdr_font)
+                header_item.setData(Qt.ItemDataRole.UserRole, None)
+                self.session_list_widget.addItem(header_item)
+
+                for s in group_sessions:
+                    title = s.title if s.title else "Диалог"
+                    is_active = (s.id == current_id)
+                    item = QListWidgetItem(
+                        get_icon("chat", COLORS.text_primary if is_active else COLORS.text_muted, 13),
+                        title,
+                    )
+                    item.setData(Qt.ItemDataRole.UserRole, s.id)
+                    item.setData(Qt.ItemDataRole.UserRole + 1, s.title)
+                    try:
+                        created_str = (
+                            time.strftime("%d.%m %H:%M", time.localtime(s.created_at))
+                            if isinstance(s.created_at, (int, float))
+                            else str(s.created_at)[:16]
+                        )
+                    except Exception:
+                        created_str = str(s.created_at)
+                    item.setToolTip(
+                        f"{s.title} ({_format_rounds_ru(s.turn_count)})\n"
+                        f"Создано: {created_str}\nПКМ или F2/Del: Переименовать / Удалить"
+                    )
+                    self.session_list_widget.addItem(item)
+                    if s.id == current_id:
+                        active_item = item
+
+            if active_item:
+                self.session_list_widget.setCurrentItem(active_item)
+        except Exception as e:
+            logger.warning(f"Failed to refresh sidebar sessions: {e}")
+        finally:
+            self.session_list_widget.blockSignals(False)
+
+    def _on_sidebar_session_clicked(self, item: QListWidgetItem):
+        if not item:
+            return
+        sess_id = item.data(Qt.ItemDataRole.UserRole)
+        if not sess_id:
+            return
+        if self.agent and sess_id != self.agent.current_session_id:
+            play_ui_sound("ui_click")
+            self._load_session_into_ui(sess_id)
+        if self._drawer_open or self.width() < METRICS.drawer_breakpoint:
+            self._close_drawer()
+
+    def _rename_session_by_id(self, sess_id: str, current_title: str):
+        new_title, ok = QInputDialog.getText(
+            self,
+            "Переименовать диалог",
+            "Новое название диалога:",
+            QLineEdit.EchoMode.Normal,
+            current_title,
+        )
+        if ok and new_title.strip():
+            clean_title = new_title.strip()
+            self.agent.session_manager.rename_session(sess_id, clean_title)
+            if sess_id == getattr(self.agent, "current_session_id", None):
+                self.lbl_active_session_title.setText(clean_title)
+            self._refresh_sidebar_sessions()
+
+    def _delete_session_by_id(self, sess_id: str, sess_title: str):
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            "Удаление диалога",
+            f"Удалить диалог «{sess_title}» из списка?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            self,
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        box.setStyleSheet(message_box_qss())
+        if box.exec() == QMessageBox.StandardButton.Yes:
+            self.agent.session_manager.soft_delete_session(sess_id)
+            current_id = getattr(self.agent, "current_session_id", None)
+            if sess_id == current_id:
+                remaining = self.agent.session_manager.list_sessions(limit=1)
+                if remaining:
+                    self._load_session_into_ui(remaining[0].id)
+                else:
+                    self._start_new_session(auto=True)
+            else:
+                self._refresh_sidebar_sessions()
+
+    def _on_session_context_menu(self, pos: QPoint):
+        item = self.session_list_widget.itemAt(pos)
+        if not item:
+            return
+        sess_id = item.data(Qt.ItemDataRole.UserRole)
+        if not sess_id:
+            return
+        sess_title = item.data(Qt.ItemDataRole.UserRole + 1) or item.text().strip()
+
+        menu = QMenu(self)
+        menu.setStyleSheet(menu_qss())
+        act_open = menu.addAction(get_icon("sessions", COLORS.text_secondary, 14), "Открыть")
+        act_rename = menu.addAction(get_icon("edit", COLORS.text_secondary, 14), "Переименовать")
+        menu.addSeparator()
+        act_delete = menu.addAction(get_icon("trash", COLORS.coral, 14), "Удалить")
+
+        chosen = menu.exec(self.session_list_widget.viewport().mapToGlobal(pos))
+        if not chosen:
+            return
+
+        if chosen == act_open:
+            if sess_id != self.agent.current_session_id:
+                self._load_session_into_ui(sess_id)
+            if self._drawer_open or self.width() < METRICS.drawer_breakpoint:
+                self._close_drawer()
+        elif chosen == act_rename:
+            self._rename_session_by_id(sess_id, sess_title)
+        elif chosen == act_delete:
+            self._delete_session_by_id(sess_id, sess_title)
+
+    def _show_sessions_dialog(self):
+        play_ui_sound("ui_click")
+        dlg = CapriSessionsDialog(self)
+        dlg.exec()
+
+    def _show_memory_workbench(self):
+        play_ui_sound("ui_click")
+        dlg = CapriMemoryWorkbenchDialog(self)
+        dlg.exec()
+
+    def _start_new_session(self, title: Optional[str] = None, auto: bool = False):
+        if not auto:
+            play_ui_sound("ui_click")
+        sess = self.agent.start_new_session(title)
+        self._clear_chat_cards()
+
+        sess_title = sess.title if sess else "Новый диалог"
+        self.lbl_active_session_title.setText(sess_title)
+        self.lbl_turn_counter.setText(_format_rounds_ru(0))
+
+        self._refresh_welcome_canvas(context="new_session")
+        self._update_welcome_visibility()
+        self.refresh_stats()
+        self._refresh_sidebar_sessions()
+        if self._drawer_open or self.width() < METRICS.drawer_breakpoint:
+            self._close_drawer()
+
+    def _load_session_into_ui(self, session_id: str):
+        sess = self.agent.session_manager.get_session(session_id)
+        if not sess:
+            self._append_message("Система", "Сессия не найдена в базе.")
+            return
+
+        success = self.agent.resume_session(session_id)
+        if not success:
+            self._append_message("Система", f"Не удалось восстановить сессию {session_id[:8]}.")
+            return
+
+        self._clear_chat_cards()
+        turns = self.agent.session_manager.get_turns(session_id, limit=100)
+        self._populate_turns_ui(turns)
+
+        self.lbl_active_session_title.setText(sess.title)
+        self.lbl_turn_counter.setText(_format_rounds_ru(len(turns)))
+
+        if not turns:
+            self._refresh_welcome_canvas(context="new_session")
+        self._update_welcome_visibility()
+        self.refresh_stats()
+        self._refresh_sidebar_sessions()
+        if self._drawer_open or self.width() < METRICS.drawer_breakpoint:
+            self._close_drawer()
+
+    def _populate_turns_ui(self, turns: list):
+        """Render stored session turns immediately without animating restored history."""
+        user_name = getattr(self.config.companion, "user_name", "User") or "User"
+        for turn in turns:
+            try:
+                t_ts = (
+                    time.strftime("%H:%M", time.localtime(turn.created_at))
+                    if isinstance(getattr(turn, "created_at", None), (int, float)) and turn.created_at > 0
+                    else ""
+                )
+            except Exception:
+                t_ts = ""
+            is_proactive_turn = (
+                getattr(turn, "status", "") == "proactive"
+                or (turn.user_text or "").strip().startswith("[INITIATIVE //")
+            )
+            if turn.user_text and not is_proactive_turn:
+                user_card = ChatMessageCard(
+                    user_name,
+                    turn.user_text,
+                    turn_id=turn.id,
+                    sequence=turn.sequence,
+                    parent=self.chat_container,
+                    motion=self.motion,
+                    timestamp=t_ts,
+                )
+                user_card.sync_column_width(self._current_column_width())
+                user_card.edit_requested.connect(self._on_card_edit_clicked)
+                user_card.delete_requested.connect(self._on_card_delete_clicked)
+                self.chat_layout.insertWidget(self.chat_layout.count() - 1, user_card)
+            if turn.assistant_text or turn.thought or turn.tools:
+                asst_card = ChatMessageCard(
+                    "Капри",
+                    turn.assistant_text or "",
+                    thought=turn.thought or "",
+                    tools_info=None,
+                    turn_id=turn.id,
+                    sequence=turn.sequence,
+                    parent=self.chat_container,
+                    is_proactive=is_proactive_turn,
+                    motion=self.motion,
+                    timestamp=t_ts,
+                )
+                asst_card.sync_column_width(self._current_column_width())
+                if turn.tools:
+                    for t in turn.tools:
+                        if isinstance(t, dict):
+                            fn_name = t.get("name", "tool")
+                            asst_card.add_tool_info(f"Запуск: {fn_name}", kind="start")
+                            res_val = t.get("result")
+                            if res_val is not None and str(res_val).strip():
+                                asst_card.add_tool_info(str(res_val), kind="result")
+                        elif isinstance(t, str):
+                            asst_card.add_tool_info(t, kind="start")
+                asst_card.delete_requested.connect(self._on_card_delete_clicked)
+                self.chat_layout.insertWidget(self.chat_layout.count() - 1, asst_card)
+        self._update_welcome_visibility()
+        self._scroll_to_bottom()
+
+    def _loco_come(self):
+        play_ui_sound("ui_click")
+        self._ensure_avatar_running()
+        notify_avatar_locomotion("come")
+        self._append_message("Система", "Spatial Presence: аватар вызван к активному окну.")
+
+    def _loco_home(self):
+        play_ui_sound("ui_click")
+        self._ensure_avatar_running()
+        notify_avatar_locomotion("home")
+        self._append_message("Система", "Spatial Presence: аватар возвращается на базу.")
+
+    def _show_changelog(self):
+        play_ui_sound("ui_click")
+        dlg = CapriChangelogDialog(self)
+        dlg.exec()
+
+    def _show_provider_settings(self):
+        play_ui_sound("ui_click")
+        dlg = CapriProviderSettingsDialog(self.config, self)
+        if dlg.exec():
+            self._stop_generation()
+            self._set_ui_language(self.config.ui.language, persist=False, announce=False)
+            self._set_reduced_motion(bool(self.config.ui.reduced_motion), persist=False)
+            avatar_on = bool(getattr(self.config.ui, "avatar_enabled", True))
+            if hasattr(self, "brand_mark") and self.brand_mark:
+                self.brand_mark.set_avatar_enabled(avatar_on)
+            if avatar_on:
+                self._ensure_avatar_running()
+                send_avatar_control({
+                    "type": "config_sync",
+                    "auto_avatar_poses": bool(getattr(self.config.ui, "auto_avatar_poses", True)),
+                    "avatar_physics_enabled": bool(getattr(self.config.ui, "avatar_physics_enabled", True)),
+                    "avatar_autonomous_life": bool(getattr(self.config.ui, "avatar_autonomous_life", True)),
+                    "avatar_layer": str(getattr(self.config.ui, "avatar_layer", "topmost") or "topmost"),
+                    "game_mode_enabled": bool(getattr(self.config.ui, "game_mode_enabled", True)),
+                    "avatar_reactions_enabled": bool(getattr(self.config.ui, "avatar_reactions_enabled", True)),
+                    "companion_mode": str(getattr(self.config.companion, "mode", "normal") or "normal"),
+                    "user_name": str(getattr(self.config.companion, "user_name", "User") or "User"),
+                    "ui_language": resolve_ui_lang(self.config),
+                })
+            elif self.avatar_proc and self.avatar_proc.poll() is None:
+                try:
+                    self.avatar_proc.terminate()
+                except Exception:
+                    pass
+                self.avatar_proc = None
+            self.agent.reload_config(self.config)
+            self._barge_in_stt = None
+            # Apply Wake-Word toggle live without restart
+            want_wake = bool(getattr(self.config.voice, "wake_word_enabled", False))
+            if want_wake and not (self.wake_listener and self.wake_listener.running):
+                self._start_wake_listener()
+            elif not want_wake and self.wake_listener:
+                try:
+                    self.wake_listener.stop()
+                except Exception:
+                    pass
+                self.wake_listener = None
+            self._update_sys_info()
+            prov_name = (self.config.llm.provider or "GROQ").upper()
+            tts_eng = (getattr(self.config.voice, "tts_engine", "fish") or "fish").upper()
+            stt_eng = (getattr(self.config.voice, "stt_mode", "groq") or "groq").upper()
+            vis_eng = (getattr(self.config.vision, "provider", "gemini") or "gemini").upper() if getattr(self.config.vision, "enabled", True) else "OFF"
+            u_name = getattr(self.config.companion, "user_name", "User") or "User"
+            self.btn_provider.setText(prov_name)
+            self._refresh_welcome_canvas(context="startup")
+            play_ui_sound("ui_click")
+            self._append_message(
+                "Капри",
+                f"Настройки применены. Ядро: **{prov_name}** (`{self.config.llm.model}`) · "
+                f"TTS: `{tts_eng}` · STT: `{stt_eng}` · Vision: `{vis_eng}`. Готова к работе, {u_name}.",
+                thought="Обновление параметров LLM, голоса, зрения и API-ключей",
+            )
+
+    def _init_timers(self):
+        self.stats_timer = QTimer(self)
+        self.stats_timer.timeout.connect(self.refresh_stats)
+        self.stats_timer.start(2500)
+
+        self.initiative_timer = QTimer(self)
+        self.initiative_timer.timeout.connect(self._check_initiative_tick)
+        self.initiative_timer.start(15000)
+
+    def _cycle_game_mode_from_ui(self):
+        override = getattr(self, "_game_mode_override", None)
+        if override is None:
+            new_ov = True
+        elif override is True:
+            new_ov = False
+        else:
+            new_ov = None
+        self._set_game_mode_override(new_ov)
+
+    def _set_game_mode_override(self, override: Optional[bool]):
+        self._game_mode_override = override
+        active = self._sync_game_mode_state()
+        reason = "manual_on" if override is True else ("manual_off" if override is False else "auto")
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            try:
+                send_avatar_control({"type": "power_saver", "active": bool(active), "override": override, "reason": reason})
+            except Exception:
+                pass
+        if getattr(self, "_relic_dashboard", None) is not None and self._relic_dashboard.isVisible():
+            try:
+                self._relic_dashboard.refresh_stats()
+            except Exception:
+                pass
+
+    def _sync_game_mode_state(self) -> bool:
+        """Evaluate Game Mode / Power Saver and update header status indicator."""
+        from ..core.presence import detect_game_mode
+
+        override = getattr(self, "_game_mode_override", None)
+        enabled = bool(getattr(self.config.ui, "game_mode_enabled", True))
+        if override is not None:
+            gm = detect_game_mode(manual_override=override)
+            active = gm.active
+        elif enabled and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            gm = detect_game_mode(manual_override=None)
+            active = gm.active
+        else:
+            active = False
+        self._game_mode_active = active
+
+        focus_rem = max(0.0, getattr(self, "_focus_gate_until", 0.0) - time.monotonic())
+        if hasattr(self, "lbl_status_chip") and self.lbl_status_chip:
+            if active:
+                lbl = "● Game Mode (Вкл)" if override is True else "● Game Mode"
+                self.lbl_status_chip.setText(lbl)
+                self.lbl_status_chip.setStyleSheet(
+                    f"QPushButton {{ background: rgba(245, 181, 86, 0.14); border: 1px solid rgba(245, 181, 86, 0.45); "
+                    f"border-radius: 8px; color: {COLORS.amber}; font-family: {TYPE.mono}; font-size: 11px; font-weight: 600; padding: 0px 8px; }}"
+                    f"QPushButton:hover {{ background: rgba(245, 181, 86, 0.24); }}"
+                )
+            elif focus_rem > 0.5:
+                mins_left = max(1, int((focus_rem + 59.0) // 60))
+                self.lbl_status_chip.setText(f"● Focus {mins_left}m")
+                self.lbl_status_chip.setStyleSheet(
+                    f"QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px; "
+                    f"color: {COLORS.lilac}; font-family: {TYPE.mono}; font-size: 11px; font-weight: 600; padding: 0px 8px; }}"
+                    f"QPushButton:hover {{ background: {COLORS.surface_raised}; border-color: {COLORS.border_subtle}; }}"
+                )
+            else:
+                lbl = "● Online (GM Off)" if override is False else "● Online"
+                self.lbl_status_chip.setText(lbl)
+                self.lbl_status_chip.setStyleSheet(
+                    f"QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px; "
+                    f"color: {COLORS.signal_cyan}; font-family: {TYPE.mono}; font-size: 11px; font-weight: 600; padding: 0px 8px; }}"
+                    f"QPushButton:hover {{ background: {COLORS.surface_raised}; border-color: {COLORS.border_subtle}; }}"
+                )
+        return active
+
+    def _check_initiative_tick(self):
+        if not hasattr(self, "agent") or not self.agent:
+            return
+        gm_active = self._sync_game_mode_state()
+        if time.monotonic() < getattr(self, "_focus_gate_until", 0.0):
+            return
+        if not getattr(self.config.companion, "proactive_enabled", True):
+            return
+        if self._is_generating() or self._is_recording_voice():
+            return
+        init_engine = getattr(self.agent, "initiative_engine", None)
+        if not init_engine:
+            return
+        ctx_store = getattr(self.agent, "context_store", None)
+        emotions = getattr(self.agent, "emotions", None)
+        mode = getattr(self.config.companion, "mode", "normal")
+        u_name = (getattr(self.config.companion, "user_name", "") or "").strip() or "User"
+        rec = init_engine.evaluate(
+            companion_mode=mode,
+            context_store=ctx_store,
+            emotions=emotions,
+            game_mode_active=gm_active,
+            user_name=u_name,
+        )
+        if rec:
+            self._handle_initiative_event(rec)
+
+    def _handle_initiative_event(self, rec):
+        thought = f"[INITIATIVE // {rec.kind.upper()}]"
+        card = self._append_message("Капри", rec.content, thought=thought, is_proactive=True)
+        play_ui_sound("agent_ready")
+
+        if rec.kind == "focus_break":
+            notify_avatar("concerned")
+        elif rec.kind == "task_nudge":
+            notify_avatar("smug")
+        else:
+            notify_avatar("idle")
+
+        try:
+            turn = self.agent.session_manager.add_turn(
+                session_id=self.agent.current_session_id,
+                user_text=f"[INITIATIVE // {rec.kind}]",
+                assistant_text=rec.content,
+                thought=thought,
+                tools=[],
+                status="proactive",
+            )
+            if card and turn:
+                card.set_turn_metadata(turn.id, turn.sequence)
+                card.delete_requested.connect(self._on_card_delete_clicked)
+        except Exception as ex:
+            logger.warning(f"Failed to record initiative turn in session: {ex}")
+
+        if (
+            hasattr(self.config, "voice")
+            and self.config.voice.tts_enabled
+            and getattr(self.config.companion, "mode", "normal") not in ("quiet", "focus")
+        ):
+            def _speak_async(text: str):
+                try:
+                    if hasattr(self.agent, "tts") and self.agent.tts:
+                        asyncio.run(self.agent.tts.speak(text))
+                except Exception as e:
+                    logger.warning(f"Failed to speak proactive initiative: {e}")
+
+            threading.Thread(target=_speak_async, args=(rec.content,), daemon=True).start()
+
+    def _toggle_ui_language_clicked(self) -> None:
+        play_ui_sound("ui_click")
+        cur = resolve_ui_lang(self.config)
+        self._set_ui_language("en" if cur == "ru" else "ru", persist=True, announce=False)
+
+    def _set_ui_language(self, lang: str, *, persist: bool = True, announce: bool = False) -> None:
+        norm = "en" if str(lang or "").strip().lower().startswith("en") else "ru"
+        self.config.ui.language = norm
+        os.environ["CAPRI_UI_LANG"] = norm
+        if persist:
+            try:
+                if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                    save_config(self.config)
+            except Exception:
+                pass
+        self._apply_ui_language()
+        send_avatar_control({"type": "config_sync", "ui_language": norm})
+        if announce:
+            msg = "UI language switched to English (`en`)." if norm == "en" else "Язык интерфейса переключён на русский (`ru`)."
+            self._append_message("System" if norm == "en" else "Система", msg)
+
+    def _apply_ui_language(self) -> None:
+        """Live-update visible Cyberdeck chrome when switching `/lang ru|en`."""
+        cfg = self.config
+        lang = resolve_ui_lang(cfg)
+        self.btn_new_session.setText(tr_ui("Новый чат", "New Chat", cfg))
+        self.search_session_input.setPlaceholderText(tr_ui("Поиск диалогов...", "Search chats...", cfg))
+        if hasattr(self, "lbl_syn_header"):
+            self.lbl_syn_header.setText(tr_ui("Энграмма", "Engram", cfg))
+        if hasattr(self, "lbl_key_context"):
+            self.lbl_key_context.setText(tr_ui("Контекст", "Context", cfg))
+        if hasattr(self, "lbl_key_memory"):
+            self.lbl_key_memory.setText(tr_ui("Память", "Memory", cfg))
+        if hasattr(self, "lbl_key_tools"):
+            self.lbl_key_tools.setText(tr_ui("Инструменты", "Tools", cfg))
+        self.btn_sessions.setText(tr_ui("Сессии", "Sessions", cfg))
+        self.btn_memory_wb.setText(tr_ui("Память", "Memory", cfg))
+        self.btn_mem_approve.setText(tr_ui("Запомнить", "Save", cfg))
+        self.btn_mem_edit.setText(tr_ui("Править", "Edit", cfg))
+        self.btn_mem_reject.setText(tr_ui("Отклонить", "Dismiss", cfg))
+        if hasattr(self, "btn_lang_toggle") and self.btn_lang_toggle:
+            self.btn_lang_toggle.setText(lang.upper())
+            self.btn_lang_toggle.setToolTip(
+                tr_ui(
+                    "Сменить язык интерфейса: Русский ↔ English (/lang)",
+                    "Switch UI language: English ↔ Русский (/lang)",
+                    cfg,
+                )
+            )
+        if hasattr(self, "btn_dock_relic") and self.btn_dock_relic:
+            self.btn_dock_relic.setToolTip(
+                tr_ui("Открыть панель Relic Construct", "Open Relic Construct Dashboard", cfg)
+            )
+        is_narrow = self.width() < 660
+        self.input_field.setPlaceholderText(
+            tr_ui("Написать Капри...", "Message Capri...", cfg)
+            if is_narrow
+            else tr_ui("Написать Капри...   / для команд", "Message Capri...   / for commands", cfg)
+        )
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None and hasattr(qa, "set_language"):
+            qa.set_language(lang)
+        relic = getattr(self, "_relic_dashboard", None)
+        if relic is not None:
+            was_vis = relic.isVisible()
+            pos = relic.pos()
+            relic.close()
+            self._relic_dashboard = None
+            if was_vis:
+                from .dashboard import CapriRelicDashboard
+                self._relic_dashboard = CapriRelicDashboard()
+                self._relic_dashboard.move(pos)
+                self._relic_dashboard.refresh_stats()
+                self._relic_dashboard.show()
+        if hasattr(self, "lbl_active_session_title"):
+            cur_title = self.lbl_active_session_title.text().strip()
+            if lang == "en" and cur_title == "Новый диалог":
+                self.lbl_active_session_title.setText("New Chat")
+            elif lang == "ru" and cur_title == "New Chat":
+                self.lbl_active_session_title.setText("Новый диалог")
+        if hasattr(self, "welcome_canvas"):
+            self._refresh_welcome_canvas(context="startup")
+        self._apply_composer_state()
+        self._refresh_memory_candidate_bar()
+        self._refresh_sidebar_sessions()
+        self.refresh_stats()
+
+    def refresh_stats(self):
+        self.emotions.load()
+        trust = self.emotions.trust
+        irrit = self.emotions.irritation
+        mood = self.emotions.mood
+        lang = resolve_ui_lang(self.config)
+
+        mood_txt = mood_label(mood, detailed=True, lang=lang)
+
+        sync_pct = max(10, min(100, int(((trust + 100) / 200.0) * 100)))
+        self.bar_engram.setValue(sync_pct)
+        self.lbl_engram_pct.setText(f"{sync_pct}%")
+
+        self.lbl_stage.setText(_clean_stage_label(self.emotions.get_relationship_stage_label(lang)))
+        self.lbl_mood.setText(f"{tr_ui('Настроение', 'Mood', lang=lang)}: {mood_txt}")
+        self.lbl_trust.setText(f"{tr_ui('Доверие', 'Trust', lang=lang)} {trust:+d}")
+        self.lbl_irrit.setText(f"{tr_ui('Раздражение', 'Irritation', lang=lang)} {irrit}%")
+        self.lbl_irrit.setStyleSheet(
+            f"color: {COLORS.amber if irrit > 25 else COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10px;"
+        )
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            try:
+                self._sync_game_mode_state()
+            except Exception:
+                pass
+
+        if hasattr(self, "agent") and self.agent and hasattr(self.agent, "session_manager"):
+            try:
+                cur_sess = self.agent.session_manager.get_session(self.agent.current_session_id)
+                if cur_sess:
+                    self.lbl_active_session_title.setText(cur_sess.title)
+                    self.lbl_turn_counter.setText(_format_rounds_ru(cur_sess.turn_count, lang=lang))
+                    if hasattr(self, "lbl_metric_context"):
+                        self.lbl_metric_context.setText(str(cur_sess.turn_count))
+            except Exception:
+                pass
+            try:
+                mem_store = getattr(self.agent, "memory_store", None)
+                if mem_store is not None and hasattr(self, "lbl_metric_memory"):
+                    saved_cnt = len(mem_store.entries)
+                    pend_cnt = len(mem_store.list_pending())
+                    self.lbl_metric_memory.setText(format_facts(saved_cnt, pend_cnt, lang=lang))
+            except Exception:
+                pass
+        if hasattr(self, "lbl_metric_tools"):
+            try:
+                self.lbl_metric_tools.setText(format_active_tools(len(registry.get_schemas()), lang=lang))
+            except Exception:
+                pass
+
+    def _update_sys_info(self):
+        provider = (self.config.llm.provider or "GROQ").upper()
+        tts_st = "ON" if self.config.voice.tts_enabled else "OFF"
+        tts_eng = (self.config.voice.tts_engine or "Fish Audio").capitalize()
+        if "fish" in tts_eng.lower():
+            tts_eng = "Fish Audio"
+        comp_label = "Windows 11 DWM"
+        tools_cnt = len(registry.get_schemas())
+        self.lbl_sys_info.setText(
+            f"ЯДРО: {provider}\n"
+            f"МОДЕЛЬ: {self.config.llm.model}\n"
+            f"ГОЛОС: {tts_eng} [{tts_st}]\n"
+            f"ОБСЕРВЕР: {comp_label}\n"
+            f"ТУЛЫ: {tools_cnt} активных"
+        )
+
+    def _scroll_to_bottom(self):
+        QTimer.singleShot(
+            30,
+            lambda: self.scroll_area.verticalScrollBar().setValue(
+                self.scroll_area.verticalScrollBar().maximum()
+            ),
+        )
+
+    def _append_message(
+        self,
+        sender: str,
+        text: str,
+        thought: str = "",
+        tools: Optional[list[str]] = None,
+        turn_id: str = "",
+        sequence: int = 0,
+        animate: bool = True,
+        is_proactive: bool = False,
+    ) -> Optional[ChatMessageCard]:
+        if not (text or "").strip() and not (thought or "").strip() and not tools:
+            return None
+        card = ChatMessageCard(
+            sender,
+            text,
+            thought=thought,
+            tools_info=tools,
+            turn_id=turn_id,
+            sequence=sequence,
+            parent=self.chat_container,
+            is_proactive=is_proactive,
+            motion=self.motion,
+        )
+        card.sync_column_width(self._current_column_width())
+        if turn_id:
+            card.edit_requested.connect(self._on_card_edit_clicked)
+            card.delete_requested.connect(self._on_card_delete_clicked)
+        self.chat_layout.insertWidget(self.chat_layout.count() - 1, card)
+        self._update_welcome_visibility()
+        if animate:
+            self.motion.fade_in(card, duration=MotionTokens.MESSAGE_MS)
+        self._scroll_to_bottom()
+        return card
+
+    def _is_generating(self) -> bool:
+        return bool(hasattr(self, "worker") and self.worker and self.worker.isRunning())
+
+    def _is_recording_voice(self) -> bool:
+        v_active = bool(hasattr(self, "voice_thread") and self.voice_thread and self.voice_thread.isRunning())
+        w_active = bool(
+            hasattr(self, "wake_listener")
+            and self.wake_listener
+            and getattr(self.wake_listener, "is_recording_command", False)
+        )
+        return v_active or w_active
+
+    def _on_send_button_clicked(self):
+        if self._is_generating():
+            self._stop_generation()
+        else:
+            self._send_message()
+
+    def _set_send_button_stop_state(self):
+        if hasattr(self, "btn_send"):
+            self.btn_send.setText("")
+            self.btn_send.setIcon(get_icon("stop", "#FFFFFF", 14))
+            self.btn_send.setEnabled(True)
+            self.btn_send.setToolTip("Остановить генерацию и прервать речь Капри (Esc)")
+            self.btn_send.setStyleSheet(f"""
+                QPushButton {{
+                    background: {COLORS.coral};
+                    color: #FFFFFF;
+                    border: 1px solid {COLORS.coral_hover};
+                    border-radius: 10px;
+                    padding: 0px;
+                }}
+                QPushButton:hover {{
+                    background: {COLORS.coral_hover};
+                }}
+            """)
+
+    def _reset_send_button(self):
+        if hasattr(self, "btn_send"):
+            self.btn_send.setText("")
+            self.btn_send.setIcon(get_icon("send", "#FFFFFF", 15, stroke_width=2.0))
+            self.btn_send.setEnabled(True)
+            self.btn_send.setToolTip("Отправить сообщение (Enter)")
+            self.btn_send.setStyleSheet(f"""
+                QPushButton {{
+                    background: qlineargradient(
+                        x1:0, y1:0, x2:0, y2:1,
+                        stop:0 #EF385E,
+                        stop:1 #CE2247
+                    );
+                    color: #FFFFFF;
+                    border: 1px solid {COLORS.crimson};
+                    border-radius: 10px;
+                    padding: 0px;
+                }}
+                QPushButton:hover {{
+                    background: {COLORS.crimson_hover};
+                    border-color: {COLORS.crimson_hover};
+                }}
+                QPushButton:pressed {{
+                    background: {COLORS.crimson_pressed};
+                }}
+                QPushButton:disabled {{
+                    background: {COLORS.surface_raised};
+                    color: {COLORS.text_muted};
+                    border-color: {COLORS.border_hairline};
+                }}
+            """)
+
+    def _stop_generation(self, silent: bool = False):
+        self._stream_flush_timer.stop()
+        self._stream_pending_text = None
+        play_ui_sound("ui_glitch")
+        if hasattr(self, "voice_thread") and self.voice_thread and self.voice_thread.isRunning():
+            self.voice_thread.cancel_recording()
+        if hasattr(self, "wake_listener") and self.wake_listener and getattr(self.wake_listener, "is_recording_command", False):
+            self.wake_listener.cancel_active_recording()
+        self._reset_mic_button()
+
+        if hasattr(self, "worker") and self.worker:
+            try:
+                self.worker.thought_signal.disconnect()
+                self.worker.tool_signal.disconnect()
+                self.worker.chunk_signal.disconnect()
+                self.worker.speaking_signal.disconnect()
+                self.worker.text_ready_signal.disconnect()
+                self.worker.memory_candidates_signal.disconnect()
+                self.worker.finished_signal.disconnect()
+                self.worker.cancelled_signal.disconnect()
+                self.worker.error_signal.disconnect()
+            except Exception:
+                pass
+            self.worker.cancel()
+            self.worker.wait(350)
+        if hasattr(self, "agent") and self.agent:
+            self.agent.abort()
+        self._reset_send_button()
+        self.visualizer.set_state("idle")
+        notify_avatar("idle")
+        if hasattr(self, "agent") and self.agent and getattr(self.agent, "tts", None):
+            try:
+                self.agent.tts.stop_sync()
+            except Exception:
+                pass
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.resume()
+        if not silent:
+            qa = self._active_quick_ask()
+            if qa is not None:
+                qa.mark_cancelled()
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            if not silent:
+                self.current_response_card.set_text("[Генерация ответа и речь Капри остановлены пользователем]")
+            else:
+                self.current_response_card.set_text("[Прервано новым сообщением]")
+        elif not silent:
+            self._append_message("Система", "Генерация ответа и речь Капри остановлены пользователем.")
+        self.current_response_card = None
+
+    def _set_mic_button_recording_state(self):
+        self._composer_recording = True
+        self._apply_composer_state()
+        if hasattr(self, "btn_mic"):
+            self.btn_mic.setText("")
+            self.btn_mic.setIcon(get_icon("stop", "#16070D", 14))
+            self.btn_mic.setToolTip("Идёт запись речи. Нажми для завершения (Esc для отмены)")
+            self.btn_mic.setStyleSheet(f"""
+                QPushButton {{
+                    background: {COLORS.coral};
+                    color: #16070D;
+                    border: none;
+                    border-radius: 10px;
+                    padding: 0px;
+                }}
+                QPushButton:hover {{
+                    background: {COLORS.coral_hover};
+                }}
+            """)
+
+    def _stop_voice_input(self):
+        play_ui_sound("ui_click")
+        if hasattr(self, "voice_thread") and self.voice_thread and self.voice_thread.isRunning():
+            self._composer_recording = False
+            self._apply_composer_state()
+            self.visualizer.set_state("thinking")
+            notify_avatar("thinking", "Распознаю...")
+            self.voice_thread.stop_recording()
+        elif hasattr(self, "wake_listener") and self.wake_listener and getattr(self.wake_listener, "is_recording_command", False):
+            self.wake_listener.cancel_active_recording()
+            self._reset_mic_button()
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+        else:
+            self._reset_mic_button()
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+
+    def _cancel_voice_input(self):
+        play_ui_sound("ui_glitch")
+        if hasattr(self, "voice_thread") and self.voice_thread and self.voice_thread.isRunning():
+            self.voice_thread.cancel_recording()
+        if hasattr(self, "wake_listener") and self.wake_listener and getattr(self.wake_listener, "is_recording_command", False):
+            self.wake_listener.cancel_active_recording()
+        self._reset_mic_button()
+        self.visualizer.set_state("idle")
+        notify_avatar("idle")
+        self._append_message("Система", "Голосовой ввод отменён.")
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_M and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            self._toggle_voice_input()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape:
+            if getattr(self, "_drawer_open", False):
+                self._close_drawer()
+                event.accept()
+                return
+            if self._is_recording_voice():
+                self._cancel_voice_input()
+                event.accept()
+                return
+            if self._is_generating():
+                self._stop_generation()
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def _send_message(
+        self,
+        _checked: bool = False,
+        *,
+        override_text: Optional[str] = None,
+        override_attachments: Optional[list] = None,
+    ):
+        if self._is_generating():
+            self._stop_generation(silent=True)
+
+        if override_text is not None or override_attachments is not None:
+            text = (override_text or "").strip()
+            pending_attachments = list(override_attachments or [])
+        else:
+            text = self.input_field.text().strip()
+            pending_attachments = self.attachment_strip.attachments() if hasattr(self, "attachment_strip") else []
+            self.input_field.clear()
+            if hasattr(self, "attachment_strip") and self.attachment_strip:
+                self.attachment_strip.clear()
+
+        if not text and not pending_attachments:
+            if not self._is_generating():
+                self.visualizer.set_state("idle")
+                notify_avatar("idle")
+            return
+
+        play_ui_sound("ui_click")
+        if hasattr(self, "agent") and hasattr(self.agent, "initiative_engine") and self.agent.initiative_engine:
+            self.agent.initiative_engine.record_user_activity()
+        user_name = getattr(self.config.companion, "user_name", "User") or "User"
+        from ..core.attachments import format_user_display_with_attachments
+        display_text = format_user_display_with_attachments(text, pending_attachments)
+        self.current_user_card = self._append_message(user_name, display_text)
+
+        if text.startswith("/") and not pending_attachments:
+            if not self._is_generating():
+                self.visualizer.set_state("idle")
+                notify_avatar("idle")
+            self._handle_command(text)
+            qa = self._active_quick_ask()
+            if qa is not None:
+                qa.set_final_text(f"Команда {text.split()[0]} выполнена. Открой Cyberdeck для подробностей.")
+            return
+
+        # Spatial Presence quick phrases
+        clean_prompt = text.lower().strip().rstrip(".!?,")
+        come_phrases = (
+            "капри, ко мне", "капри ко мне", "ко мне", "подойди", "иди сюда",
+            "капри, иди сюда", "капри иди сюда", "капри подойди", "капри, подойди",
+            "сюда", "подлети", "приползи", "к окну", "капри сюда", "быстро сюда",
+        )
+        stay_phrases = (
+            "капри, стой тут", "капри стой тут", "стой тут", "стой здесь",
+            "капри, стой здесь", "останься", "зафиксируйся", "капри стой", "стой на месте", "стой",
+        )
+        home_phrases = (
+            "капри, на базу", "капри на базу", "на базу", "домой",
+            "вернись в угол", "капри домой", "капри, домой", "в угол", "на место",
+        )
+        follow_phrases = ("следуй за мной", "иди за мной", "режим следования", "следуй")
+
+        if clean_prompt in come_phrases:
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("come")
+        elif clean_prompt in stay_phrases:
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("stay")
+        elif clean_prompt in home_phrases:
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("home")
+        elif clean_prompt in follow_phrases:
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("follow", enabled=True)
+
+        self.visualizer.set_state("thinking")
+        notify_avatar("thinking", "Обработка...")
+
+        self.current_tools_log = []
+        self.current_thought_text = ""
+        self._response_has_content = False
+
+        self.current_response_card = ChatMessageCard(
+            "Капри",
+            "Синхронизация нейросети...",
+            thought="Анализирую входящий запрос...",
+            parent=self.chat_container,
+            motion=self.motion,
+        )
+        self.chat_layout.insertWidget(self.chat_layout.count() - 1, self.current_response_card)
+        self._update_welcome_visibility()
+        self.motion.fade_in(self.current_response_card, duration=MotionTokens.MESSAGE_MS)
+        self._scroll_to_bottom()
+
+        self._set_send_button_stop_state()
+
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.pause()
+
+        if hasattr(self, "worker") and self.worker and self.worker.isRunning():
+            try:
+                self.worker.thought_signal.disconnect()
+                self.worker.tool_signal.disconnect()
+                self.worker.chunk_signal.disconnect()
+                self.worker.speaking_signal.disconnect()
+                self.worker.text_ready_signal.disconnect()
+                self.worker.memory_candidates_signal.disconnect()
+                self.worker.finished_signal.disconnect()
+                self.worker.cancelled_signal.disconnect()
+                self.worker.error_signal.disconnect()
+            except Exception:
+                pass
+            self.worker.cancel()
+            self.worker.wait(200)
+
+        self.worker = AgentWorker(
+            self.agent,
+            text,
+            attachments=pending_attachments,
+            display_text=display_text,
+        )
+        _track_qthread(self.worker)
+        self.worker.thought_signal.connect(self._on_thought)
+        self.worker.tool_signal.connect(self._on_tool)
+        self.worker.chunk_signal.connect(self._on_stream_chunk)
+        self.worker.speaking_signal.connect(self._on_speaking_started)
+        self.worker.text_ready_signal.connect(self._on_text_ready)
+        self.worker.memory_candidates_signal.connect(self._on_memory_candidates)
+        self.worker.finished_signal.connect(self._on_speech_finished)
+        self.worker.cancelled_signal.connect(self._on_cancelled)
+        self.worker.error_signal.connect(self._on_error)
+        self.worker.approval_requested.connect(self._on_tool_approval_requested)
+        self.worker.start()
+
+    def _attach_file_paths(self, paths: list):
+        from ..core.attachments import classify_attachment
+        added = 0
+        rejected = []
+        for raw_p in paths:
+            item = classify_attachment(raw_p)
+            if item is not None:
+                if self.attachment_strip.add_attachment(item):
+                    added += 1
+            else:
+                rejected.append(Path(raw_p).name)
+        if added:
+            play_ui_sound("ui_click")
+            self.input_field.setFocus()
+        if rejected:
+            self._append_message(
+                "Система",
+                f"Пропущены неподдерживаемые или слишком большие файлы: {', '.join(rejected)}.",
+            )
+
+    def _attach_pasted_image(self, image_obj):
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QImage, QPixmap
+        from ..core.attachments import save_clipboard_image_bytes
+
+        qimg = image_obj
+        if isinstance(image_obj, QPixmap):
+            qimg = image_obj.toImage()
+        if not isinstance(qimg, QImage) or qimg.isNull():
+            return
+
+        buf = QBuffer()
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        ok = qimg.save(buf, "PNG")
+        raw_bytes = bytes(buf.data())
+        buf.close()
+        if not ok or not raw_bytes:
+            return
+
+        from ..core.attachments import cleanup_temp_attachment
+        try:
+            att = save_clipboard_image_bytes(raw_bytes)
+        except ValueError as e:
+            self._append_message("Система", f"Изображение из буфера отклонено: {e}")
+            return
+        if self.attachment_strip.add_attachment(att):
+            play_ui_sound("ui_click")
+            self.input_field.setFocus()
+        else:
+            cleanup_temp_attachment(att)
+            self._append_message("Система", "Достигнут лимит вложений (максимум 6 на сообщение).")
+
+    def _pick_attachments_dialog(self):
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Прикрепить файлы или изображения",
+            str(Path.home()),
+            "Изображения и код (*.png *.jpg *.jpeg *.webp *.py *.md *.txt *.json *.yaml *.yml *.toml *.sh *.log *.js *.ts *.kdl);;Все файлы (*)",
+        )
+        if files:
+            self._attach_file_paths(files)
+
+    def dragEnterEvent(self, event):
+        md = event.mimeData()
+        if md is not None and (md.hasUrls() or md.hasImage()):
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        md = event.mimeData()
+        if md is not None and (md.hasUrls() or md.hasImage()):
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        md = event.mimeData()
+        if md is not None:
+            if md.hasUrls():
+                local_paths = [u.toLocalFile() for u in md.urls() if u.isLocalFile() and u.toLocalFile()]
+                if local_paths:
+                    self._attach_file_paths(local_paths)
+                    event.acceptProposedAction()
+                    return
+            if md.hasImage():
+                img = md.imageData()
+                if img is not None:
+                    self._attach_pasted_image(img)
+                    event.acceptProposedAction()
+                    return
+        super().dropEvent(event)
+
+    def _on_stream_chunk(self, full_visible_text: str):
+        if not full_visible_text or not full_visible_text.strip():
+            return
+        first_chunk = not self._response_has_content
+        self._stream_pending_text = full_visible_text
+        if first_chunk:
+            self._stream_flush_timer.stop()
+            self._flush_stream_chunk()
+        elif not self._stream_flush_timer.isActive():
+            self._stream_flush_timer.start(30)
+
+    def _flush_stream_chunk(self):
+        text = self._stream_pending_text
+        self._stream_pending_text = None
+        if not text or not hasattr(self, "current_response_card") or not self.current_response_card:
+            return
+        sb = self.scroll_area.verticalScrollBar()
+        near_bottom = (sb.maximum() - sb.value()) <= 80
+        self._response_has_content = True
+        self.current_response_card.set_text(text)
+        if near_bottom:
+            self._scroll_to_bottom()
+        qa = self._active_quick_ask()
+        if qa is not None:
+            qa.set_streaming_text(text)
+
+    def _on_tool_approval_requested(self, payload):
+        req, ev, box = payload
+        try:
+            dlg = CapriToolApprovalDialog(req, self)
+            accepted = dlg.exec() == QDialog.DialogCode.Accepted
+            box["approved"] = accepted
+            if accepted and getattr(dlg, "remember_for_session", False):
+                if hasattr(self, "agent") and self.agent and getattr(self.agent, "policy_engine", None):
+                    self.agent.policy_engine.approve_for_session(
+                        getattr(req, "tool_name", ""),
+                        session_id=getattr(self.agent, "current_session_id", None),
+                    )
+        except Exception:
+            box["approved"] = False
+        finally:
+            ev.set()
+
+    def _handle_command(self, text: str):
+        parts = text.split()
+        cmd = parts[0].lower()
+
+        if cmd in ("/exit", "/quit"):
+            self._quit_application()
+            return
+
+        if cmd == "/ask":
+            self._toggle_quick_ask()
+            return
+
+        if cmd == "/recall":
+            query = text[len(parts[0]):].strip()
+            if not query:
+                self._append_message("Система", "Использование: `/recall <запрос>` — поиск по памяти и прошлым сессиям.")
+                return
+            from ..core.memory import redact_memory_secrets
+            mem_hits = self.agent.memory_store.search_hybrid(query, limit=5) if hasattr(self.agent, "memory_store") else []
+            turn_hits = (
+                self.agent.session_manager.search_turns_hybrid(query, limit=5)
+                if hasattr(self.agent, "session_manager")
+                else []
+            )
+            lines = [f"### 🔎 Recall по запросу «{query}»"]
+            if mem_hits:
+                lines.append("\n**Факты памяти:**")
+                for m in mem_hits:
+                    lines.append(f"- `{m.key}` ({m.category}): {m.fact}")
+            if turn_hits:
+                lines.append("\n**Прошлые диалоги:**")
+                for th in turn_hits:
+                    u_s = redact_memory_secrets((th.get("user_text") or "").replace("\n", " ").strip())[:100]
+                    a_s = redact_memory_secrets((th.get("assistant_text") or "").replace("\n", " ").strip())[:120]
+                    lines.append(f"- **{th.get('session_title', 'Диалог')}** (#{th.get('sequence', '?')}): {u_s} → {a_s}")
+            if not mem_hits and not turn_hits:
+                lines.append("\nНичего релевантного в памяти и прошлых сессиях не найдено.")
+            self._append_message("Система", "\n".join(lines))
+            return
+
+        if cmd in ("/clear", "/cls"):
+            self._clear_dialog()
+            return
+
+        if cmd in ("/new", "/новый"):
+            custom_title = " ".join(parts[1:]) if len(parts) > 1 else None
+            self._start_new_session(custom_title)
+            return
+
+        if cmd in ("/resume", "/load", "/сессия", "/сессии", "/sessions", "/history"):
+            if len(parts) > 1:
+                target = parts[1].strip()
+                if target == "last":
+                    sessions = self.agent.session_manager.list_sessions(limit=5)
+                    cands = [s for s in sessions if s.id != self.agent.current_session_id]
+                    if cands:
+                        self._load_session_into_ui(cands[0].id)
+                        return
+                    if sessions:
+                        self._load_session_into_ui(sessions[0].id)
+                        return
+                    self._append_message("Система", "Нет доступных сохранённых сессий.")
+                    return
+                sessions = self.agent.session_manager.list_sessions(limit=100)
+                matched = [s for s in sessions if s.id.startswith(target) or target.lower() in s.title.lower()]
+                if matched:
+                    self._load_session_into_ui(matched[0].id)
+                    return
+                self._append_message("Система", f"Сессия '{target}' не найдена в базе.")
+                return
+            self._show_sessions_dialog()
+            return
+
+        if cmd in ("/backup", "/бэкап"):
+            backup_dir = get_user_config_dir() / "backups"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            ts_str = time.strftime("%Y%m%d_%H%M%S")
+            target = backup_dir / f"sessions_backup_{ts_str}.db"
+            if self.agent.session_manager.backup_to(target):
+                self._append_message("Система", f"Резервная копия базы создана:\n{target}")
+            else:
+                self._append_message("Система", "Ошибка: сбой создания резервной копии базы.")
+            return
+
+        if cmd in ("/stop", "/abort", "/shh", "/тихо", "/стоп"):
+            self._stop_generation()
+            if self._is_recording_voice():
+                self._cancel_voice_input()
+            return
+
+        if cmd in ("/changelog", "/updates", "/шейнджлог", "/ченджлог", "/версия"):
+            self._show_changelog()
+            return
+
+        if cmd in ("/reset", "/wipe"):
+            self._prompt_reset_capri()
+            return
+
+        if cmd == "/help":
+            lang = resolve_ui_lang(self.config)
+            if lang == "en":
+                help_text = (
+                    "**CAPRI CYBERDECK COMMANDS:**\n\n"
+                    "- `/ask` — open floating Quick Ask Bar (`capri-deck --ask`)\n"
+                    "- `/pomodoro [25|50|15|off]` — start/stop Focus Timer with aura & silence gate\n"
+                    "- `/lang [ru|en]` — switch UI language (`RU` pill in sidebar or Settings)\n"
+                    "- `/doctor` — environment, config, SQLite, and Windows Audio & SMTC self-diagnostics\n"
+                    "- `/bugreport [path.md]` — safe redacted bug report (no keys or chats)\n"
+                    "- `/setup` — first-run wizard (name, language, provider, key, policy)\n"
+                    "- `/policy [safe|ask|trusted]` — `ToolPolicyEngine` safety level\n"
+                    "- `/profile [export|restore]` — versioned `.zip` profile backup & restore\n"
+                    "- `/new [title]` / `/resume [id|last]` / `/sessions` / `/backup` — session management\n"
+                    "- `/mode [focus|normal|quiet|playful]` — companion behavior mode\n"
+                    "- `/model [...]` / `/key [api_key]` — switch LLM model or update `.env` key\n"
+                    "- `/look [prompt]` — inspect desktop via Vision AI (or `Ctrl+V` / Drag & Drop)\n"
+                    "- `/memory` (`/workbench`) / `/forget <key>` — candidate-gated long-term memory\n"
+                    "- `/recall <query>` — unified BM25 + FTS5 search across memory & past chats\n"
+                    "- `/mcp [status|connect|disconnect|tools]` — external MCP servers\n"
+                    "- `/browser [url|search|link|status|clear]` — isolated browser\n"
+                    "- `/gamemode [auto|on|off]` — quiet power-saver mode during fullscreen games\n"
+                    "- `/focus [window]` / `/windows` — Windows 11 window management\n"
+                    "- `/avatar [dance|glitch|playful|perch|music|sleep|wake|idle|toggle]` — desktop avatar\n"
+                    "- `/come`, `/stay`, `/follow [on|off]`, `/home` — avatar Spatial Presence\n"
+                    "- `/mood` (`/rel`), `/context` (`/work`), `/initiative` (`/proactive`)\n"
+                    "- `/np [next|prev|pause|play]`, `/vol [level|mute]`, `/timer [5m|30s]`, `/top [cpu|mem]`, `/status`\n"
+                    "- `/stop` (`Esc`), `/wake [on|off]`, `/bargein [on|off]`\n"
+                    "- `/tools`, `/reset`, `/clear`, `/privacy`, `/changelog`, `/exit`"
+                )
+            else:
+                help_text = (
+                    "**ДОСТУПНЫЕ КОМАНДЫ КИБЕРДЕКА:**\n\n"
+                    "- `/ask` — открыть плавающую мини-строку Quick Ask Bar (`capri-deck --ask`)\n"
+                    "- `/pomodoro [25|50|15|off]` — запустить/остановить Фокус-таймер с аурой и авто-тишиной\n"
+                    "- `/lang [ru|en]` — сменить язык интерфейса (или кнопка `RU/EN` внизу панели и в Настройках)\n"
+                    "- `/doctor` — самодиагностика системы, конфига, SQLite и аудио\n"
+                    "- `/bugreport [путь.md]` — безопасный баг-репорт (без ключей и переписки)\n"
+                    "- `/setup` — мастер быстрой настройки (имя, язык, провайдер, ключ, политика)\n"
+                    "- `/policy [safe|ask|trusted]` — политика безопасности инструментов\n"
+                    "- `/profile [export|restore]` — версионированный бэкап и восстановление профиля (`.zip`)\n"
+                    "- `/new [название]` / `/resume [id|last]` / `/sessions` / `/backup` — управление сессиями\n"
+                    "- `/mode [focus|normal|quiet|playful]` — сменить режим поведения Капри\n"
+                    "- `/model [120b|qwen|20b|deepseek]` / `/key [api_key]` — модель и API-ключ (`.env`)\n"
+                    "- `/look [вопрос]` — посмотреть на экран через Vision AI (или `Ctrl+V` скрин / Drag & Drop)\n"
+                    "- `/memory` (`/workbench`) / `/forget <ключ>` — Memory Workbench и кандидаты памяти\n"
+                    "- `/recall <запрос>` — единый поиск по фактам памяти и всем прошлым сессиям\n"
+                    "- `/mcp [status|connect|disconnect|tools]` — внешние MCP-серверы\n"
+                    "- `/browser [url|search|link|status|clear]` — изолированный браузер\n"
+                    "- `/gamemode [auto|on|off]` — тихий режим во время полноэкранных игр\n"
+                    "- `/focus [окно]` / `/windows` — управление окнами Windows 11\n"
+                    "- `/avatar [dance|glitch|playful|perch|music|sleep|wake|idle|toggle]` — управление аватаром\n"
+                    "- `/come`, `/stay`, `/follow [on|off]`, `/home` — Spatial Presence аватара\n"
+                    "- `/mood` (`/rel`), `/context` (`/work`), `/initiative` (`/proactive`)\n"
+                    "- `/np [next|prev|pause|play]`, `/vol [громкость|mute]`, `/timer [5m|30s]`, `/top [cpu|mem]`, `/status`\n"
+                    "- `/stop` (`Esc`), `/wake [on|off]`, `/bargein [on|off]`\n"
+                    "- `/tools`, `/reset`, `/clear`, `/privacy`, `/changelog`, `/exit`"
+                )
+            self._append_message(tr_ui("Система", "System", self.config), help_text)
+            return
+
+        if cmd in ("/pomodoro", "/focus-timer", "/focustimer"):
+            arg = parts[1].strip().lower() if len(parts) > 1 else "25"
+            lang = resolve_ui_lang(self.config)
+            if arg in ("off", "stop", "0", "cancel"):
+                self._focus_gate_until = 0.0
+                self._sync_game_mode_state()
+                self._dispatch_avatar_control_with_retry({"type": "focus_timer", "action": "stop"})
+                self._append_message(
+                    tr_ui("Система", "System", lang=lang),
+                    tr_ui("⏱ Фокус-таймер остановлен.", "⏱ Focus Timer stopped.", lang=lang),
+                )
+                return
+            try:
+                mins = float(arg.rstrip("mм"))
+            except ValueError:
+                mins = 25.0
+            mins = max(1.0, min(240.0, mins))
+            self._focus_gate_until = time.monotonic() + mins * 60.0
+            self._sync_game_mode_state()
+            self._ensure_avatar_running()
+            # Avatar may still be booting (no IPC socket yet) — retry until the socket accepts the command
+            self._dispatch_avatar_control_with_retry({"type": "focus_timer", "action": "start", "minutes": mins})
+            mins_int = int(round(mins))
+            self._append_message(
+                tr_ui("Система", "System", lang=lang),
+                tr_ui(
+                    f"⏱ Фокус-таймер запущен на **{mins_int} мин** (режим тишины и аура фокуса активны).",
+                    f"⏱ Focus Timer started for **{mins_int} min** (silence gate & focus aura active).",
+                    lang=lang,
+                ),
+            )
+            return
+
+        if cmd in ("/lang", "/language"):
+            sub = parts[1].strip().lower() if len(parts) > 1 else ""
+            if sub in ("en", "ru"):
+                self._set_ui_language(sub, persist=True, announce=True)
+                if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+                    save_config(self.config)
+            else:
+                cur = resolve_ui_lang(self.config)
+                self._append_message(
+                    "System" if cur == "en" else "Система",
+                    f"Current UI language: `{cur}`. Usage: `/lang en` or `/lang ru`.",
+                )
+            return
+
+        if cmd in ("/mood", "/rel", "/relationship"):
+            self.refresh_stats()
+            trust = self.emotions.trust
+            irrit = self.emotions.irritation
+            mood = self.emotions.mood
+            u_name = getattr(self.config.companion, "user_name", "User") or "User"
+            mood_ru = {
+                "playful": "Игривое / Озорное",
+                "warm": "Тёплое / Лояльное",
+                "sarcastic": "Саркастичное",
+                "annoyed": "Раздражённое",
+                "neutral": "Спокойное",
+            }.get(mood, mood)
+            events_str = ""
+            if self.emotions.recent_events:
+                events_str = "\nНедавние события:\n" + "\n".join([f"  • {e}" for e in self.emotions.recent_events[-3:]])
+            milestones_str = ""
+            if self.emotions.emotional_milestones:
+                milestones_str = "\nКлючевые вехи:\n" + "\n".join(
+                    [f"  ★ [{m.category}] {m.summary}" for m in self.emotions.emotional_milestones[-3:]]
+                )
+            absence = self.emotions.get_absence_context()
+            card = (
+                f"ЭМОЦИОНАЛЬНЫЙ СТАТУС И СВЯЗЬ КАПРИ:\n"
+                f"  Стадия связи:    {self.emotions.relationship_stage_label}\n"
+                f"  Настроение:      {mood_ru}\n"
+                f"  Доверие к {u_name}: {trust:+d} / 100\n"
+                f"  Раздражение:     {irrit}%\n"
+                f"  Активность:      {absence['description']}{events_str}{milestones_str}"
+            )
+            self._append_message("Капри", card)
+            return
+
+        if cmd in ("/mode", "/focus_mode", "/chill"):
+            sub = ""
+            if cmd == "/chill":
+                sub = "playful"
+            elif len(parts) > 1:
+                sub = parts[1].lower()
+
+            if sub in ("focus", "normal", "quiet", "playful"):
+                self.config.companion.mode = sub
+                self.agent.system_prompt = get_system_prompt(self.config)
+                if self.agent.history:
+                    self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+                self._refresh_mode_button()
+                save_config(self.config)
+                send_avatar_control({"type": "config_sync", "companion_mode": sub})
+                desc = {
+                    "focus": "FOCUS: Полная тишина, лаконичные ответы без шуток и болтовни.",
+                    "normal": "NORMAL: Сбалансированный режим напарника — помощь и умеренный юмор.",
+                    "quiet": "QUIET: Тихий режим — реакции только визуальные, минимум шума.",
+                    "playful": "PLAYFUL: Озорной и дерзкий режим — больше шуток, живые реакции.",
+                }[sub]
+                self._append_message("Система", f"Режим переключён: [{sub.upper()}]\n{desc}")
+            else:
+                cur = self.config.companion.mode.upper()
+                self._append_message("Система", f"Текущий режим: [{cur}]. Доступно: /mode normal | focus | quiet | playful")
+            return
+
+        if cmd in ("/memory", "/mem", "/workbench", "/memwb"):
+            mem_store = getattr(self.agent, "memory_store", None) or MemoryStore()
+            sub = parts[1].lower() if len(parts) > 1 else ""
+
+            if cmd in ("/workbench", "/memwb") or sub in ("workbench", "ui", "gui", "wb"):
+                dlg = CapriMemoryWorkbenchDialog(self)
+                dlg.exec()
+                self._refresh_memory_candidate_bar()
+                self.refresh_stats()
+                return
+
+            if sub in ("pending", "candidates", "queue"):
+                pending = mem_store.list_pending()
+                if not pending:
+                    self._append_message("Система", "Очередь кандидатов памяти пуста.")
+                else:
+                    lines = [f"Кандидаты памяти на подтверждение ({len(pending)}):"]
+                    for cand in pending:
+                        ret_lbl = "временно 72ч" if cand.retention == "ephemeral" else "постоянно"
+                        cat_lbl = CATEGORY_LABELS.get(cand.category, cand.category)
+                        quote_part = f" · «{cand.source_quote}»" if cand.source_quote else ""
+                        lines.append(f"  • {cand.id} [{cand.key}] ({cat_lbl}, {ret_lbl}): {cand.fact}{quote_part}")
+                    lines.append("\nКоманды: /memory approve <id> | /memory reject <id|all>")
+                    self._append_message("Система", "\n".join(lines))
+                self._refresh_memory_candidate_bar()
+            elif sub in ("approve", "accept", "confirm"):
+                if len(parts) < 3:
+                    self._append_message("Система", "Использование: /memory approve <id_или_ключ>")
+                else:
+                    target_id = parts[2]
+                    entry = mem_store.approve_candidate(target_id)
+                    if entry is not None:
+                        ret_tag = " (временно 72ч)" if entry.retention == "ephemeral" else ""
+                        self._append_message("Система", f"Подтверждено и сохранено: [{entry.key}]{ret_tag} -> '{entry.fact}'.")
+                    else:
+                        self._append_message("Система", f"Кандидат [{target_id}] не найден. Проверь /memory pending.")
+                self._refresh_memory_candidate_bar()
+                self.refresh_stats()
+            elif sub in ("reject", "dismiss", "decline"):
+                if len(parts) < 3:
+                    self._append_message("Система", "Использование: /memory reject <id_или_ключ|all>")
+                elif parts[2].lower() == "all":
+                    cnt = mem_store.clear_pending()
+                    self._append_message("Система", f"Отклонены все кандидаты памяти ({cnt}).")
+                else:
+                    target_id = parts[2]
+                    if mem_store.reject_candidate(target_id):
+                        self._append_message("Система", f"Кандидат [{target_id}] отклонён.")
+                    else:
+                        self._append_message("Система", f"Кандидат [{target_id}] не найден. Проверь /memory pending.")
+                self._refresh_memory_candidate_bar()
+                self.refresh_stats()
+            elif sub == "clear":
+                target_cat = parts[2].lower() if len(parts) > 2 else None
+                deleted_cnt = mem_store.clear(category=target_cat)
+                if target_cat:
+                    self._append_message("Система", f"Память очищена: категория [{target_cat}] ({deleted_cnt} записей).")
+                else:
+                    self.emotions.clear_events()
+                    self.agent.clear_history()
+                    self._append_message("Система", f"Вся долговременная память очищена ({deleted_cnt} записей).")
+                self.refresh_stats()
+            elif sub == "reset":
+                mem_store.clear()
+                self.emotions.reset_emotions()
+                self.agent.clear_history()
+                self._append_message("Система", "Полный сброс памяти и эмоционального статуса Капри.")
+                self.refresh_stats()
+            elif sub == "add" and len(parts) > 3:
+                key = parts[2]
+                fact = " ".join(parts[3:])
+                if memory_payload_contains_secret(key, fact):
+                    self._append_message(
+                        "Система",
+                        "Отклонено: пароли, API-ключи, токены и другие секреты не сохраняются в память.",
+                    )
+                else:
+                    entry = mem_store.add_or_update(key, fact, category="general", importance=3, source="user")
+                    self._append_message("Система", f"Запомнила: [{entry.key}] -> '{entry.fact}' ({entry.category}).")
+                    self.refresh_stats()
+            elif sub == "edit" and len(parts) > 3:
+                key = parts[2]
+                new_fact = " ".join(parts[3:])
+                if memory_payload_contains_secret(key, new_fact):
+                    self._append_message(
+                        "Система",
+                        "Отклонено: пароли, API-ключи, токены и другие секреты не сохраняются в память.",
+                    )
+                    return
+                clean_k = key.lower().strip()
+                mem_store._sync_disk()
+                if clean_k in mem_store.entries:
+                    old_e = mem_store.entries[clean_k]
+                    entry = mem_store.add_or_update(
+                        clean_k,
+                        new_fact,
+                        category=old_e.category,
+                        importance=old_e.importance,
+                        confidence=old_e.confidence,
+                        tags=old_e.tags,
+                        source="user",
+                    )
+                    self._append_message(
+                        "Система",
+                        f"Обновлено: [{entry.key}] -> '{entry.fact}' (категория: {entry.category}, важность: {'★' * entry.importance}).",
+                    )
+                else:
+                    self._append_message("Система", f"Ключ [{key}] не найден в памяти. Используй /memory add.")
+            elif sub == "search" and len(parts) > 2:
+                q = " ".join(parts[2:])
+                results = mem_store.search(query=q)
+                if results:
+                    lines = [f"Результаты поиска памяти по '{q}' ({len(results)}):"]
+                    for it in results:
+                        stars = "★" * it.importance
+                        lbl = CATEGORY_LABELS.get(it.category, it.category)
+                        lines.append(f"  • [{it.key}] ({lbl}, {stars}): {it.fact}")
+                    self._append_message("Система", "\n".join(lines))
+                else:
+                    self._append_message("Система", f"В памяти ничего не найдено по запросу '{q}'.")
+            elif sub == "cat" and len(parts) > 2:
+                cat_target = parts[2].lower().strip()
+                results = mem_store.search(category=cat_target)
+                if results:
+                    lbl = CATEGORY_LABELS.get(cat_target, cat_target)
+                    lines = [f"Память — категория [{lbl.upper()}] ({len(results)}):"]
+                    for it in results:
+                        stars = "★" * it.importance
+                        lines.append(f"  • [{it.key}] ({stars}): {it.fact}")
+                    self._append_message("Система", "\n".join(lines))
+                else:
+                    self._append_message("Система", f"Нет записей в категории [{cat_target}]. Доступно: {', '.join(CATEGORIES)}")
+            elif sub == "export":
+                backup_dir = get_user_config_dir() / "backups"
+                backup_dir.mkdir(parents=True, exist_ok=True)
+                target = backup_dir / f"memory_export_{int(time.time())}.json"
+                try:
+                    with open(target, "w", encoding="utf-8") as f:
+                        json.dump(mem_store.export_dict(), f, ensure_ascii=False, indent=2)
+                    self._append_message("Система", f"Память экспортирована: {target}")
+                except Exception as ex:
+                    self._append_message("Система", f"Ошибка экспорта памяти: {ex}")
+            else:
+                u_name = (getattr(self.config.companion, "user_name", "") or "").strip() or "User"
+                card = mem_store.get_stats_card(user_name=u_name)
+                self._append_message("Капри", card)
+            return
+
+        if cmd == "/forget":
+            mem_store = getattr(self.agent, "memory_store", None) or MemoryStore()
+            if len(parts) > 1:
+                key = parts[1]
+                if mem_store.delete(key):
+                    self._append_message("Система", f"Факт [{key}] успешно удалён из памяти.")
+                else:
+                    self._append_message("Система", f"Факт [{key}] не найден в памяти.")
+            else:
+                self._append_message("Система", "Использование: /forget <ключ>")
+            return
+
+        if cmd in ("/context", "/work", "/threads"):
+            ctx_store = getattr(self.agent, "context_store", None)
+            if not ctx_store:
+                self._append_message("Система", "Модуль рабочего контекста не инициализирован.")
+                return
+
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            if sub == "clear":
+                ctx_store.clear_context()
+                self._append_message("Система", "Рабочий контекст очищен.")
+            elif sub == "add" and len(parts) > 3:
+                kind = parts[2].lower()
+                content = " ".join(parts[3:])
+                item = ctx_store.add_item(kind=kind, content=content, source="user")
+                self._append_message("Система", f"Контекст обновлён: [#{item.id}] ({item.kind.upper()}) '{item.content}'.")
+            elif sub == "resolve" and len(parts) > 2:
+                item_id = parts[2]
+                if ctx_store.resolve_item(item_id):
+                    self._append_message("Система", f"Задача [#{item_id}] закрыта.")
+                else:
+                    self._append_message("Система", f"Элемент с ID '{item_id}' не найден.")
+            elif sub == "project" and len(parts) > 2:
+                proj_name = " ".join(parts[2:])
+                ctx_store.set_active_project(proj_name)
+                self._append_message("Система", f"Активный проект установлен: [{proj_name}].")
+            else:
+                card = ctx_store.get_status_card()
+                self._append_message("Капри", card)
+            return
+
+        if cmd in ("/initiative", "/proactive"):
+            init_engine = getattr(self.agent, "initiative_engine", None)
+            if not init_engine:
+                self._append_message("Система", "Модуль инициативы не инициализирован.")
+                return
+
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            mode = getattr(self.config.companion, "mode", "normal")
+            stage = self.agent.emotions.relationship_stage if hasattr(self.agent, "emotions") else "trusted_partner"
+
+            if sub in ("on", "enable", "start"):
+                init_engine.set_enabled(True)
+                self.config.companion.proactive_enabled = True
+                save_config(self.config)
+                self._append_message("Система", "Инициатива активирована.")
+            elif sub in ("off", "disable", "stop"):
+                init_engine.set_enabled(False)
+                self.config.companion.proactive_enabled = False
+                save_config(self.config)
+                self._append_message("Система", "Инициатива отключена.")
+            elif sub == "level" and len(parts) > 2:
+                target_lvl = parts[2].lower()
+                if init_engine.set_level(target_lvl):
+                    self._append_message("Система", f"Уровень инициативы: [{target_lvl.upper()}].")
+                else:
+                    self._append_message("Система", "Доступные уровни: subtle | normal | proactive")
+            elif sub in ("cooldown", "cd") and len(parts) > 2:
+                try:
+                    cd_mins = int(parts[2])
+                    init_engine.set_cooldown(cd_mins)
+                    self._append_message("Система", f"Кулдаун инициативы: {cd_mins} мин.")
+                except ValueError:
+                    self._append_message("Система", "Использование: /initiative cooldown <минуты>")
+            elif sub in ("trigger", "now", "force"):
+                ctx_store = getattr(self.agent, "context_store", None)
+                emotions = getattr(self.agent, "emotions", None)
+                u_name = (getattr(self.config.companion, "user_name", "") or "").strip() or "User"
+                rec = init_engine.force_trigger(context_store=ctx_store, emotions=emotions, user_name=u_name)
+                self._handle_initiative_event(rec)
+            else:
+                u_name = (getattr(self.config.companion, "user_name", "") or "").strip() or "User"
+                card = init_engine.get_status_card(companion_mode=mode, stage=stage, user_name=u_name)
+                self._append_message("Капри", card)
+            return
+
+        if cmd == "/focus":
+            target = parts[1] if len(parts) > 1 else "capri"
+            res = asyncio.run(focus_window(target))
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/windows", "/wins"):
+            res = asyncio.run(list_windows())
+            self._append_message("Система", res)
+            return
+
+        if cmd == "/avatar":
+            act = parts[1].lower() if len(parts) > 1 else "toggle"
+            if act == "auto":
+                sub = parts[2].lower() if len(parts) > 2 else ""
+                if sub in ("on", "1", "true", "вкл"):
+                    self.config.ui.auto_avatar_poses = True
+                elif sub in ("off", "0", "false", "выкл"):
+                    self.config.ui.auto_avatar_poses = False
+                else:
+                    self.config.ui.auto_avatar_poses = not bool(getattr(self.config.ui, "auto_avatar_poses", True))
+                save_config(self.config)
+                st_val = bool(self.config.ui.auto_avatar_poses)
+                send_avatar_control({"type": "config_sync", "auto_avatar_poses": st_val})
+                st_lbl = "ВКЛЮЧЕНЫ" if st_val else "ВЫКЛЮЧЕНЫ"
+                self._append_message("Система", f"Авто-позы аватара (Windows SMTC / сон): **{st_lbl}**.")
+                return
+            pose_aliases = {
+                "perch": "perch",
+                "присесть": "perch",
+                "music": "perch_music",
+                "perch_music": "perch_music",
+                "вайб": "perch_music",
+                "sleep": "sleep",
+                "спать": "sleep",
+                "wake": "wake",
+                "проснуться": "wake",
+                "normal": "normal",
+            }
+            if act in pose_aliases:
+                pose = pose_aliases[act]
+                self._ensure_avatar_running()
+                notify_avatar("idle", "", metadata={"pose": pose, "mood": self.emotions.mood})
+                self._append_message("Система", f"Поза аватара установлена: **{pose}**.")
+                return
+            res = asyncio.run(capri_self_control("avatar", act))
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/gamemode", "/powersaver"):
+            sub = parts[1].lower() if len(parts) > 1 else "status"
+            if sub in ("on", "1", "true", "вкл"):
+                self._game_mode_override = True
+                self._sync_game_mode_state()
+                send_avatar_control({"type": "power_saver", "active": True, "override": True, "reason": "slash_on"})
+                self._append_message(
+                    "Система",
+                    "Игровой режим / Power Saver **ВКЛЮЧЁН вручную**: 60 FPS анимация аватара и фоновые инициативы поставлены на паузу.",
+                )
+            elif sub in ("off", "0", "false", "выкл"):
+                self._game_mode_override = False
+                self._sync_game_mode_state()
+                send_avatar_control({"type": "power_saver", "active": False, "override": False, "reason": "slash_off"})
+                self._append_message("Система", "Игровой режим / Power Saver **ВЫКЛЮЧЕН**.")
+            elif sub in ("auto", "авто"):
+                self._game_mode_override = None
+                self.config.ui.game_mode_enabled = True
+                save_config(self.config)
+                self._sync_game_mode_state()
+                send_avatar_control({
+                    "type": "config_sync",
+                    "game_mode_enabled": True,
+                })
+                send_avatar_control({"type": "power_saver", "override": None})
+                self._append_message(
+                    "Система",
+                    "Игровой режим переведён в **AUTO**: автоматическая пауза при полноэкранных играх и видео в Windows 11.",
+                )
+            else:
+                active = self._sync_game_mode_state()
+                ov = getattr(self, "_game_mode_override", None)
+                mode_str = "FORCE ON" if ov is True else ("FORCE OFF" if ov is False else "AUTO")
+                state_str = "АКТИВЕН (Power Saver)" if active else "Обычный режим"
+                self._append_message(
+                    "Система",
+                    f"Игровой режим: **{state_str}** (политика: `{mode_str}`).\n"
+                    "Команды: `/gamemode auto | on | off`.",
+                )
+            return
+
+        if cmd in ("/come", "/ко_мне", "/подойди"):
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("come")
+            play_ui_sound("ui_click")
+            self._append_message("Система", "Spatial Presence: Капри направляется к активному окну.")
+            return
+
+        if cmd in ("/stay", "/стой", "/останься"):
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("stay")
+            play_ui_sound("ui_click")
+            self._append_message("Система", "Spatial Presence: режим STAY активирован.")
+            return
+
+        if cmd in ("/follow", "/следуй"):
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            enable = sub not in ("off", "0", "false", "нет", "отключи")
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("follow", enabled=enable)
+            play_ui_sound("ui_click")
+            st = "ВКЛЮЧЕНО" if enable else "ВЫКЛЮЧЕНО"
+            self._append_message("Система", f"Spatial Presence: следование за активным окном [{st}].")
+            return
+
+        if cmd in ("/home", "/база", "/домой"):
+            self._ensure_avatar_running()
+            notify_avatar_locomotion("home")
+            play_ui_sound("ui_click")
+            self._append_message("Система", "Spatial Presence: аватар возвращается на базу.")
+            return
+
+        if cmd == "/status":
+            res = asyncio.run(get_system_status())
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/media", "/np", "/track", "/music"):
+            from ..tools.media import media_control
+            sub = parts[1].lower() if len(parts) > 1 else "status"
+            res = asyncio.run(media_control(sub))
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/vol", "/volume"):
+            from ..tools.desktop import get_volume, set_volume
+            if len(parts) > 1:
+                arg = parts[1].strip()
+                res = asyncio.run(set_volume(arg))
+            else:
+                res = asyncio.run(get_volume())
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/top", "/procs", "/ps"):
+            from ..tools.shell import list_top_processes
+            sort_by = parts[1].lower() if len(parts) > 1 and parts[1].lower() in ("cpu", "mem") else "cpu"
+            res = asyncio.run(list_top_processes(sort_by=sort_by, limit=6))
+            self._append_message("Система", f"Топ процессов ({sort_by.upper()}):\n{res}")
+            return
+
+        if cmd in ("/timer", "/timers", "/alarm"):
+            from ..tools.timers import cancel_timer, list_timers, set_timer
+            play_ui_sound("click")
+            if cmd == "/timers" or (len(parts) > 1 and parts[1].lower() in ("list", "список")):
+                res = asyncio.run(list_timers())
+                self._append_message("Система", res)
+                return
+
+            if len(parts) > 1 and parts[1].lower() in ("cancel", "stop", "отмена", "сброс"):
+                target = " ".join(parts[2:]) if len(parts) > 2 else "all"
+                res = asyncio.run(cancel_timer(target))
+                self._append_message("Система", res)
+                return
+
+            if len(parts) < 2:
+                self._append_message(
+                    "Система",
+                    "Использование: /timer <время> [название] (например: /timer 5m кофе) · /timers · /timer cancel [название|all]",
+                )
+                return
+
+            raw_time = parts[1].lower().strip()
+            label = " ".join(parts[2:]).strip() if len(parts) > 2 else "таймер"
+            try:
+                if raw_time.endswith("m") or raw_time.endswith("мин"):
+                    seconds = int(float(raw_time.rstrip("mмин")) * 60)
+                elif raw_time.endswith("s") or raw_time.endswith("сек") or raw_time.endswith("с"):
+                    seconds = int(float(raw_time.rstrip("sсекс")))
+                elif raw_time.endswith("h") or raw_time.endswith("ч"):
+                    seconds = int(float(raw_time.rstrip("hч")) * 3600)
+                else:
+                    val = float(raw_time)
+                    seconds = int(val * 60) if val <= 60 else int(val)
+            except ValueError:
+                self._append_message("Система", f"Не удалось разобрать время '{raw_time}'. Укажи, например: 5m, 30s, 1h.")
+                return
+
+            res = asyncio.run(set_timer(seconds, label))
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/model", "/models"):
+            if len(parts) > 1 and parts[1].lower() == "key":
+                new_key = parts[2].strip() if len(parts) > 2 else ""
+                if not new_key:
+                    masked = (
+                        (self.config.llm.api_key[:6] + "..." + self.config.llm.api_key[-4:])
+                        if self.config.llm.api_key
+                        else "НЕ ЗАДАН"
+                    )
+                    self._append_message(
+                        "Система",
+                        f"Текущий API-ключ ({self.config.llm.provider or 'GROQ'}): {masked}\nДля смены: /key <новый_ключ>",
+                    )
+                else:
+                    self.config.llm.api_key = new_key
+                    update_env_value(provider_env_key_name(self.config.llm.provider), new_key)
+                    self.agent.reload_config(self.config)
+                    save_config(self.config)
+                    masked = new_key[:6] + "..." + new_key[-4:] if len(new_key) > 10 else "***"
+                    self._append_message("Система", f"API-ключ обновлён [{masked}] и сохранён в .env.")
+                return
+
+            if len(parts) > 1:
+                resolved = resolve_model_name(parts[1].strip())
+                self.config.llm.model = resolved
+                update_env_value("LLM_MODEL", resolved)
+                self.agent.reload_config(self.config)
+                save_config(self.config)
+                self._update_sys_info()
+                self._append_message("Система", f"Модель переключена на [{resolved}].")
+            else:
+                models = asyncio.run(fetch_available_models(self.config))
+                card_text = format_models_list(
+                    self.config.llm.model,
+                    models,
+                    provider=(self.config.llm.provider or "GROQ"),
+                )
+                clean_card = re.sub(r"\[/?[a-z]+(?: [a-z]+)?\]", "", card_text)
+                self._append_message("Система", clean_card)
+            return
+
+        if cmd in ("/provider", "/core", "/llm", "/провайдер", "/ядро"):
+            self._show_provider_settings()
+            return
+
+        if cmd in ("/key", "/apikey"):
+            new_key = parts[1].strip() if len(parts) > 1 else ""
+            if not new_key:
+                self._show_provider_settings()
+                return
+            self.config.llm.api_key = new_key
+            update_env_value(provider_env_key_name(self.config.llm.provider), new_key)
+            self.agent.reload_config(self.config)
+            save_config(self.config)
+            masked = new_key[:6] + "..." + new_key[-4:] if len(new_key) > 10 else "***"
+            self._append_message("Система", f"API-ключ обновлён [{masked}] и сохранён в .env.")
+            return
+
+        if cmd in ("/look", "/vision", "/screen"):
+            sub = parts[1].strip() if len(parts) > 1 else ""
+            if sub == "select":
+                msg = "Капри, посмотри на выделенную область экрана."
+            elif sub:
+                msg = f"Капри, посмотри на экран: {' '.join(parts[1:])}."
+            else:
+                msg = "Капри, глянь на экран и опиши, что ты видишь."
+            self.input_field.setText(msg)
+            self._send_message()
+            return
+
+        if cmd == "/tools":
+            from ..tools import registry as tools_registry
+            tools_list = list(tools_registry._tools.keys())
+            res = f"Активные системные инструменты ({len(tools_list)}):\n" + ", ".join(sorted(tools_list))
+            self._append_message("Система", res)
+            return
+
+        if cmd in ("/wake", "/wakeword"):
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            if sub in ("on", "start", "1", "вкл"):
+                ok = True if (self.wake_listener and self.wake_listener.running) else self._start_wake_listener()
+                if ok:
+                    self.config.voice.wake_word_enabled = True
+                    save_config(self.config)
+                    self._append_message("Система", "Wake-Word («Капри») активирован.")
+                else:
+                    self.config.voice.wake_word_enabled = False
+                    self._append_message("Система", "Ошибка: не удалось запустить модель Vosk для Wake-Word.")
+            elif sub in ("off", "stop", "0", "выкл"):
+                if self.wake_listener:
+                    self.wake_listener.stop()
+                    self.wake_listener = None
+                self.config.voice.wake_word_enabled = False
+                save_config(self.config)
+                self._append_message("Система", "Wake-Word отключён. Используй кнопку микрофона или Ctrl+M.")
+            else:
+                st = "ВКЛЮЧЁН" if (self.wake_listener and self.wake_listener.running) else "ВЫКЛЮЧЕН"
+                self._append_message("Система", f"Статус Wake-Word: [{st}]. Переключение: /wake on | /wake off")
+            return
+
+        if cmd == "/bargein":
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            if sub in ("on", "1", "true", "вкл"):
+                self.config.voice.hands_free_barge_in = True
+                save_config(self.config)
+                self._append_message("Система", "Hands-Free Barge-In **ВКЛЮЧЁН**: можно перебивать речь Капри голосом.")
+            elif sub in ("off", "0", "false", "выкл"):
+                self.config.voice.hands_free_barge_in = False
+                self._stop_barge_in_monitor()
+                save_config(self.config)
+                self._append_message("Система", "Hands-Free Barge-In **ВЫКЛЮЧЕН**.")
+            elif sub in ("threshold", "rms", "порог") and len(parts) > 2:
+                try:
+                    val = float(parts[2].replace(",", "."))
+                    val = max(0.010, min(0.250, val))
+                    self.config.voice.barge_in_rms_threshold = val
+                    save_config(self.config)
+                    self._append_message(
+                        "Система",
+                        f"Порог Barge-In установлен: **`{val:.3f}`** "
+                        "(рекомендация: `0.032` для наушников, `0.060–0.090` для громких колонок).",
+                    )
+                except ValueError:
+                    self._append_message("Система", "Укажи число от 0.01 до 0.25, например: `/bargein threshold 0.065`")
+            else:
+                st = "ВКЛЮЧЁН" if getattr(self.config.voice, "hands_free_barge_in", True) else "ВЫКЛЮЧЕН"
+                thr = float(getattr(self.config.voice, "barge_in_rms_threshold", 0.032))
+                self._append_message(
+                    "Система",
+                    f"Hands-Free Barge-In: **{st}** (порог RMS: `{thr:.3f}`).\n"
+                    "Команды: `/bargein on | off` · `/bargein threshold 0.032` · калибровка микрофона в Настройках → «Голос и аудио».",
+                )
+            return
+
+        if cmd == "/browser":
+            from ..tools.browser import (
+                capri_browser_clear,
+                capri_browser_follow_link,
+                capri_browser_search,
+                capri_browser_state,
+                capri_browser_visit,
+            )
+            sub = parts[1].strip() if len(parts) > 1 else "status"
+            sub_l = sub.lower()
+            if sub_l in ("status", "state", "info"):
+                res = asyncio.run(capri_browser_state())
+            elif sub_l in ("clear", "reset", "очистить"):
+                res = asyncio.run(capri_browser_clear())
+            elif sub_l == "search" and len(parts) > 2:
+                res = asyncio.run(capri_browser_search(" ".join(parts[2:])))
+            elif sub_l in ("link", "go", "follow") and len(parts) > 2 and parts[2].isdigit():
+                res = asyncio.run(capri_browser_follow_link(int(parts[2])))
+            elif sub.startswith(("http://", "https://")):
+                use_js = "--js" in parts[2:]
+                res = asyncio.run(capri_browser_visit(sub, use_js=use_js))
+            else:
+                res = (
+                    "Изолированный браузер Capri («Her Own Browser»):\n"
+                    "• `/browser status` — состояние и профиль\n"
+                    "• `/browser https://example.com [--js]` — открыть страницу изолированно\n"
+                    "• `/browser search <запрос>` — поиск с нумерованными ссылками\n"
+                    "• `/browser link <N>` — перейти по ссылке №N\n"
+                    "• `/browser clear` — очистить куки, историю и профиль Capri"
+                )
+            self._append_message("Система", res)
+            return
+
+        if cmd == "/mcp":
+            mcp_mgr = getattr(self.agent, "mcp_manager", None)
+            if not mcp_mgr:
+                self._append_message("Система", "MCP-менеджер не инициализирован.")
+                return
+            sub = parts[1].lower() if len(parts) > 1 else "status"
+            if sub in ("connect", "reload", "start"):
+                self._start_mcp_connect_async()
+            elif sub in ("disconnect", "stop", "off"):
+                self._cancel_mcp_connect_worker(wait_ms=2500)
+                mcp_mgr.shutdown_sync()
+                self._append_message("Система", "Все MCP-серверы отключены, внешние инструменты выгружены.")
+            elif sub == "tools":
+                specs = mcp_mgr.list_registered_tools()
+                if not specs:
+                    self._append_message("Система", "Активных MCP-инструментов нет. Выполни `/mcp connect`.")
+                else:
+                    lines = [f"- `{s.qualified_name}` — {s.description}" for s in specs]
+                    self._append_message("Система", f"Подключённые MCP-инструменты ({len(specs)}):\n" + "\n".join(lines))
+            else:
+                self._append_message("Система", mcp_mgr.format_status_markdown(self.config.mcp))
+            return
+
+        if cmd == "/doctor":
+            from ..core.doctor import run_diagnostics, format_diagnostics_markdown
+            db_path = getattr(self.agent.session_manager, "db_path", None)
+            items = run_diagnostics(self.config, sessions_db_path=db_path)
+            self._append_message("Система", format_diagnostics_markdown(items))
+            return
+
+        if cmd in ("/bugreport", "/bug"):
+            from ..core.doctor import generate_bug_report
+            db_path = getattr(self.agent.session_manager, "db_path", None)
+            custom_out = Path(parts[1]).expanduser() if len(parts) > 1 else None
+            try:
+                res = generate_bug_report(
+                    self.config,
+                    output_path=custom_out,
+                    sessions_db_path=db_path,
+                )
+                self._append_message(
+                    "Система",
+                    f"Безопасный баг-репорт сохранён: `{res.report_path}`\n"
+                    f"Включено строк лога: `{res.log_lines_included}` (ключи, пути, память и переписка исключены).\n\n"
+                    f"{res.markdown}",
+                )
+            except Exception as e:
+                self._append_message("Система", f"Ошибка сборки баг-репорта: {e}")
+            return
+
+        if cmd == "/setup":
+            self._show_first_run_wizard()
+            return
+
+        if cmd == "/profile":
+            from ..core.backup import export_profile_backup, restore_profile_backup
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            if sub in ("export", "backup"):
+                custom_out = Path(parts[2]).expanduser() if len(parts) > 2 else None
+                try:
+                    res = export_profile_backup(output_path=custom_out)
+                    self._append_message(
+                        "Система",
+                        f"Резервная копия профиля создана: `{res.archive_path}` "
+                        f"({', '.join(res.included_files)}; без API-ключей).",
+                    )
+                except Exception as e:
+                    self._append_message("Система", f"Ошибка экспорта профиля: {e}")
+            elif sub in ("restore", "import") and len(parts) > 2:
+                try:
+                    res = restore_profile_backup(Path(parts[2]).expanduser())
+                    self._reload_after_profile_restore()
+                    self._append_message(
+                        "Система",
+                        f"Профиль восстановлен ({', '.join(res.restored_files)}).",
+                    )
+                except Exception as e:
+                    self._append_message("Система", f"Ошибка восстановления профиля: {e}")
+            else:
+                self._append_message(
+                    "Система",
+                    "Управление профилем: `/profile export [путь.zip]` · `/profile restore <путь.zip>`",
+                )
+            return
+
+        if cmd == "/policy":
+            from ..core.policy import VALID_POLICY_MODES
+            sub = parts[1].lower() if len(parts) > 1 else ""
+            if sub in VALID_POLICY_MODES:
+                self.config.safety.tool_policy = sub
+                self.agent.policy_engine.set_mode(sub)
+                save_config(self.config)
+                self._append_message(
+                    "Система",
+                    f"Политика безопасности инструментов установлена: **{sub.upper()}** "
+                    "(разрушающие команды `Remove-Item`/`Stop-Process`/`reg`, UNC-пути, секреты, память и `mcp__*` всегда защищены).",
+                )
+            else:
+                cur_pol = self.agent.policy_engine.mode.upper()
+                self._append_message(
+                    "Система",
+                    f"Текущая политика инструментов: **{cur_pol}**.\n"
+                    "Доступные режимы: `/policy safe` (только чтение), `/policy ask` (по умолчанию: подтверждение изменяющих действий), `/policy trusted` (десктоп и безопасные PowerShell/файлы авто; `Remove-Item`/`Stop-Process`/`reg`, секреты, память и `mcp__*` с подтверждением).",
+                )
+            return
+
+        if cmd == "/privacy":
+            cfg_dir = get_user_config_dir()
+            p_text = (
+                "Приватность и локальное хранение Capri:\n"
+                f"• Локальное хранилище: {cfg_dir}\n"
+                f"• API-ключи пользователя: только локально в {cfg_dir / '.env'} (не попадают в config.yaml)\n"
+                f"• Долговременная память: {cfg_dir / 'memory.json'}\n"
+                f"• Шкала отношений: {cfg_dir / 'emotion.json'}\n"
+                "• Персональные логи и переписка не передаются наружу (исключены даже из /bugreport)."
+            )
+            self._append_message("Система", p_text)
+            return
+
+        self._append_message("Система", f"Неизвестная команда '{cmd}'. Введи /help для списка команд.")
+
+    def _cancel_mcp_connect_worker(self, wait_ms: int = 2500) -> None:
+        wk = getattr(self, "mcp_worker", None)
+        if wk is None:
+            return
+        self.mcp_worker = None
+        if not wk.isFinished():
+            _track_qthread(wk)
+        for sig_name in ("completed", "failed"):
+            try:
+                getattr(wk, sig_name).disconnect()
+            except Exception:
+                pass
+        if wk.isRunning():
+            try:
+                wk.cancel()
+                wk.wait(wait_ms)
+            except Exception:
+                pass
+        if wk.isFinished():
+            _ACTIVE_QTHREADS.discard(wk)
+
+    def _start_mcp_connect_async(self) -> None:
+        mcp_mgr = getattr(self.agent, "mcp_manager", None)
+        if not mcp_mgr:
+            self._append_message("Система", "MCP-менеджер не инициализирован.")
+            return
+        if not self.config.mcp or not getattr(self.config.mcp, "enabled", False):
+            self._cancel_mcp_connect_worker(wait_ms=2000)
+            mcp_mgr.shutdown_sync()
+            self._append_message("Система", mcp_mgr.format_status_markdown(self.config.mcp))
+            return
+        # Cleanly cancel any previous in-flight connect attempt so repeated `/mcp connect` never leaks processes/threads
+        self._cancel_mcp_connect_worker(wait_ms=2500)
+        self._append_message("Система", "Подключаю MCP-серверы в фоне…")
+        wk = MCPConnectWorker(mcp_mgr, self.config.mcp, parent=self)
+        self.mcp_worker = wk
+        _track_qthread(wk)
+        wk.completed.connect(lambda res_map, cancelled, w=wk: self._on_mcp_connect_completed(w, res_map, cancelled))
+        wk.failed.connect(lambda err, w=wk: self._on_mcp_connect_failed(w, err))
+        wk.start()
+
+    def _on_mcp_connect_completed(self, worker: MCPConnectWorker, res_map: dict, was_cancelled: bool) -> None:
+        if self.mcp_worker is worker:
+            self.mcp_worker = None
+        _ACTIVE_QTHREADS.discard(worker)
+        if was_cancelled:
+            return
+        mcp_mgr = getattr(self.agent, "mcp_manager", None)
+        if not res_map:
+            if mcp_mgr:
+                self._append_message("Система", mcp_mgr.format_status_markdown(self.config.mcp))
+            return
+        summary = "\n".join(f"- **{k}:** {v}" for k, v in res_map.items())
+        self._append_message("Система", f"Подключение MCP завершено:\n{summary}")
+
+    def _on_mcp_connect_failed(self, worker: MCPConnectWorker, err: str) -> None:
+        if self.mcp_worker is worker:
+            self.mcp_worker = None
+        _ACTIVE_QTHREADS.discard(worker)
+        self._append_message("Система", f"Ошибка подключения MCP: {err}")
+
+    def _on_thought(self, summary: str, meta: dict):
+        self.current_thought_text = summary
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            self.current_response_card.set_thought(summary)
+            self._scroll_to_bottom()
+
+    def _on_tool(self, info: str, kind: str):
+        kind_l = (kind or "start").strip().lower()
+        if kind_l != "result":
+            self.current_tools_log.append(info)
+            qa = self._active_quick_ask()
+            if qa is not None:
+                qa.set_tool_activity(info)
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            self.current_response_card.add_tool_info(info, kind=kind_l)
+            self._scroll_to_bottom()
+
+    def _start_barge_in_monitor(self):
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return
+        if not getattr(self.config.voice, "hands_free_barge_in", True):
+            return
+        if not getattr(self.config.voice, "tts_enabled", True):
+            return
+        if self.barge_in_monitor is not None:
+            return
+        try:
+            from ..voice.barge_in import HandsFreeBargeInMonitor
+            from ..voice.stt import SpeechRecognizer
+
+            stt = getattr(self, "_barge_in_stt", None)
+            if stt is None:
+                stt = SpeechRecognizer(self.config.voice)
+                self._barge_in_stt = stt
+
+            in_dev = (getattr(self.config.voice, "input_device", "") or "").strip()
+
+            monitor = HandsFreeBargeInMonitor(
+                stt_instance=stt,
+                on_barge_in=lambda: self.barge_in_triggered_signal.emit(),
+                on_text_ready=lambda txt: self.barge_in_text_signal.emit(txt),
+                rms_threshold=float(getattr(self.config.voice, "barge_in_rms_threshold", 0.032)),
+                input_device=in_dev,
+            )
+            monitor.start()
+            self.barge_in_monitor = monitor
+        except Exception as e:
+            logger.debug(f"Could not start HandsFreeBargeInMonitor: {e}")
+
+    def _stop_barge_in_monitor(self):
+        mon = getattr(self, "barge_in_monitor", None)
+        self.barge_in_monitor = None
+        if mon is not None:
+            try:
+                mon.stop()
+            except Exception:
+                pass
+
+    def _on_speaking_started(self):
+        self.visualizer.set_state("speaking")
+        mood_val = getattr(self.emotions, "mood", "neutral")
+        threading.Thread(
+            target=notify_avatar,
+            args=("speaking", ""),
+            kwargs={"metadata": {"mood": mood_val}},
+            daemon=True,
+        ).start()
+        self._start_barge_in_monitor()
+
+    def _on_barge_in_triggered(self):
+        """User spoke over Capri's TTS: immediately interrupt playback and listen."""
+        if hasattr(self, "agent") and self.agent and hasattr(self.agent, "tts") and self.agent.tts:
+            self.agent.tts.interrupt()
+        if hasattr(self, "worker") and self.worker and self.worker.isRunning():
+            self.worker.cancel()
+        self.visualizer.set_state("listening")
+        notify_avatar("listening", "Слушаю (перебивание)...", metadata={"mood": getattr(self.emotions, "mood", "neutral")})
+
+    def _handle_barge_in_text(self, text: str):
+        self._stop_barge_in_monitor()
+        clean = (text or "").strip()
+        if clean:
+            self.input_field.setText(clean)
+            self._send_message()
+        else:
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+            if hasattr(self, "wake_listener") and self.wake_listener:
+                self.wake_listener.resume()
+
+    def _on_text_ready(self, final_text: str):
+        self._stream_flush_timer.stop()
+        self._stream_pending_text = None
+        if not final_text or not final_text.strip():
+            return
+
+        self.visualizer.set_state("speaking")
+        if getattr(self.config.voice, "tts_enabled", True):
+            self._start_barge_in_monitor()
+        self._response_has_content = True
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            self.current_response_card.set_text(final_text)
+            self.current_response_card.set_thought(self.current_thought_text)
+            self._scroll_to_bottom()
+        else:
+            self._append_message("Капри", final_text, thought=self.current_thought_text, tools=self.current_tools_log)
+        self.refresh_stats()
+        self._attach_turn_metadata_to_live_cards()
+        qa = self._active_quick_ask()
+        if qa is not None:
+            qa.set_final_text(final_text)
+
+    def _on_cancelled(self):
+        self._stream_flush_timer.stop()
+        self._stream_pending_text = None
+        if not (self.barge_in_monitor and getattr(self.barge_in_monitor, "did_interrupt", False)):
+            self._stop_barge_in_monitor()
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+            if hasattr(self, "wake_listener") and self.wake_listener:
+                self.wake_listener.resume()
+        self._reset_send_button()
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            self.current_response_card.set_text("[Генерация ответа прервана пользователем]")
+        self._attach_turn_metadata_to_live_cards()
+        self.current_response_card = None
+        self._response_has_content = False
+        self.current_user_card = None
+        qa = self._active_quick_ask()
+        if qa is not None:
+            qa.mark_cancelled()
+
+    def _on_speech_finished(self):
+        self._stop_barge_in_monitor()
+        self._reset_send_button()
+        self.visualizer.set_state("idle")
+        notify_avatar("idle", "", metadata={"mood": getattr(self.emotions, "mood", "neutral")})
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.resume()
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            card_lbl = getattr(self.current_response_card, "lbl_text", None)
+            if (
+                not getattr(self, "_response_has_content", False)
+                and card_lbl
+                and card_lbl.text().strip() == "Синхронизация нейросети..."
+            ):
+                if getattr(self, "current_tools_log", None):
+                    self.current_response_card.set_text("[Команда выполнена]")
+                else:
+                    self.current_response_card.set_text("[Ответ завершён]")
+        self._attach_turn_metadata_to_live_cards()
+        self.current_response_card = None
+        self._response_has_content = False
+        self.current_user_card = None
+        qa = self._active_quick_ask()
+        if qa is not None:
+            qa.mark_finished()
+
+    def _attach_turn_metadata_to_live_cards(self):
+        try:
+            recent = self.agent.session_manager.get_recent_turns(self.agent.current_session_id, limit=1)
+            if recent:
+                last_turn = recent[0]
+                if hasattr(self, "current_user_card") and self.current_user_card:
+                    self.current_user_card.set_turn_metadata(last_turn.id, last_turn.sequence)
+                    if not getattr(self.current_user_card, "_signals_connected", False):
+                        self.current_user_card.edit_requested.connect(self._on_card_edit_clicked)
+                        self.current_user_card.delete_requested.connect(self._on_card_delete_clicked)
+                        self.current_user_card._signals_connected = True
+
+                if hasattr(self, "current_response_card") and self.current_response_card:
+                    self.current_response_card.set_turn_metadata(last_turn.id, last_turn.sequence)
+                    if not getattr(self.current_response_card, "_signals_connected", False):
+                        self.current_response_card.delete_requested.connect(self._on_card_delete_clicked)
+                        self.current_response_card._signals_connected = True
+
+            cur_sess = self.agent.session_manager.get_session(self.agent.current_session_id)
+            if cur_sess:
+                self.lbl_active_session_title.setText(cur_sess.title)
+                self.lbl_turn_counter.setText(_format_rounds_ru(cur_sess.turn_count))
+            self._refresh_sidebar_sessions()
+        except Exception as ex:
+            logger.warning(f"Metadata attach error: {ex}")
+
+    def _on_card_edit_clicked(self, turn_id: str):
+        logger.info(f"Card edit clicked: turn_id={turn_id}")
+        if self._is_generating():
+            self._append_message("Система", "Дождись завершения генерации или нажми Стоп.")
+            return
+        turn = self.agent.session_manager.get_turn(turn_id)
+        if not turn:
+            logger.warning(f"Turn not found for edit: turn_id={turn_id}")
+            return
+
+        play_ui_sound("ui_click")
+        self.agent.rollback_to_turn(turn_id)
+        self._remove_cards_from_sequence(turn.sequence)
+        self.current_user_card = None
+        self.current_response_card = None
+
+        if hasattr(self, "input_field") and self.input_field:
+            self.input_field.setText(turn.user_text)
+            self.input_field.setFocus()
+            self.input_field.selectAll()
+
+        self._append_message(
+            "Система",
+            f"Диалог откатан к раунду #{turn.sequence}. Отредактируй текст и нажми Enter.",
+        )
+        self.refresh_stats()
+
+    def _on_card_delete_clicked(self, turn_id: str):
+        logger.info(f"Card delete clicked: turn_id={turn_id}")
+        if self._is_generating():
+            self._append_message("Система", "Дождись завершения генерации или нажми Стоп.")
+            return
+        turn = self.agent.session_manager.get_turn(turn_id)
+        if not turn:
+            logger.warning(f"Turn not found for delete: turn_id={turn_id}")
+            return
+
+        reply = QMessageBox.question(
+            self,
+            "Удаление раунда",
+            f"Удалить сообщение #{turn.sequence} и откатить диалог к этой точке?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        play_ui_sound("ui_glitch")
+        self.agent.rollback_to_turn(turn_id)
+        self._remove_cards_from_sequence(turn.sequence)
+        self.current_user_card = None
+        self.current_response_card = None
+        self._update_welcome_visibility()
+        self.refresh_stats()
+
+    def _remove_cards_from_sequence(self, min_sequence: int):
+        for i in reversed(range(self.chat_layout.count())):
+            item = self.chat_layout.itemAt(i)
+            w = item.widget() if item else None
+            if isinstance(w, ChatMessageCard) and getattr(w, "sequence", 0) >= min_sequence:
+                self.chat_layout.removeWidget(w)
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+    def _on_error(self, err: str):
+        self._stream_flush_timer.stop()
+        self._stream_pending_text = None
+        self._reset_send_button()
+        self.visualizer.set_state("idle")
+        notify_avatar("idle")
+        if hasattr(self, "current_response_card") and self.current_response_card:
+            self.current_response_card.set_text(f"Ошибка: {err}")
+        else:
+            self._append_message("Система", f"Ошибка: {err}")
+        self.current_response_card = None
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.resume()
+        qa = self._active_quick_ask()
+        if qa is not None:
+            qa.set_error_text(f"Ошибка: {err}")
+
+    def _trigger_vision(self):
+        self.input_field.setText("Капри, глянь на экран и опиши, что ты видишь.")
+        self._send_message()
+
+    def _trigger_look_region(self):
+        """Native Windows 11 Qt6 interactive screen-region snipping overlay -> attach to composer."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return
+        from ..platform.windows import capture_screen_region_qt
+        tmp_path, status = capture_screen_region_qt(parent=None)
+        self._on_region_captured(tmp_path or "", status)
+
+    def _cancel_region_capture_worker(self, wait_ms: int = 1000) -> None:
+        rw = getattr(self, "_region_capture_worker", None)
+        self._region_capture_worker = None
+        if rw is None:
+            return
+        if not rw.isFinished():
+            _track_qthread(rw)
+        try:
+            rw.captured.disconnect()
+        except Exception:
+            pass
+        try:
+            rw.cancel()
+        except Exception:
+            pass
+        if rw.isRunning():
+            try:
+                rw.wait(max(100, int(wait_ms)))
+            except Exception:
+                pass
+        rw.cleanup_unclaimed_path()
+        if rw.isFinished():
+            _ACTIVE_QTHREADS.discard(rw)
+
+    def _active_quick_ask(self):
+        """Return Quick Ask Bar when visible OR tracking an in-flight response (even if hidden mid-answer)."""
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None and (qa.isVisible() or getattr(qa, "_generating", False)):
+            return qa
+        return None
+
+    def _ensure_quick_ask_bar(self):
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is None:
+            from .quick_ask import CapriQuickAskBar
+            qa = CapriQuickAskBar(None)
+            qa.set_language(resolve_ui_lang(getattr(self, "config", None)))
+            ui_cfg = getattr(getattr(self, "config", None), "ui", None)
+            if ui_cfg is not None:
+                qa.restore_saved_size(
+                    width=getattr(ui_cfg, "quick_ask_width", None),
+                    compact_height=getattr(ui_cfg, "quick_ask_compact_height", None),
+                    expanded_height=getattr(ui_cfg, "quick_ask_expanded_height", None),
+                )
+            qa.submit_requested.connect(self._on_quick_ask_submit)
+            qa.stop_requested.connect(lambda: self._stop_generation(silent=False))
+            qa.voice_toggle_requested.connect(self._toggle_voice_input)
+            qa.look_region_requested.connect(self._on_quick_ask_look_region)
+            qa.open_cyberdeck_requested.connect(self._show_and_raise)
+            if hasattr(self, "_on_quick_ask_size_changed"):
+                qa.size_changed.connect(self._on_quick_ask_size_changed)
+            self._quick_ask_bar = qa
+        return qa
+
+    def _on_quick_ask_size_changed(
+        self,
+        width: int,
+        compact_height: Optional[int],
+        expanded_height: Optional[int],
+    ) -> None:
+        ui_cfg = getattr(getattr(self, "config", None), "ui", None)
+        if ui_cfg is None:
+            return
+        from .quick_ask import CapriQuickAskBar
+        w_val = None if (int(width) == CapriQuickAskBar.DEFAULT_BAR_WIDTH and compact_height is None and expanded_height is None) else int(width)
+        changed = (
+            ui_cfg.quick_ask_width != w_val
+            or ui_cfg.quick_ask_compact_height != compact_height
+            or ui_cfg.quick_ask_expanded_height != expanded_height
+        )
+        if not changed:
+            return
+        ui_cfg.quick_ask_width = w_val
+        ui_cfg.quick_ask_compact_height = compact_height
+        ui_cfg.quick_ask_expanded_height = expanded_height
+        try:
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                save_config(self.config)
+        except Exception:
+            pass
+
+    def _toggle_quick_ask(self):
+        qa = self._ensure_quick_ask_bar()
+        if qa.isVisible():
+            if qa.is_on_other_workspace():
+                qa.summon_to_active_workspace()
+                qa.open_and_focus()
+            else:
+                qa.dismiss()
+        else:
+            qa.open_and_focus()
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                QTimer.singleShot(60, qa.summon_to_active_workspace)
+
+    def _on_quick_ask_submit(self, text: str, attachments: list):
+        self._send_message(override_text=text, override_attachments=attachments)
+
+    def _on_quick_ask_look_region(self):
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None and qa.isVisible():
+            qa.hide()
+        self._region_capture_target = "quick_ask"
+        self._trigger_look_region()
+
+    def _on_region_captured(self, tmp_path: str, status: str):
+        rw = getattr(self, "_region_capture_worker", None)
+        if rw is not None:
+            rw.claim_pending_path()
+        self._region_capture_worker = None
+        target = getattr(self, "_region_capture_target", "cyberdeck")
+        self._region_capture_target = "cyberdeck"
+        if status == "cancelled":
+            if target == "quick_ask":
+                qa = getattr(self, "_quick_ask_bar", None)
+                if qa is not None:
+                    qa.open_and_focus()
+            return
+        if status == "missing_tools":
+            notify_avatar("playful", "Захват области экрана недоступен в текущей сессии.")
+            if target == "quick_ask":
+                qa = self._ensure_quick_ask_bar()
+                qa.open_and_focus()
+                qa.set_error_text("Захват области экрана (Qt6 Snipping Overlay) недоступен в текущей сессии.")
+            else:
+                self._append_message("Система", "Захват области экрана (`Qt6 Snipping Overlay`) недоступен в текущей сессии.")
+            return
+        if status != "ok" or not tmp_path or not os.path.exists(tmp_path):
+            if target == "quick_ask":
+                qa = self._ensure_quick_ask_bar()
+                qa.open_and_focus()
+                qa.set_error_text("Не удалось захватить выбранную область экрана.")
+            else:
+                self._append_message("Система", "Не удалось захватить выбранную область экрана.")
+            return
+
+        from ..core.attachments import cleanup_temp_attachment, save_clipboard_image_bytes
+
+        raw_bytes = b""
+        try:
+            raw_bytes = Path(tmp_path).read_bytes()
+        except OSError:
+            raw_bytes = b""
+        finally:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+        if not raw_bytes:
+            if target == "quick_ask":
+                qa = self._ensure_quick_ask_bar()
+                qa.open_and_focus()
+                qa.set_error_text("Захваченное изображение оказалось пустым.")
+            else:
+                self._append_message("Система", "Захваченное изображение оказалось пустым.")
+            return
+
+        try:
+            att = save_clipboard_image_bytes(raw_bytes)
+        except ValueError as e:
+            if target == "quick_ask":
+                qa = self._ensure_quick_ask_bar()
+                qa.open_and_focus()
+                qa.set_error_text(f"Скриншот области отклонён: {e}")
+            else:
+                self._append_message("Система", f"Скриншот области отклонён: {e}")
+            return
+
+        if target == "quick_ask":
+            qa = self._ensure_quick_ask_bar()
+            if not qa.add_attachment(att):
+                cleanup_temp_attachment(att)
+                qa.open_and_focus()
+                qa.set_error_text("Достигнут лимит вложений (максимум 6 на сообщение).")
+                return
+            play_ui_sound("ui_click")
+            qa.open_and_focus()
+            return
+
+        if not self.attachment_strip.add_attachment(att):
+            cleanup_temp_attachment(att)
+            self._append_message("Система", "Достигнут лимит вложений (максимум 6 на сообщение).")
+            return
+
+        play_ui_sound("ui_click")
+        self._show_and_raise()
+        if hasattr(self, "input_field") and self.input_field is not None:
+            self.input_field.setFocus()
+
+    def _toggle_voice_input(self):
+        if self._is_recording_voice():
+            self._stop_voice_input()
+            return
+
+        self.visualizer.set_state("listening")
+        notify_avatar("listening", "Слушаю...")
+        self._set_mic_button_recording_state()
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None and qa.isVisible():
+            qa.set_voice_recording(True)
+
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.pause()
+
+        self.voice_thread = VoiceRecordWorker(self.config.voice)
+        _track_qthread(self.voice_thread)
+        self.voice_thread.text_ready.connect(self._on_voice_input_ready)
+        self.voice_thread.failed.connect(self._on_voice_input_failed)
+        self.voice_thread.start()
+
+    def _on_voice_input_ready(self, text: str):
+        self._reset_mic_button()
+        clean = text.strip() if text else ""
+        if not clean:
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+            return
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None and qa.isVisible():
+            qa.begin_generation()
+            self._send_message(override_text=clean, override_attachments=qa.take_attachments())
+            return
+        self.input_field.setText(clean)
+        self._send_message()
+
+    def _on_voice_input_failed(self, reason: str = ""):
+        self._reset_mic_button()
+        self.visualizer.set_state("idle")
+        notify_avatar("idle")
+
+    def _reset_mic_button(self):
+        self._composer_recording = False
+        self._apply_composer_state()
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            self.wake_listener.resume()
+        if hasattr(self, "btn_mic"):
+            self.btn_mic.setText("")
+            self.btn_mic.setIcon(get_icon("mic", COLORS.signal_cyan, 16))
+            self.btn_mic.setToolTip("Голосовой ввод (клик или Ctrl+M)")
+            self.btn_mic.setStyleSheet(
+                button_ghost_qss(
+                    text_color=COLORS.signal_cyan,
+                    hover_text=COLORS.signal_cyan_hover,
+                    hover_bg=COLORS.signal_cyan_soft,
+                    padding="0px",
+                    radius=10,
+                )
+            )
+        if not self._is_generating():
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+        qa = getattr(self, "_quick_ask_bar", None)
+        if qa is not None:
+            qa.set_voice_recording(False)
+
+    def _start_wake_listener(self) -> bool:
+        try:
+            from ..voice.stt import SpeechRecognizer
+            from ..voice.wake import WakeWordListener
+            stt = SpeechRecognizer(self.config.voice)
+            self.wake_listener = WakeWordListener(
+                stt_instance=stt,
+                on_text_ready=lambda t: self.wake_text_signal.emit(t),
+                on_wake=lambda: self.wake_triggered_signal.emit(),
+                wake_words=getattr(self.config.voice, "wake_words", ["капри", "эй капри", "привет капри"]),
+            )
+            ok = self.wake_listener.start()
+            print(f"[CYBERDECK] WakeWordListener start result: {ok}", flush=True)
+            return ok
+        except Exception as e:
+            print(f"[CYBERDECK] WakeWordListener error: {e}", flush=True)
+            return False
+
+    def _handle_wake_triggered(self):
+        self.visualizer.set_state("listening")
+        self._set_mic_button_recording_state()
+
+    def _handle_wake_text(self, text: str):
+        self._reset_mic_button()
+        if text and text.strip():
+            self.input_field.setText(text.strip())
+            self._send_message()
+        else:
+            self.visualizer.set_state("idle")
+            notify_avatar("idle")
+
+    _AVATAR_CONTROL_RETRY_MS: int = 250
+    _AVATAR_CONTROL_MAX_RETRIES: int = 24  # ~6s window for a cold-starting avatar to create its IPC socket
+
+    def _dispatch_avatar_control_with_retry(self, payload: dict) -> bool:
+        """
+        Send `payload` to the desktop avatar. If its IPC socket isn't up yet (avatar still launching),
+        keep retrying on a non-blocking Qt timer until it accepts. A newer dispatch supersedes any pending
+        retry (e.g. `/pomodoro off` right after `/pomodoro 25`) so stale commands never fire late.
+        """
+        self._avatar_ctl_token = getattr(self, "_avatar_ctl_token", 0) + 1
+        token = self._avatar_ctl_token
+        if send_avatar_control(payload):
+            return True
+
+        attempts = {"n": 0}
+
+        def _retry() -> None:
+            if token != getattr(self, "_avatar_ctl_token", token):
+                return  # superseded by a newer command
+            attempts["n"] += 1
+            if send_avatar_control(payload):
+                return
+            if attempts["n"] < self._AVATAR_CONTROL_MAX_RETRIES:
+                QTimer.singleShot(self._AVATAR_CONTROL_RETRY_MS, _retry)
+
+        QTimer.singleShot(self._AVATAR_CONTROL_RETRY_MS, _retry)
+        return False
+
+    def _ensure_avatar_running(self):
+        ui_lang = resolve_ui_lang(self.config)
+        if notify_avatar("idle"):
+            send_avatar_control({"type": "config_sync", "ui_language": ui_lang})
+            return
+
+        from ..core.resources import build_avatar_spawn_argv, is_frozen_bundle
+
+        proj_root = Path(__file__).resolve().parent.parent.parent
+        env = dict(os.environ)
+        if not is_frozen_bundle():
+            env["PYTHONPATH"] = str(proj_root)
+        env["CAPRI_UI_LANG"] = ui_lang
+        try:
+            mode = getattr(self.config.ui, "avatar_mode", "2d")
+            cmd = build_avatar_spawn_argv(mode=mode, parent_pid=os.getpid())
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self.avatar_proc = subprocess.Popen(
+                cmd,
+                cwd=str(Path(sys.executable).resolve().parent if is_frozen_bundle() else proj_root),
+                env=env,
+                creationflags=creationflags,
+            )
+        except Exception:
+            pass
+
+    def hideEvent(self, event):
+        if hasattr(self, "motion") and self.motion:
+            self.motion.stop_all()
+        if hasattr(self, "visualizer") and self.visualizer:
+            self.visualizer.timer.stop()
+        super().hideEvent(event)
+
+    def _build_tray_icon(self) -> QIcon:
+        return get_app_icon()
+
+    def _init_tray_icon(self) -> bool:
+        """Create system tray icon and menu when desktop tray is available."""
+        if self.tray_icon is not None:
+            return True
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
+        tray = QSystemTrayIcon(self._build_tray_icon(), self)
+        tray.setToolTip(f"Capri Cyberdeck v{__version__}")
+
+        menu = QMenu()
+        menu.setStyleSheet(menu_qss())
+
+        act_ask = menu.addAction(get_icon("zap", COLORS.crimson, 14), "Быстрый вопрос (Quick Ask)")
+        act_ask.triggered.connect(self._toggle_quick_ask)
+
+        act_toggle = menu.addAction("Показать / скрыть Cyberdeck")
+        act_toggle.triggered.connect(self._toggle_window_visibility)
+
+        act_relic = menu.addAction(get_icon("layers", COLORS.signal_cyan, 14), "Relic Construct HUD")
+        act_relic.triggered.connect(self._open_relic_dashboard)
+
+        act_gm = menu.addAction("Game Mode (Авто / Вкл / Выкл)")
+        act_gm.triggered.connect(self._cycle_game_mode_from_ui)
+
+        act_new = menu.addAction("Новый чат")
+        act_new.triggered.connect(lambda: (self._show_and_raise(), self._start_new_session()))
+
+        act_settings = menu.addAction("Настройки Capri")
+        act_settings.triggered.connect(lambda: (self._show_and_raise(), self._show_provider_settings()))
+
+        act_doc = menu.addAction("Диагностика (/doctor)")
+        act_doc.triggered.connect(lambda: (self._show_and_raise(), self._handle_command("/doctor")))
+
+        menu.addSeparator()
+        act_quit = menu.addAction("Выход (завершить Capri)")
+        act_quit.triggered.connect(self._quit_application)
+
+        tray.setContextMenu(menu)
+        tray.activated.connect(self._on_tray_activated)
+        tray.show()
+        self.tray_icon = tray
+        return True
+
+    def _on_tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            self._toggle_window_visibility()
+
+    def _show_and_raise(self):
+        self.show()
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.raise_()
+        self.activateWindow()
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            try:
+                from ..platform.windows import desktop_backend
+
+                desktop_backend.focus_window(int(self.winId()))
+            except Exception:
+                pass
+        if hasattr(self, "input_field") and self.input_field:
+            self.input_field.setFocus()
+
+    def _toggle_window_visibility(self):
+        if self.isVisible() and not self.isMinimized():
+            self.hide()
+        else:
+            self._show_and_raise()
+
+    def _quit_application(self):
+        self._force_quit = True
+        if hasattr(self, "agent") and self.agent and getattr(self.agent, "tts", None):
+            try:
+                self.agent.tts.interrupt()
+            except Exception:
+                pass
+        self.close()
+
+    def _init_global_hotkeys(self) -> None:
+        """Register native Windows 11 global hotkeys via Win32 RegisterHotKey."""
+        try:
+            from ..platform.windows import WinGlobalHotkeyManager
+            mgr = WinGlobalHotkeyManager()
+            ui_cfg = getattr(self.config, "ui", None)
+            hk_ask = getattr(ui_cfg, "hotkey_quick_ask", "Ctrl+Alt+Space") or "Ctrl+Alt+Space"
+            hk_deck = getattr(ui_cfg, "hotkey_cyberdeck", "Ctrl+Alt+C") or "Ctrl+Alt+C"
+            hk_reg = getattr(ui_cfg, "hotkey_look_region", "Ctrl+Alt+S") or "Ctrl+Alt+S"
+            if not mgr.register("quick_ask", hk_ask, self._toggle_quick_ask):
+                mgr.register("quick_ask", "Ctrl+Shift+Space", self._toggle_quick_ask)
+            mgr.register("cyberdeck", hk_deck, self._toggle_window_visibility)
+            mgr.register("look_region", hk_reg, self._trigger_look_region)
+            self._hotkey_manager = mgr
+        except Exception as exc:
+            logger.debug("Global hotkey registration failed: %s", exc)
+
+    def start_ipc_server(self, socket_path: Optional[str] = None) -> bool:
+        """Start local Windows Named Pipe IPC server (`QLocalServer`) for `capri-deck --toggle/--ask`."""
+        from .client import register_in_process_cyberdeck_dispatcher
+
+        self._stop_ipc_server()
+        target = socket_path or get_cyberdeck_ipc_socket_path()
+        QLocalServer.removeServer(target)
+        server = QLocalServer(self)
+        try:
+            server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        except Exception:
+            pass
+        if not server.listen(target):
+            return False
+        server.newConnection.connect(self._on_ipc_connection)
+        self.ipc_server = server
+        self._ipc_socket_path = target
+        register_in_process_cyberdeck_dispatcher(
+            target,
+            lambda c, p: QTimer.singleShot(0, self, lambda c=c, p=p: self._dispatch_ipc_command(c, p)),
+        )
+        return True
+
+    def _stop_ipc_server(self):
+        from .client import unregister_in_process_cyberdeck_dispatcher
+
+        if self._ipc_socket_path:
+            unregister_in_process_cyberdeck_dispatcher(self._ipc_socket_path)
+        if self.ipc_server is not None:
+            try:
+                self.ipc_server.close()
+            except Exception:
+                pass
+            self.ipc_server = None
+        self._ipc_socket_path = None
+
+    def _dispatch_ipc_command(self, cmd: str, payload: Optional[dict] = None) -> None:
+        data = payload if isinstance(payload, dict) else {}
+        if cmd == "toggle":
+            self._toggle_window_visibility()
+        elif cmd == "show":
+            self._show_and_raise()
+        elif cmd == "hide":
+            self.hide()
+        elif cmd == "voice_toggle":
+            self._toggle_voice_input()
+        elif cmd == "voice_stop":
+            if self._is_recording_voice():
+                self._stop_voice_input()
+            self._stop_generation(silent=True)
+        elif cmd == "look_region":
+            self._trigger_look_region()
+        elif cmd == "ask":
+            self._toggle_quick_ask()
+        elif cmd == "relic":
+            self._open_relic_dashboard()
+        elif cmd == "focus_gate":
+            try:
+                sec = float(data.get("seconds", 0.0) or 0.0)
+            except Exception:
+                sec = 0.0
+            self._focus_gate_until = (time.monotonic() + sec) if sec > 0.0 else 0.0
+            self._sync_game_mode_state()
+        elif cmd == "set_mode":
+            new_m = str(data.get("mode", "") or "").strip().lower()
+            if new_m in ("focus", "normal", "quiet", "playful"):
+                self.config.companion.mode = new_m
+                self.agent.system_prompt = get_system_prompt(self.config)
+                if self.agent.history:
+                    self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+                self._refresh_mode_button()
+        elif cmd == "set_game_mode":
+            if "override" in data:
+                self._set_game_mode_override(data.get("override"))
+        elif cmd == "set_policy":
+            new_pol = str(data.get("policy", "") or "").strip().lower()
+            if new_pol in ("safe", "ask", "trusted"):
+                self.config.safety.tool_policy = new_pol
+                if hasattr(self, "agent") and self.agent and getattr(self.agent, "policy_engine", None):
+                    self.agent.policy_engine.set_mode(new_pol)
+        elif cmd == "quit":
+            QTimer.singleShot(0, self._quit_application)
+
+    def _on_ipc_connection(self):
+        if self.ipc_server is None:
+            return
+        while self.ipc_server.hasPendingConnections():
+            conn = self.ipc_server.nextPendingConnection()
+            if conn is None:
+                continue
+            if not conn.bytesAvailable():
+                conn.waitForReadyRead(200)
+            raw = bytes(conn.readAll()).decode("utf-8", errors="replace").strip()
+            cmd = ""
+            data: dict = {}
+            if raw:
+                try:
+                    parsed = json.loads(raw.splitlines()[0])
+                    if isinstance(parsed, dict):
+                        data = parsed
+                        cmd = str(parsed.get("cmd", "")).strip().lower()
+                    else:
+                        cmd = raw.lower()
+                except Exception:
+                    cmd = raw.lower()
+            self._dispatch_ipc_command(cmd, data)
+            try:
+                conn.write(b"ok\n")
+                conn.flush()
+                conn.waitForBytesWritten(100)
+                conn.disconnectFromServer()
+            except Exception:
+                pass
+
+    def closeEvent(self, event):
+        minimize_tray = bool(getattr(self.config.ui, "minimize_to_tray", True))
+        if (
+            minimize_tray
+            and not self._force_quit
+            and os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+            and self.tray_icon is not None
+            and self.tray_icon.isVisible()
+        ):
+            event.ignore()
+            self.hide()
+            return
+
+        self._stop_ipc_server()
+        if getattr(self, "_hotkey_manager", None) is not None:
+            try:
+                self._hotkey_manager.unregister_all()
+            except Exception:
+                pass
+            self._hotkey_manager = None
+        self._stop_barge_in_monitor()
+        self._cancel_mcp_connect_worker(wait_ms=2500)
+        self._cancel_region_capture_worker(wait_ms=1000)
+        qa = getattr(self, "_quick_ask_bar", None)
+        self._quick_ask_bar = None
+        if qa is not None:
+            try:
+                qa.close()
+            except Exception:
+                pass
+        if hasattr(self, "agent") and self.agent and getattr(self.agent, "mcp_manager", None):
+            try:
+                self.agent.mcp_manager.shutdown_sync()
+            except Exception:
+                pass
+        if self.tray_icon is not None:
+            try:
+                self.tray_icon.hide()
+            except Exception:
+                pass
+        if hasattr(self, "motion") and self.motion:
+            self.motion.stop_all()
+        if hasattr(self, "visualizer") and self.visualizer:
+            self.visualizer.timer.stop()
+        if hasattr(self, "stats_timer") and self.stats_timer:
+            self.stats_timer.stop()
+        if hasattr(self, "initiative_timer") and self.initiative_timer:
+            self.initiative_timer.stop()
+        if hasattr(self, "_stream_flush_timer") and self._stream_flush_timer:
+            self._stream_flush_timer.stop()
+            self._stream_pending_text = None
+        if hasattr(self, "attachment_strip") and self.attachment_strip:
+            self.attachment_strip.clear(cleanup_temp=True)
+        if hasattr(self, "voice_thread") and self.voice_thread:
+            vt = self.voice_thread
+            if not vt.isFinished():
+                _track_qthread(vt)
+            try:
+                vt.text_ready.disconnect()
+            except Exception:
+                pass
+            try:
+                vt.failed.disconnect()
+            except Exception:
+                pass
+            if vt.isRunning():
+                try:
+                    vt.cancel_recording()
+                    vt.wait()
+                except Exception:
+                    pass
+            if vt.isFinished():
+                _ACTIVE_QTHREADS.discard(vt)
+        if hasattr(self, "worker") and self.worker:
+            wk = self.worker
+            if not wk.isFinished():
+                _track_qthread(wk)
+            for sig_name in (
+                "thought_signal",
+                "tool_signal",
+                "chunk_signal",
+                "speaking_signal",
+                "text_ready_signal",
+                "finished_signal",
+                "cancelled_signal",
+                "error_signal",
+                "approval_requested",
+            ):
+                try:
+                    getattr(wk, sig_name).disconnect()
+                except Exception:
+                    pass
+            if wk.isRunning():
+                try:
+                    wk.cancel()
+                    wk.wait()
+                except Exception:
+                    pass
+            if wk.isFinished():
+                _ACTIVE_QTHREADS.discard(wk)
+        if self.avatar_proc:
+            try:
+                self.avatar_proc.terminate()
+                self.avatar_proc.wait(timeout=1.0)
+            except Exception:
+                try:
+                    self.avatar_proc.kill()
+                except Exception:
+                    pass
+            self.avatar_proc = None
+        if hasattr(self, "wake_listener") and self.wake_listener:
+            try:
+                self.wake_listener.stop()
+            except Exception:
+                pass
+        super().closeEvent(event)
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            app_inst = QApplication.instance()
+            if app_inst is not None:
+                app_inst.quit()
+
+    def _cycle_mode(self):
+        modes = ["normal", "focus", "playful", "quiet"]
+        cur = self.config.companion.mode.lower()
+        idx = (modes.index(cur) + 1) % len(modes) if cur in modes else 0
+        new_mode = modes[idx]
+        self.config.companion.mode = new_mode
+        self.agent.system_prompt = get_system_prompt(self.config)
+        if self.agent.history:
+            self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+        save_config(self.config)
+        send_avatar_control({"type": "config_sync", "companion_mode": new_mode})
+        self._refresh_mode_button()
+        self._append_message("Система", f"Режим работы переключён: {new_mode.upper()}")
+
+    def _clear_dialog(self):
+        sess = self.agent.start_new_session()
+        self.emotions.clear_events()
+        self._clear_chat_cards()
+        sess_title = sess.title if sess else "Новый диалог"
+        self.lbl_active_session_title.setText(sess_title)
+        self.lbl_turn_counter.setText(_format_rounds_ru(0))
+        self._refresh_welcome_canvas(context="new_session")
+        self._update_welcome_visibility()
+        self.refresh_stats()
+        self._refresh_sidebar_sessions()
+        if self._drawer_open or self.width() < METRICS.drawer_breakpoint:
+            self._close_drawer()
+
+    def _prompt_reset_capri(self):
+        dlg = CapriResetDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            play_ui_sound("ui_glitch")
+            self.emotions.reset_emotions()
+            sess = self.agent.start_new_session()
+            self._clear_chat_cards()
+            sess_title = sess.title if sess else "Новый диалог"
+            self.lbl_active_session_title.setText(sess_title)
+            self.lbl_turn_counter.setText(_format_rounds_ru(0))
+            self.refresh_stats()
+            self._refresh_sidebar_sessions()
+            notify_avatar("glitch", "Перезагрузка энграммы...")
+            self._append_message(
+                "Система",
+                "Энграмма Капри сброшена к базовым параметрам (доверие +25, раздражение 0%).",
+            )
+            QTimer.singleShot(1500, lambda: notify_avatar("idle"))
+
+    def _toggle_maximize_restore(self):
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+        self._sync_maximize_icon()
+
+    def _sync_maximize_icon(self):
+        if hasattr(self, "btn_maximize"):
+            icon_name = "restore" if self.isMaximized() else "maximize"
+            self.btn_maximize.setIcon(get_icon(icon_name, COLORS.text_muted, 13))
+
+    def _resize_edges_at(self, pos: QPoint) -> Qt.Edge:
+        if self.isMaximized():
+            return Qt.Edge(0)
+        w, h = self.width(), self.height()
+        x, y = pos.x(), pos.y()
+        m = getattr(self, "_resize_margin", 7)
+        cm = getattr(self, "_corner_margin", 14)
+        if x <= cm and y <= cm:
+            return Qt.Edge.LeftEdge | Qt.Edge.TopEdge
+        if x >= w - cm and y <= cm:
+            return Qt.Edge.RightEdge | Qt.Edge.TopEdge
+        if x <= cm and y >= h - cm:
+            return Qt.Edge.LeftEdge | Qt.Edge.BottomEdge
+        if x >= w - cm and y >= h - cm:
+            return Qt.Edge.RightEdge | Qt.Edge.BottomEdge
+        edges = Qt.Edge(0)
+        if x <= m:
+            edges |= Qt.Edge.LeftEdge
+        elif x >= w - m:
+            edges |= Qt.Edge.RightEdge
+        if y <= m:
+            edges |= Qt.Edge.TopEdge
+        elif y >= h - m:
+            edges |= Qt.Edge.BottomEdge
+        return edges
+
+    def _update_resize_cursor(self, pos: QPoint) -> None:
+        edges = self._resize_edges_at(pos)
+        if edges == Qt.Edge(0):
+            self.unsetCursor()
+            return
+        has_l = bool(edges & Qt.Edge.LeftEdge)
+        has_r = bool(edges & Qt.Edge.RightEdge)
+        has_t = bool(edges & Qt.Edge.TopEdge)
+        has_b = bool(edges & Qt.Edge.BottomEdge)
+        if (has_l and has_t) or (has_r and has_b):
+            self.setCursor(QCursor(Qt.CursorShape.SizeFDiagCursor))
+        elif (has_r and has_t) or (has_l and has_b):
+            self.setCursor(QCursor(Qt.CursorShape.SizeBDiagCursor))
+        elif has_l or has_r:
+            self.setCursor(QCursor(Qt.CursorShape.SizeHorCursor))
+        elif has_t or has_b:
+            self.setCursor(QCursor(Qt.CursorShape.SizeVerCursor))
+
+    def event(self, ev):
+        et = ev.type()
+        if et == QEvent.Type.HoverMove:
+            if not (QApplication.mouseButtons() & Qt.MouseButton.LeftButton):
+                self._update_resize_cursor(ev.position().toPoint())
+        elif et in (QEvent.Type.HoverLeave, QEvent.Type.Leave):
+            self.unsetCursor()
+        return super().event(ev)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self._sync_maximize_icon()
+            self.update()
+
+    def mouseMoveEvent(self, event):
+        if not (event.buttons() & Qt.MouseButton.LeftButton):
+            self._update_resize_cursor(event.position().toPoint())
+        super().mouseMoveEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            if event.position().y() <= METRICS.header_height and self._resize_edges_at(event.position().toPoint()) == Qt.Edge(0):
+                self._toggle_maximize_restore()
+                event.accept()
+                return
+        super().mouseDoubleClickEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            edges = self._resize_edges_at(pos)
+            wh = self.windowHandle()
+            if edges != Qt.Edge(0) and wh is not None and wh.startSystemResize(edges):
+                event.accept()
+                return
+            if event.position().y() <= METRICS.header_height:
+                if wh is not None and wh.startSystemMove():
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        radius = 0.0 if self.isMaximized() else 10.0
+
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), radius, radius)
+
+        painter.save()
+        painter.setClipPath(path)
+        painter.fillPath(path, QBrush(QColor(COLORS.canvas)))
+
+        # Restrained atmospheric Crimson Graphite light-streaks in workspace corners
+        reduced = bool(getattr(getattr(self, "motion", None), "reduced_motion", False))
+        if w >= 600.0 and not reduced:
+            ws_left = float(METRICS.sidebar_default) if (w >= METRICS.drawer_breakpoint and getattr(self, "_sidebar_expanded", True)) else 0.0
+            # Top-left subtle crimson ambient haze + delicate signal hairline
+            top_glow = QRadialGradient(ws_left + (w - ws_left) * 0.14, 48.0, max(220.0, (w - ws_left) * 0.42))
+            top_glow.setColorAt(0.0, QColor(225, 45, 83, 30))
+            top_glow.setColorAt(0.55, QColor(225, 45, 83, 8))
+            top_glow.setColorAt(1.0, QColor(225, 45, 83, 0))
+            painter.fillRect(QRectF(ws_left, 0.0, w - ws_left, h), QBrush(top_glow))
+
+            # Bottom-right subtle crimson counterbalance
+            bot_glow = QRadialGradient(w - 40.0, h - 70.0, max(180.0, (w - ws_left) * 0.30))
+            bot_glow.setColorAt(0.0, QColor(225, 45, 83, 24))
+            bot_glow.setColorAt(0.6, QColor(225, 45, 83, 6))
+            bot_glow.setColorAt(1.0, QColor(225, 45, 83, 0))
+            painter.fillRect(QRectF(ws_left, 0.0, w - ws_left, h), QBrush(bot_glow))
+
+            # Crisp 1px diagonal crimson signal hairline + cybernetic dot-matrix fade in top-left & bottom-right
+            line_grad = QLinearGradient(ws_left, 230.0, ws_left + 275.0, 48.0)
+            line_grad.setColorAt(0.0, QColor(225, 45, 83, 0))
+            line_grad.setColorAt(0.45, QColor(225, 45, 83, 145))
+            line_grad.setColorAt(1.0, QColor(225, 45, 83, 0))
+            painter.setPen(QPen(QBrush(line_grad), 1.3))
+            painter.drawLine(QPoint(int(ws_left), 230), QPoint(int(ws_left) + 275, 48))
+
+            br_line = QLinearGradient(w - 220.0, h - 18.0, w - 12.0, h - 190.0)
+            br_line.setColorAt(0.0, QColor(225, 45, 83, 0))
+            br_line.setColorAt(0.5, QColor(225, 45, 83, 115))
+            br_line.setColorAt(1.0, QColor(225, 45, 83, 0))
+            painter.setPen(QPen(QBrush(br_line), 1.2))
+            painter.drawLine(QPoint(int(w) - 220, int(h) - 18), QPoint(int(w) - 12, int(h) - 190))
+
+            # Subtle dot-matrix stipple in upper-left & lower-right workspace corners
+            painter.setPen(Qt.PenStyle.NoPen)
+            for gx in range(int(ws_left) + 14, int(ws_left) + 220, 12):
+                for gy in range(58, 220, 12):
+                    d = ((gx - (ws_left + 30.0)) ** 2 + (gy - 70.0) ** 2) ** 0.5
+                    a = max(0, int(26 * (1.0 - d / 195.0)))
+                    if a > 2:
+                        painter.setBrush(QColor(225, 45, 83, a))
+                        painter.drawEllipse(QPoint(gx, gy), 1, 1)
+            for gx in range(max(int(ws_left) + 14, int(w) - 210), int(w) - 14, 12):
+                for gy in range(max(60, int(h) - 190), int(h) - 20, 12):
+                    d = ((w - 26.0 - gx) ** 2 + (h - 36.0 - gy) ** 2) ** 0.5
+                    a = max(0, int(22 * (1.0 - d / 190.0)))
+                    if a > 2:
+                        painter.setBrush(QColor(225, 45, 83, a))
+                        painter.drawEllipse(QPoint(gx, gy), 1, 1)
+
+        painter.restore()
+        painter.setPen(QPen(QColor(COLORS.border_subtle), 1.0))
+        painter.drawPath(path)
+
+
+def _ensure_windows_stdio() -> None:
+    """Prevent `AttributeError: NoneType.write` under `pythonw.exe` where stdout/stderr can be None."""
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            from .avatar_ipc import ensure_avatar_runtime_dir
+            log_path = ensure_avatar_runtime_dir() / "cyberdeck.log"
+            fh = open(log_path, "a", encoding="utf-8", errors="replace")
+        except Exception:
+            fh = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = fh
+        if sys.stderr is None:
+            sys.stderr = fh
+
+
+def launch_cyberdeck(argv: Optional[list[str]] = None):
+    _ensure_windows_stdio()
+    args = sys.argv[1:] if argv is None else argv
+    if any(a in ("--version", "-v", "-V") for a in args):
+        print(f"Capri Cyberdeck v{__version__}")
+        return 0
+    if any(a in ("--help", "-h") for a in args):
+        print(
+            f"Capri Cyberdeck v{__version__} — PySide6 Desktop Companion GUI\n"
+            "Usage: capri-deck [--toggle | --ask | --show | --hide | --look-region | --quit] [--version] [--help]"
+        )
+        return 0
+
+    # Native Windows 11 global-hotkey / single-instance Named Pipe IPC
+    auto_look_region = False
+    auto_quick_ask = False
+    if "--toggle" in args:
+        if send_cyberdeck_ipc("toggle"):
+            return 0
+    elif "--ask" in args:
+        if send_cyberdeck_ipc("ask"):
+            return 0
+        auto_quick_ask = True
+    elif "--show" in args:
+        if send_cyberdeck_ipc("show"):
+            return 0
+    elif "--hide" in args:
+        send_cyberdeck_ipc("hide")
+        return 0
+    elif "--look-region" in args:
+        if send_cyberdeck_ipc("look_region"):
+            return 0
+        auto_look_region = True
+    elif "--quit" in args:
+        send_cyberdeck_ipc("quit")
+        return 0
+    else:
+        # Plain `capri-deck`: raise existing window if already running
+        if send_cyberdeck_ipc("show"):
+            return 0
+
+    os.environ.pop("QT_STYLE_OVERRIDE", None)
+    from ..platform.windows import set_windows_app_user_model_id
+    set_windows_app_user_model_id("Capri.Cyberdeck.Win11")
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setWindowIcon(get_app_icon())
+    apply_dark_palette(app)
+    app.setQuitOnLastWindowClosed(False)
+    window = CapriCyberdeckWindow()
+    if auto_quick_ask:
+        window.hide()
+        QTimer.singleShot(120, window._toggle_quick_ask)
+    else:
+        window.show()
+        if auto_look_region:
+            QTimer.singleShot(350, window._trigger_look_region)
+    sys.exit(app.exec())
+
+
+main = launch_cyberdeck
+
+
+if __name__ == "__main__":
+    launch_cyberdeck()

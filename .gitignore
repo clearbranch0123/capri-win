@@ -1,0 +1,36 @@
+# Python & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv*/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Secrets & local user configs
+.env
+config.yaml
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+*.sqlite3
+*.cer
+*.pfx
+*.p12
+*.key
+*.pem
+*.log
+
+# Local models & private reference audio
+models/
+capri/assets/capri_ru_dub_clean_20s.wav
+
+# Windows / IDE
+Thumbs.db
+Desktop.ini
+*.lnk
+.vscode/
+.idea/
