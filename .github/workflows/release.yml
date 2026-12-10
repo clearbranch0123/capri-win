@@ -1,0 +1,211 @@
+name: Capri-Win Release Build & Code Signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing GitHub Release tag to upload signed assets to (e.g. v0.1.0-beta). Leave empty for build-only artifacts."
+        required: false
+        default: ""
+      sign_with_signpath:
+        description: "Submit Capri.exe and Setup.exe to SignPath.io (required when uploading to a GitHub Release)"
+        type: boolean
+        default: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  build-and-sign:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve package version and enforce signing guards
+        id: meta
+        shell: pwsh
+        env:
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_SIGN: ${{ inputs.sign_with_signpath }}
+        run: |
+          $pyproj = Get-Content -LiteralPath "pyproject.toml" -Raw
+          if ($pyproj -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw "Failed to read project version from pyproject.toml"
+          }
+          $appVersion = $Matches[1]
+
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) {
+            $tagCore = ($env:INPUT_TAG -replace '^v', '') -replace '-.*$', ''
+            if ($tagCore -ne $appVersion) {
+              throw "Release tag '$($env:INPUT_TAG)' (base '$tagCore') does not match pyproject.toml version '$appVersion'. Bump pyproject.toml first."
+            }
+          }
+
+          $wantSign = ($env:INPUT_SIGN -eq "true")
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG) -and (-not $wantSign)) {
+            throw "Refusing to upload unsigned artifacts to GitHub Release '$($env:INPUT_TAG)'. Enable sign_with_signpath or leave tag empty for a dry-run build."
+          }
+
+          if ($wantSign) {
+            if ([string]::IsNullOrWhiteSpace($env:SP_TOKEN) -or [string]::IsNullOrWhiteSpace($env:SP_ORG)) {
+              throw "sign_with_signpath is enabled, but SIGNPATH_API_TOKEN or SIGNPATH_ORGANIZATION_ID secret is missing. Aborting fail-closed to prevent an unsigned release."
+            }
+          }
+
+          "app_version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_name=Capri-Win-v$appVersion-Portable.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_name=Capri-Win-v$appVersion-Setup.exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sign_enabled=$($wantSign.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved version: v$appVersion (sign_enabled=$wantSign)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies and PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[all,test]" pyinstaller
+
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Run quality-gate test suite
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-release-profile
+        run: |
+          python -m pytest tests/ -q
+
+      - name: Build standalone Capri.exe
+        shell: pwsh
+        run: |
+          pyinstaller --clean --noconfirm packaging\windows\capri.spec
+          .\dist\Capri\Capri.exe --version
+
+      - name: Upload unsigned Capri.exe for SignPath
+        id: upload_exe
+        if: steps.meta.outputs.sign_enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-capri-exe
+          path: dist\Capri\Capri.exe
+          retention-days: 1
+
+      - name: Sign Capri.exe via SignPath.io
+        if: steps.meta.outputs.sign_enabled == 'true'
+        uses: SignPath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'capri-win' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_EXE_ARTIFACT_SLUG || 'capri-exe' }}
+          github-artifact-id: ${{ steps.upload_exe.outputs.artifact-id }}
+          output-artifact-directory: dist\signed-exe
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Replace Capri.exe with signed binary
+        if: steps.meta.outputs.sign_enabled == 'true'
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem -Path "dist\signed-exe" -Recurse -Filter "Capri.exe" | Select-Object -First 1
+          if (-not $signed) { throw "Signed Capri.exe not found in dist\signed-exe" }
+          Copy-Item -LiteralPath $signed.FullName -Destination "dist\Capri\Capri.exe" -Force
+
+      - name: Package Portable ZIP and Inno Setup Installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+        run: |
+          Compress-Archive -Path "dist\Capri\*" -DestinationPath "dist\$env:PORTABLE_NAME" -CompressionLevel Optimal -Force
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:APP_VERSION" packaging\windows\capri_setup.iss
+
+      - name: Upload unsigned Setup.exe for SignPath
+        id: upload_setup
+        if: steps.meta.outputs.sign_enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-capri-setup
+          path: dist\${{ steps.meta.outputs.setup_name }}
+          retention-days: 1
+
+      - name: Sign Setup.exe via SignPath.io
+        if: steps.meta.outputs.sign_enabled == 'true'
+        uses: SignPath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'capri-win' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG || 'capri-setup' }}
+          github-artifact-id: ${{ steps.upload_setup.outputs.artifact-id }}
+          output-artifact-directory: dist\signed-setup
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Replace Setup.exe with signed installer
+        if: steps.meta.outputs.sign_enabled == 'true'
+        shell: pwsh
+        env:
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+        run: |
+          $signed = Get-ChildItem -Path "dist\signed-setup" -Recurse -Filter "$env:SETUP_NAME" | Select-Object -First 1
+          if (-not $signed) { throw "Signed $env:SETUP_NAME not found in dist\signed-setup" }
+          Copy-Item -LiteralPath $signed.FullName -Destination "dist\$env:SETUP_NAME" -Force
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        env:
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+        run: |
+          $files = @(
+            "dist\Capri\Capri.exe",
+            "dist\$env:PORTABLE_NAME",
+            "dist\$env:SETUP_NAME"
+          )
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $(Split-Path -Leaf $f)"
+          }
+          $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding UTF8
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: capri-win-v${{ steps.meta.outputs.app_version }}-artifacts
+          path: |
+            dist\${{ steps.meta.outputs.setup_name }}
+            dist\${{ steps.meta.outputs.portable_name }}
+            dist\SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Upload signed assets to existing GitHub Release (if tag provided)
+        if: inputs.tag != '' && steps.meta.outputs.sign_enabled == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PORTABLE_NAME: ${{ steps.meta.outputs.portable_name }}
+          SETUP_NAME: ${{ steps.meta.outputs.setup_name }}
+        run: |
+          gh release upload "${{ inputs.tag }}" `
+            "dist\$env:SETUP_NAME" `
+            "dist\$env:PORTABLE_NAME" `
+            "dist\SHA256SUMS.txt" `
+            --clobber

@@ -1,0 +1,45 @@
+name: Capri-Win CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Capri-Win with full and test extras
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[all,test]"
+
+      - name: Run full pytest suite (offscreen Qt)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-ci-profile
+        run: |
+          python -m pytest tests/ -q
+
+      - name: Verify CLI version and whitespace hygiene
+        shell: pwsh
+        env:
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-ci-profile
+        run: |
+          python -m capri.cli --version
+          git diff --check

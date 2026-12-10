@@ -1,0 +1,87 @@
+name: Bug Report
+description: Report a bug in Capri for Windows 11 (with safe redacted diagnostics)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing **Capri for Windows 11**!
+        **Privacy reminder:** NEVER paste API keys, `.env` contents, or personal chat history into public issues.
+        Use `Capri.exe --bugreport` (or `/bugreport` in Cyberdeck) to generate redacted diagnostics, and double-check it before posting.
+
+  - type: input
+    id: version
+    attributes:
+      label: Capri Version
+      description: Output of `Capri.exe --version`
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows 11 Build & Display Setup
+      description: Output of `winver` (e.g. Windows 11 24H2 Build 26100) + monitor count / DPI scaling (e.g. 1x 1440p @ 125%)
+      placeholder: "Windows 11 24H2 (26100), 1 monitor 1920x1080 @ 100%"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Installation Method
+      options:
+        - Windows Installer (Setup.exe)
+        - Portable ZIP (Capri.exe)
+        - From Source (.venv / run.ps1)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: policy
+    attributes:
+      label: Tool Policy Mode
+      options:
+        - ask (default)
+        - safe
+        - trusted
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Launch Capri
+        2. Open Quick Ask / drag avatar onto a window / toggle Game Mode / ...
+        3. Observe behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: bugreport
+    attributes:
+      label: Redacted Diagnostics (`Capri.exe --bugreport` or `Capri.exe --doctor`)
+      description: Attach diagnostics ONLY after verifying they contain no secrets, tokens, or private paths.
+      render: markdown
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: secret_check
+    attributes:
+      label: Privacy & Secret Check
+      options:
+        - label: I verified that any pasted diagnostics or logs contain no API keys, tokens, `.env` values, or personal chat history.
+          required: true
