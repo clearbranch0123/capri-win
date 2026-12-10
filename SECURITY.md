@@ -47,3 +47,10 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 ### 4. Cloud Provider Data Boundary
 - Persistent state (`sessions.db`, `memory.json`, `pending_memory.json`, `emotion.json`, `context.json`, and `.env`) is stored locally on disk under `%APPDATA%\Capri` and is never uploaded as an archive.
 - Using a local OpenAI-compatible server (Ollama / LM Studio) keeps LLM inference on-device; optional cloud providers (`DeepSeek`, `Groq`, `Gemini`, `SambaNova`, `OpenRouter`, `OpenAI`, `Fish Audio`, `ElevenLabs`, `Edge TTS`) receive only the active request payload required for their capability.
+
+## Code Signing Policy
+
+- Official Windows release artifacts (`Capri.exe` and `Capri-Win-*-Setup.exe`) are built reproducibly via GitHub Actions (`.github/workflows/release.yml`) from commits on `main` that pass the full automated test suite (`.github/workflows/ci.yml`).
+- Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and approve code-signing requests.
+- Public release binaries are intended to use **free open-source code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)** once enrolled (initial `v0.1.0-beta` artifacts use a self-signed SHA-256 certificate verified via `SHA256SUMS.txt`).
+- **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.

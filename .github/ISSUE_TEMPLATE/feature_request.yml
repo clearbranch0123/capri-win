@@ -1,0 +1,41 @@
+name: Feature Request
+description: Suggest an improvement, Windows 11 integration, or new capability for Capri
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Goal
+      description: What workflow or pain point would this improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this working in Cyberdeck, Quick Ask, Relic HUD, or the desktop avatar.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Area
+      options:
+        - Desktop Avatar / Win32 Overlay
+        - Cyberdeck / Quick Ask / Relic HUD
+        - Voice (TTS / STT / Wake-Word)
+        - Windows 11 Integration (SMTC / Game Mode / Hotkeys / Installer)
+        - Tools / Memory / MCP / Security
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Optional mockups, references, or trade-offs.
+    validations:
+      required: false

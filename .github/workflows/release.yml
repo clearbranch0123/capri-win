@@ -1,0 +1,139 @@
+name: Capri-Win Release Build & Code Signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.1-beta). Leave empty to only upload workflow artifacts."
+        required: false
+        default: ""
+      sign_with_signpath:
+        description: "Submit Capri.exe and Setup.exe to SignPath.io (requires SIGNPATH_* secrets)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-sign:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies and PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[all,test]" pyinstaller
+
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Run quality-gate test suite
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-release-profile
+        run: |
+          python -m pytest tests/ -q
+
+      - name: Build standalone Capri.exe
+        shell: pwsh
+        run: |
+          pyinstaller --clean --noconfirm packaging\windows\capri.spec
+          .\dist\Capri\Capri.exe --version
+
+      - name: Check SignPath configuration
+        id: signpath_cfg
+        shell: pwsh
+        env:
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          $enabled = ("${{ inputs.sign_with_signpath }}" -ne "false") -and (-not [string]::IsNullOrWhiteSpace($env:SP_TOKEN)) -and (-not [string]::IsNullOrWhiteSpace($env:SP_ORG))
+          "enabled=$($enabled.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Sign Capri.exe via SignPath.io
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'capri-win' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_EXE_ARTIFACT_SLUG || 'capri-exe' }}
+          github-artifact-id: ""
+          input-artifact-path: dist\Capri\Capri.exe
+          output-artifact-path: dist\Capri\Capri.exe
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Package Portable ZIP and Inno Setup Installer
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\Capri\*" -DestinationPath "dist\Capri-Win-v0.1.0-Portable.zip" -CompressionLevel Optimal -Force
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\capri_setup.iss
+
+      - name: Sign Setup.exe via SignPath.io
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'capri-win' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG || 'capri-setup' }}
+          github-artifact-id: ""
+          input-artifact-path: dist\Capri-Win-v0.1.0-Setup.exe
+          output-artifact-path: dist\Capri-Win-v0.1.0-Setup.exe
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @(
+            "dist\Capri\Capri.exe",
+            "dist\Capri-Win-v0.1.0-Portable.zip",
+            "dist\Capri-Win-v0.1.0-Setup.exe"
+          )
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $(Split-Path -Leaf $f)"
+          }
+          $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding UTF8
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: capri-win-release-artifacts
+          path: |
+            dist\Capri-Win-v0.1.0-Setup.exe
+            dist\Capri-Win-v0.1.0-Portable.zip
+            dist\SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Upload assets to existing GitHub Release (if tag provided)
+        if: inputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" `
+            "dist\Capri-Win-v0.1.0-Setup.exe" `
+            "dist\Capri-Win-v0.1.0-Portable.zip" `
+            "dist\SHA256SUMS.txt" `
+            --clobber
