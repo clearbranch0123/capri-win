@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import hashlib
 import io
 import json
 import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -24,30 +27,51 @@ except Exception as _sd_exc:  # PortAudio/PulseAudio may be unavailable on headl
     _SOUNDDEVICE_IMPORT_ERROR: Optional[Exception] = _sd_exc
 else:
     _SOUNDDEVICE_IMPORT_ERROR = None
-try:
-    import vosk
-except Exception as _vosk_exc:  # Optional offline wake-word dependency
-    vosk = None  # type: ignore[assignment]
-    _VOSK_IMPORT_ERROR: Optional[Exception] = _vosk_exc
-else:
-    _VOSK_IMPORT_ERROR = None
+
+_VOSK_UNSET = object()
+vosk = _VOSK_UNSET  # Lazy-loaded on first WakeWordListener.start(); tests may patch `wake.vosk`
+_VOSK_IMPORT_ERROR: Optional[Exception] = None
+
+
+def _get_vosk_module():
+    global vosk, _VOSK_IMPORT_ERROR
+    if vosk is _VOSK_UNSET:
+        try:
+            import vosk as _vosk_mod
+            vosk = _vosk_mod
+            _VOSK_IMPORT_ERROR = None
+        except Exception as _vosk_exc:
+            vosk = None  # type: ignore[assignment]
+            _VOSK_IMPORT_ERROR = _vosk_exc
+    return vosk
 
 from ..ui.client import notify_avatar
 
 logger = logging.getLogger(__name__)
 
-from ..core.config import USER_CONFIG_DIR
+from ..core.config import USER_CONFIG_DIR, get_user_config_dir
 from ..core.resources import get_asset_path, get_bundle_root
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 
+VOSK_MODEL_NAME = "vosk-model-small-ru-0.22"
+VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
+VOSK_MODEL_SHA256 = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
+VOSK_MODEL_ARCHIVE_BYTES = 46_236_750
+
+
+def get_vosk_model_dir() -> Path:
+    """Resolve existing Vosk model directory (bundle/repo/user profile) or default download path."""
+    user_dir = get_user_config_dir()
+    for base in (user_dir / "models", get_bundle_root() / "models", ROOT_DIR / "models"):
+        cand = base / VOSK_MODEL_NAME
+        if cand.exists() and (cand / "am").exists():
+            return cand
+    return user_dir / "models" / VOSK_MODEL_NAME
+
 
 def _resolve_default_vosk_dir() -> Path:
-    for base in (get_bundle_root() / "models", ROOT_DIR / "models", USER_CONFIG_DIR / "models"):
-        cand = base / "vosk-model-small-ru-0.22"
-        if cand.exists():
-            return cand
-    return USER_CONFIG_DIR / "models" / "vosk-model-small-ru-0.22"
+    return get_vosk_model_dir()
 
 
 DEFAULT_MODEL_DIR = _resolve_default_vosk_dir()
@@ -55,23 +79,179 @@ DEFAULT_MODEL_DIR = _resolve_default_vosk_dir()
 CHIRP_SOUND = get_asset_path("wake_chirp.wav")
 
 
-def ensure_vosk_model(target_dir: Path = DEFAULT_MODEL_DIR) -> bool:
-    """Проверяет наличие оффлайн-модели Vosk и автоматически загружает её при отсутствии."""
-    if target_dir.exists() and (target_dir / "am").exists():
-        return True
+def is_vosk_model_ready(target_dir: Optional[Path] = None) -> bool:
+    """Return True if the offline Vosk Wake-Word model directory is present and looks intact."""
+    d = Path(target_dir) if target_dir is not None else get_vosk_model_dir()
+    return d.exists() and (d / "am").exists() and (d / "conf").exists()
+
+
+def _safe_extract_zip(zf: zipfile.ZipFile, dest_dir: Path) -> None:
+    """Extract a ZIP archive into dest_dir while blocking Zip Slip path traversal."""
+    dest_root = dest_dir.resolve()
+    for member in zf.infolist():
+        if member.filename.startswith(("/", "\\")):
+            raise ValueError(f"Unsafe absolute archive path: {member.filename}")
+        target_path = (dest_root / member.filename).resolve()
+        try:
+            target_path.relative_to(dest_root)
+        except ValueError as exc:
+            raise ValueError(f"Unsafe archive traversal path: {member.filename}") from exc
+    zf.extractall(dest_root)
+
+
+def download_vosk_model(
+    target_dir: Optional[Path] = None,
+    progress_cb: Optional[Callable[[int, int], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    url: str = VOSK_MODEL_URL,
+    expected_sha256: Optional[str] = VOSK_MODEL_SHA256,
+    timeout: float = 30.0,
+) -> tuple[bool, str]:
+    """
+    Safely download and verify the offline Vosk Wake-Word model:
+    - Streams into a temporary `.zip.part` file with progress and cancellation support.
+    - Verifies SHA-256 checksum before extraction.
+    - Extracts into an isolated staging directory (Zip Slip protected) and atomically activates.
+    Returns `(ok, status_code_or_message)`.
+    """
+    dest_dir = Path(target_dir) if target_dir is not None else (get_user_config_dir() / "models" / VOSK_MODEL_NAME)
+    if is_vosk_model_ready(dest_dir):
+        if progress_cb is not None:
+            progress_cb(VOSK_MODEL_ARCHIVE_BYTES, VOSK_MODEL_ARCHIVE_BYTES)
+        return True, "ready"
+
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
+    part_path = dest_dir.parent / f".{dest_dir.name}.zip.part.{os.getpid()}.{threading.get_ident()}"
+    staging_dir = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.stage.", dir=str(dest_dir.parent)))
 
     try:
-        target_dir.parent.mkdir(parents=True, exist_ok=True)
-        url = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
-        logger.info("Загрузка оффлайн-модели Vosk Small RU (45MB)...")
-        with urllib.request.urlopen(url, timeout=40) as resp:
-            data = resp.read()
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            z.extractall(target_dir.parent)
-        return target_dir.exists() and (target_dir / "am").exists()
+        if cancel_event is not None and cancel_event.is_set():
+            return False, "cancelled"
+
+        req = urllib.request.Request(url, headers={"User-Agent": "Capri-Win/0.1"})
+        hasher = hashlib.sha256()
+        downloaded = 0
+        total_bytes = VOSK_MODEL_ARCHIVE_BYTES
+        chunk_timeout = min(max(0.2, float(timeout)), 1.0)
+        overall_timeout = max(float(timeout), chunk_timeout)
+        active_resp_box: list = [None]
+        resp_lock = threading.Lock()
+        download_done = threading.Event()
+
+        # If a cancel_event is provided, watch it and force-close the active response/socket
+        # so a stalled read() wakes up immediately instead of blocking for 30s.
+        if cancel_event is not None:
+            def _cancel_watcher():
+                while not download_done.is_set():
+                    if cancel_event.wait(timeout=0.05):
+                        with resp_lock:
+                            r = active_resp_box[0]
+                        if r is not None:
+                            try:
+                                r.close()
+                            except Exception:
+                                pass
+                        return
+
+            threading.Thread(target=_cancel_watcher, daemon=True, name="CapriVoskCancelWatch").start()
+
+        logger.info("Downloading offline Vosk Small RU model (~44 MB)...")
+        try:
+            with urllib.request.urlopen(req, timeout=chunk_timeout) as resp:
+                with resp_lock:
+                    active_resp_box[0] = resp
+                if cancel_event is not None and cancel_event.is_set():
+                    return False, "cancelled"
+                cl = resp.headers.get("Content-Length") if hasattr(resp, "headers") and resp.headers else None
+                if cl and cl.isdigit():
+                    total_bytes = int(cl)
+                last_progress_ts = time.monotonic()
+                with open(part_path, "wb") as out_f:
+                    while True:
+                        if cancel_event is not None and cancel_event.is_set():
+                            return False, "cancelled"
+                        try:
+                            chunk = resp.read(65536)
+                        except (socket.timeout, TimeoutError):
+                            if cancel_event is not None and cancel_event.is_set():
+                                return False, "cancelled"
+                            if (time.monotonic() - last_progress_ts) >= overall_timeout:
+                                raise
+                            continue
+                        except Exception:
+                            if cancel_event is not None and cancel_event.is_set():
+                                return False, "cancelled"
+                            raise
+                        if not chunk:
+                            break
+                        last_progress_ts = time.monotonic()
+                        out_f.write(chunk)
+                        hasher.update(chunk)
+                        downloaded += len(chunk)
+                        if progress_cb is not None:
+                            try:
+                                progress_cb(downloaded, max(total_bytes, downloaded))
+                            except Exception:
+                                pass
+        finally:
+            download_done.set()
+            with resp_lock:
+                active_resp_box[0] = None
+
+        if cancel_event is not None and cancel_event.is_set():
+            return False, "cancelled"
+
+        actual_sha = hasher.hexdigest().lower()
+        if expected_sha256 and actual_sha != expected_sha256.strip().lower():
+            logger.error(f"Vosk model SHA-256 mismatch: expected {expected_sha256}, got {actual_sha}")
+            return False, "checksum_mismatch"
+
+        with zipfile.ZipFile(part_path, "r") as zf:
+            _safe_extract_zip(zf, staging_dir)
+
+        extracted_dir = staging_dir / VOSK_MODEL_NAME
+        if not is_vosk_model_ready(extracted_dir):
+            # Fallback if archive root matches dest_dir.name
+            alt_dir = staging_dir / dest_dir.name
+            if is_vosk_model_ready(alt_dir):
+                extracted_dir = alt_dir
+            else:
+                return False, "invalid_archive"
+
+        if dest_dir.exists():
+            shutil.rmtree(dest_dir, ignore_errors=True)
+        shutil.move(str(extracted_dir), str(dest_dir))
+        if not is_vosk_model_ready(dest_dir):
+            return False, "activation_failed"
+        return True, "downloaded"
     except Exception as e:
-        logger.warning(f"Не удалось автоматически загрузить модель Vosk: {e}")
-        return False
+        logger.warning(f"Failed to download offline Vosk model: {e}")
+        return False, str(e)
+    finally:
+        try:
+            if part_path.exists():
+                part_path.unlink()
+        except Exception:
+            pass
+        try:
+            if staging_dir.exists():
+                shutil.rmtree(staging_dir, ignore_errors=True)
+        except Exception:
+            pass
+
+
+def ensure_vosk_model(
+    target_dir: Optional[Path] = None,
+    progress_cb: Optional[Callable[[int, int], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+) -> bool:
+    """Проверяет наличие оффлайн-модели Vosk и безопасно загружает её при отсутствии."""
+    ok, _ = download_vosk_model(
+        target_dir=target_dir,
+        progress_cb=progress_cb,
+        cancel_event=cancel_event,
+    )
+    return ok
 
 
 def play_wake_sound():
@@ -122,9 +302,9 @@ class WakeWordListener:
         pattern_str = r"\b(" + "|".join(escaped_words) + r")\b" if escaped_words else r"\bкапри\b"
         self.wake_pattern = re.compile(pattern_str, re.IGNORECASE)
 
-        self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_DIR
-        self.model: Optional[vosk.Model] = None
-        self.recognizer: Optional[vosk.KaldiRecognizer] = None
+        self.model_path = Path(model_path) if model_path else get_vosk_model_dir()
+        self.model = None
+        self.recognizer = None
 
         self.min_speech_rms: float = 0.008
         self.partial_min_rms: float = 0.012
@@ -132,6 +312,8 @@ class WakeWordListener:
         self.running = False
         self.thread: Optional[threading.Thread] = None
         self._paused = False
+        self._lifecycle_lock = threading.RLock()
+        self._start_generation: int = 0
         self._stream_closed_event = threading.Event()
         self._stream_closed_event.set()
         self._cancel_wake_event = threading.Event()
@@ -141,11 +323,15 @@ class WakeWordListener:
         """Немедленно отменяет активную запись команды после срабатывания wake-word."""
         self._cancel_wake_event.set()
 
-    def is_available(self) -> bool:
-        """Проверяет доступность пакета и оффлайн-модели Vosk."""
-        if vosk is None:
+    def is_available(self, auto_download: bool = False) -> bool:
+        """Проверяет доступность пакета и оффлайн-модели Vosk (без скрытого скачивания по умолчанию)."""
+        if _get_vosk_module() is None:
             return False
-        return ensure_vosk_model(self.model_path)
+        if is_vosk_model_ready(self.model_path):
+            return True
+        if auto_download:
+            return ensure_vosk_model(self.model_path)
+        return False
 
     def pause(self):
         """Временная пауза (когда активен PTT, /listen или говорит Капри) с ожиданием закрытия потока микрофона."""
@@ -157,20 +343,42 @@ class WakeWordListener:
         """Возобновление фонового прослушивания."""
         self._paused = False
 
-    def start(self) -> bool:
-        if vosk is None:
+    def start(self, auto_download: bool = False, cancel_event: Optional[threading.Event] = None) -> bool:
+        with self._lifecycle_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            if self.running:
+                return True
+            self._start_generation += 1
+            my_gen = self._start_generation
+            self._cancel_wake_event.clear()
+
+        def _is_cancelled() -> bool:
+            with self._lifecycle_lock:
+                gen_stale = my_gen != self._start_generation
+            return gen_stale or (cancel_event is not None and cancel_event.is_set())
+
+        vosk_mod = _get_vosk_module()
+        if vosk_mod is None:
             logger.warning(f"Wake-Word отключён: пакет `vosk` не установлен ({_VOSK_IMPORT_ERROR})")
             return False
-        if not self.is_available():
-            logger.warning(f"Vosk model not available at {self.model_path}")
+        if _is_cancelled():
+            return False
+        if not self.is_available(auto_download=auto_download):
+            logger.info(
+                f"Wake-Word ожидает загрузку модели Vosk ({self.model_path}). "
+                "Откройте Настройки → Голос → Скачать модель Wake-Word (~44 МБ)."
+            )
+            return False
+        if _is_cancelled():
             return False
 
-        if self.running:
-            return True
-
-        vosk.SetLogLevel(-1)
+        vosk_mod.SetLogLevel(-1)
         try:
-            self.model = vosk.Model(str(self.model_path))
+            loaded_model = vosk_mod.Model(str(self.model_path))
+            if _is_cancelled():
+                loaded_model = None
+                return False
             grammar_words = []
             for phrase in self.wake_words:
                 cleaned = phrase.strip().lower()
@@ -185,27 +393,45 @@ class WakeWordListener:
             ])
             grammar_list = list(dict.fromkeys(grammar_words))
             grammar_json = json.dumps(grammar_list, ensure_ascii=False)
-            self.recognizer = vosk.KaldiRecognizer(self.model, self.sample_rate, grammar_json)
+            loaded_recognizer = vosk_mod.KaldiRecognizer(loaded_model, self.sample_rate, grammar_json)
         except Exception as e:
             logger.error(f"Failed to load Vosk model: {e}")
             return False
 
-        self.running = True
-        self._paused = False
-        self.thread = threading.Thread(target=self._listen_loop, daemon=True, name="CapriWakeWord")
-        self.thread.start()
-        return True
+        with self._lifecycle_lock:
+            if my_gen != self._start_generation or (cancel_event is not None and cancel_event.is_set()):
+                loaded_recognizer = None
+                loaded_model = None
+                self.model = None
+                self.recognizer = None
+                self.running = False
+                return False
+            self.model = loaded_model
+            self.recognizer = loaded_recognizer
+            self.running = True
+            self._paused = False
+            self.thread = threading.Thread(
+                target=self._listen_loop,
+                args=(my_gen,),
+                daemon=True,
+                name="CapriWakeWord",
+            )
+            self.thread.start()
+            return True
 
     def stop(self):
-        self.running = False
-        self._paused = True
-        self._cancel_wake_event.set()
-        if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=1.0)
-        self.thread = None
+        with self._lifecycle_lock:
+            self._start_generation += 1
+            self.running = False
+            self._paused = True
+            self._cancel_wake_event.set()
+            worker = self.thread
+            self.thread = None
+        if worker and worker.is_alive() and worker is not threading.current_thread():
+            worker.join(timeout=1.5)
         self._stream_closed_event.set()
 
-    def _listen_loop(self):
+    def _listen_loop(self, expected_gen: Optional[int] = None):
         """Главный цикл захвата микрофона с VAD-фильтрацией и подтверждением ключевого слова."""
         if sd is None:
             logger.warning(f"Wake-Word отключён: PortAudio/sounddevice недоступен ({_SOUNDDEVICE_IMPORT_ERROR})")
@@ -218,10 +444,20 @@ class WakeWordListener:
         consecutive_partials = 0
         silence_frames = 0
 
-        while self.running:
+        def _still_active() -> bool:
+            if not self.running:
+                return False
+            if expected_gen is not None:
+                with self._lifecycle_lock:
+                    return expected_gen == self._start_generation
+            return True
+
+        while _still_active():
             if self._paused:
                 time.sleep(0.08)
                 continue
+            if not _still_active():
+                break
 
             self._stream_closed_event.clear()
             try:

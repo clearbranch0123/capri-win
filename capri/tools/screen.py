@@ -10,9 +10,6 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-import httpx
-from PIL import Image
-
 from .registry import tool
 from ..core.config import load_config
 from ..platform.windows import capture_fullscreen_to_file, capture_screen_region_qt
@@ -50,6 +47,8 @@ async def analyze_image_file(
     user_name = getattr(getattr(cfg, "companion", None), "user_name", "User") or "User"
 
     try:
+        from PIL import Image
+
         prev_limit = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
         try:
@@ -90,6 +89,8 @@ async def analyze_image_file(
             ]
         }
         try:
+            import httpx
+
             async with httpx.AsyncClient(timeout=12.0) as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:

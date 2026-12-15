@@ -3,8 +3,10 @@ import json
 import logging
 import re
 import time
-from typing import AsyncGenerator, Callable, List, Optional
-from openai import AsyncOpenAI
+from typing import TYPE_CHECKING, AsyncGenerator, Callable, List, Optional
+
+if TYPE_CHECKING:
+    from openai import AsyncOpenAI
 
 from .config import AppConfig, is_local_llm_endpoint
 from .policy import ToolPolicyEngine, ApprovalHandler
@@ -355,7 +357,8 @@ class CapriAgent:
 
         self.tts = VoiceSynthesizer(config.voice)
         self.mcp_manager = MCPManager(tool_registry=registry)
-        self._init_client()
+        self.client: Optional["AsyncOpenAI"] = None
+        self._client_loop: Optional[asyncio.AbstractEventLoop] = None
         self._abort_requested = False
 
     def start_new_session(self, title: Optional[str] = None) -> SessionRecord:
@@ -526,7 +529,9 @@ class CapriAgent:
             + initiative_block
         )
 
-    def _create_openai_client(self, api_key: str) -> AsyncOpenAI:
+    def _create_openai_client(self, api_key: str) -> "AsyncOpenAI":
+        from openai import AsyncOpenAI
+
         return AsyncOpenAI(
             api_key=api_key or "dummy-key",
             base_url=self.config.llm.base_url,
@@ -576,7 +581,7 @@ class CapriAgent:
         except RuntimeError:
             self._client_loop = None
 
-    def _get_client(self) -> AsyncOpenAI:
+    def _get_client(self) -> "AsyncOpenAI":
         """Возвращает валидный клиент AsyncOpenAI, привязанный к текущему активному event loop."""
         try:
             current_loop = asyncio.get_running_loop()
@@ -605,7 +610,8 @@ class CapriAgent:
         self.tts = VoiceSynthesizer(config.voice)
         if not hasattr(self, "mcp_manager") or self.mcp_manager is None:
             self.mcp_manager = MCPManager(tool_registry=registry)
-        self._init_client()
+        self.client = None
+        self._client_loop = None
         self._abort_requested = False
 
     def set_tool_approval_handler(self, handler: Optional[ApprovalHandler]) -> None:

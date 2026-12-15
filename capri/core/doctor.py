@@ -203,12 +203,22 @@ def _check_mcp(config: AppConfig) -> DiagnosticItem:
 
 def _check_vosk_model(config: AppConfig) -> DiagnosticItem:
     wake_on = bool(getattr(config.voice, "wake_word_enabled", False))
-    model_dir = ROOT_DIR / "models" / "vosk-model-small-ru-0.22"
-    if model_dir.exists() and (model_dir / "am").exists():
+    try:
+        from ..voice.wake import get_vosk_model_dir, is_vosk_model_ready
+        model_dir = get_vosk_model_dir()
+        ready = is_vosk_model_ready(model_dir)
+    except Exception:
+        model_dir = ROOT_DIR / "models" / "vosk-model-small-ru-0.22"
+        ready = model_dir.exists() and (model_dir / "am").exists()
+    if ready:
         return DiagnosticItem("Wake-Word (Vosk)", "OK", f"Локальная модель готова ({'включён' if wake_on else 'выключен'})")
     if wake_on:
-        return DiagnosticItem("Wake-Word (Vosk)", "WARN", "Wake-Word включён, но локальная модель Vosk ещё не загружена")
-    return DiagnosticItem("Wake-Word (Vosk)", "OK", "Отключён в настройках")
+        return DiagnosticItem(
+            "Wake-Word (Vosk)",
+            "WARN",
+            "Wake-Word включён, но модель Vosk не загружена (Настройки → Голос → Скачать модель, ~44 МБ)",
+        )
+    return DiagnosticItem("Wake-Word (Vosk)", "OK", "Отключён (опциональная модель не загружена)")
 
 
 def run_diagnostics(config: AppConfig, sessions_db_path: Optional[Path] = None) -> list[DiagnosticItem]:

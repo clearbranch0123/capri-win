@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // Cyberpunk AI Companion for Windows 11 (v0.1.0-beta)
+# ⚡ CAPRI-WIN // Cyberpunk AI Companion for Windows 11 (v0.1.1-beta)
 
 🇬🇧 **English** · 🇷🇺 **[Русский](README.ru.md)** · 🐧 **[Linux Edition](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.1.0--beta-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.1.0-beta)
+[![Version](https://img.shields.io/badge/version-v0.1.1--beta-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.1.1-beta)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-126%2F126%20passed-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-132%2F132%20passed-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-PySide6%20%7C%20Win32-e45c84.svg?style=for-the-badge)](capri/ui/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -36,13 +36,13 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 Download the latest release from **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
 ### Option A — Windows 11 Installer (Recommended)
-1. Download **`Capri-Win-v0.1.0-Setup.exe`**.
+1. Download **`Capri-Win-v0.1.1-Setup.exe`**.
 2. Run the installer (installs per-user to `%LOCALAPPDATA%\Programs\Capri`, **no administrator privileges required**).
 3. Optionally check **Start Capri with Windows** during installation, then launch **Capri** from the Start Menu or Desktop shortcut.
 4. Uninstalling Capri cleanly removes the app and startup entry while **preserving your profile** in `%APPDATA%\Capri`.
 
 ### Option B — Portable Archive
-1. Download and extract **`Capri-Win-v0.1.0-Portable.zip`** into any folder.
+1. Download and extract **`Capri-Win-v0.1.1-Portable.zip`** into any folder.
 2. Launch **`Capri.exe`**.
 
 ### First-Time Setup (API Key or Local LLM)
@@ -53,10 +53,10 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 3. Optionally configure voice output (**Edge TTS** works without an API key; **Fish Audio** / **ElevenLabs** supported) and voice input.
 
 ### Verifying Downloads & Windows SmartScreen Notice
-`v0.1.0-beta` binaries (`Capri.exe` and `Capri-Win-v0.1.0-Setup.exe`) are signed with a **self-signed** SHA-256 certificate, so **Windows SmartScreen** may display an "Unknown publisher" warning until a trusted CA code-signing certificate is added. Always verify your download against `SHA256SUMS.txt` from the release page:
+`v0.1.1-beta` binaries (`Capri.exe` and `Capri-Win-v0.1.1-Setup.exe`) are signed with a **self-signed** SHA-256 certificate, so **Windows SmartScreen** may display an "Unknown publisher" warning until a trusted CA code-signing certificate is added. Always verify your download against `SHA256SUMS.txt` from the release page:
 
 ```powershell
-Get-FileHash .\Capri-Win-v0.1.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\Capri-Win-v0.1.1-Setup.exe -Algorithm SHA256
 ```
 
 ---
@@ -113,7 +113,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 - **Code Signing:** `v0.1.0-beta` is signed with a self-signed certificate; Windows SmartScreen warnings will remain until a trusted CA certificate is configured.
 - **Platform:** Built and tested specifically for **Windows 11 x64**. For Linux (Wayland / Niri / Hyprland), see [`clearbranch0123/capri`](https://github.com/clearbranch0123/capri).
-- **Local Wake-Word (Vosk):** Requires a local Vosk model directory if wake-word listening is enabled.
+- **Local Wake-Word (Vosk):** The offline Vosk model (~44 MB archive, ~300 MB RAM while active) is downloaded on demand with SHA-256 verification via **Settings → Voice → Download model** (`%APPDATA%\Capri\models\`).
 
 ---
 
@@ -128,7 +128,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 ## 📄 License, Code Signing Policy & Attribution
 
 ### Code Signing Policy
-- **Signing status:** Current `v0.1.0-beta` executables (`Capri.exe`, `Capri-Win-*-Setup.exe`) are signed with a local self-signed SHA-256 certificate and published with `SHA256SUMS.txt`. Trusted CA code signing (via GitHub Actions / SignPath or an equivalent CA certificate) is planned as the project grows.
+- **Signing status:** Current `v0.1.1-beta` executables (`Capri.exe`, `Capri-Win-*-Setup.exe`) are signed with a local self-signed SHA-256 certificate and published with `SHA256SUMS.txt`. Trusted CA code signing (via GitHub Actions / SignPath or an equivalent CA certificate) is planned as the project grows.
 - **Build & roles:** Official release artifacts (`Capri.exe`, `Capri-Win-*-Setup.exe`) are built reproducibly via GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) from tested commits on `main`. Only repository maintainers / committers (`clearbranch0123`) are authorized to trigger release builds and approve signing requests.
 - **Privacy policy:** Capri for Windows 11 collects **zero telemetry and zero analytics**. Chat history, memory, and API keys stay locally in `%APPDATA%\Capri` and are never transmitted to any external server unless the user explicitly configures an opt-in cloud provider or web/MCP tool (see full policy in [`SECURITY.md`](SECURITY.md#code-signing-policy)).
 

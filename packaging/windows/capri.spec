@@ -19,10 +19,9 @@ datas = [
     (str(ROOT_DIR / "LICENSE"), "."),
     (str(ROOT_DIR / "ASSETS_NOTICE.md"), "."),
 ]
-
-vosk_model = ROOT_DIR / "models" / "vosk-model-small-ru-0.22"
-if vosk_model.exists():
-    datas.append((str(vosk_model), "models/vosk-model-small-ru-0.22"))
+# Offline Vosk Wake-Word model (~87 MiB extracted) is intentionally excluded from
+# the base installer and downloaded on demand with SHA-256 verification via
+# Settings -> Voice -> Download model (stored under %APPDATA%\Capri\models\).
 
 binaries = []
 hiddenimports = [
@@ -67,6 +66,14 @@ hiddenimports = [
     "edge_tts",
     "fish_audio_sdk",
     "certifi",
+    # Explicit hiddenimports for lazy-loaded startup modules
+    "openai",
+    "httpx",
+    "aiohttp",
+    "PIL",
+    "PIL.Image",
+    "PIL.ImageGrab",
+    "rich",
 ]
 
 for pkg in ("sounddevice", "_sounddevice_data", "miniaudio", "vosk", "winrt", "pycaw", "comtypes", "certifi"):

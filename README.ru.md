@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.1.0-beta)
+# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.1.1-beta)
 
 🇬🇧 **[English](README.md)** · 🇷🇺 **Русский** · 🐧 **[Версия для Linux](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.1.0--beta-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.1.0-beta)
+[![Version](https://img.shields.io/badge/version-v0.1.1--beta-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.1.1-beta)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-126%2F126%20passed-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-132%2F132%20passed-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-PySide6%20%7C%20Win32-e45c84.svg?style=for-the-badge)](capri/ui/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -36,13 +36,13 @@
 Скачайте файлы последнего релиза со страницы **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
 ### Вариант A — Установщик Windows 11 (рекомендуется)
-1. Скачайте **`Capri-Win-v0.1.0-Setup.exe`**.
+1. Скачайте **`Capri-Win-v0.1.1-Setup.exe`**.
 2. Запустите установщик (ставится в `%LOCALAPPDATA%\Programs\Capri`, **права администратора не требуются**).
 3. При желании отметьте **«Запускать Capri при входе в Windows»**, затем запустите **Capri** из меню «Пуск» или с рабочего стола.
 4. При удалении Capri корректно убирает автозапуск, но **сохраняет ваш профиль и чаты** в `%APPDATA%\Capri`.
 
 ### Вариант B — Портативная версия
-1. Скачайте и распакуйте **`Capri-Win-v0.1.0-Portable.zip`** в любую папку.
+1. Скачайте и распакуйте **`Capri-Win-v0.1.1-Portable.zip`** в любую папку.
 2. Запустите **`Capri.exe`**.
 
 ### Первый запуск (API-ключ или локальная LLM)
@@ -53,10 +53,10 @@
 3. При желании настройте озвучку (**Edge TTS** работает бесплатно без ключа; поддерживаются **Fish Audio** и **ElevenLabs**) и голосовой ввод.
 
 ### Проверка хэшей и предупреждение Windows SmartScreen
-Бинарники `v0.1.0-beta` (`Capri.exe` и `Capri-Win-v0.1.0-Setup.exe`) подписаны **самоподписанным** SHA-256 сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе (до подключения доверенного CA-сертификата). Всегда сверяйте скачанный файл с `SHA256SUMS.txt` из того же релиза:
+Бинарники `v0.1.1-beta` (`Capri.exe` и `Capri-Win-v0.1.1-Setup.exe`) подписаны **самоподписанным** SHA-256 сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе (до подключения доверенного CA-сертификата). Всегда сверяйте скачанный файл с `SHA256SUMS.txt` из того же релиза:
 
 ```powershell
-Get-FileHash .\Capri-Win-v0.1.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\Capri-Win-v0.1.1-Setup.exe -Algorithm SHA256
 ```
 
 ---
@@ -113,7 +113,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 - **Подпись бинарников:** `v0.1.0-beta` подписана локальным самоподписанным сертификатом — окно SmartScreen сохранится до получения доверенного сертификата подписи кода.
 - **Платформа:** собрано и протестировано под **Windows 11 x64**. Версия для Linux (Wayland / Niri / Hyprland) — [`clearbranch0123/capri`](https://github.com/clearbranch0123/capri).
-- **Локальный Wake-Word (Vosk):** для работы активации по голосу требуется папка локальной модели Vosk.
+- **Локальный Wake-Word (Vosk):** офлайн-модель (~44 МБ архив, ~300 МБ ОЗУ в работе) скачивается по кнопке в **Настройки → Голос → Скачать модель** с проверкой SHA-256 (хранится в `%APPDATA%\Capri\models\`).
 
 ---
 
@@ -128,7 +128,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 ## 📄 Лицензии, политика подписи кода и атрибуция
 
 ### Политика подписи кода (Code Signing Policy)
-- **Статус подписи:** Текущие бинарники `v0.1.0-beta` (`Capri.exe`, `Capri-Win-*-Setup.exe`) подписаны локальным самоподписанным SHA-256 сертификатом и публикуются с `SHA256SUMS.txt`. Подключение доверенного CA-сертификата (через GitHub Actions / SignPath или аналогичный сервис) запланировано по мере роста проекта.
+- **Статус подписи:** Текущие бинарники `v0.1.1-beta` (`Capri.exe`, `Capri-Win-*-Setup.exe`) подписаны локальным самоподписанным SHA-256 сертификатом и публикуются с `SHA256SUMS.txt`. Подключение доверенного CA-сертификата (через GitHub Actions / SignPath или аналогичный сервис) запланировано по мере роста проекта.
 - **Сборка и роли:** Официальные артефакты (`Capri.exe`, `Capri-Win-*-Setup.exe`) собираются воспроизводимо в GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) из проверенных коммитов `main`. Запускать релизную сборку и подтверждать запросы на подпись имеют право только мейнтейнеры репозитория (`clearbranch0123`).
 - **Приватность:** Capri for Windows 11 **не собирает телеметрию и аналитику**. История чатов, память и API-ключи хранятся локально в `%APPDATA%\Capri` и не передаются наружу, если пользователь сам явно не настроил облачного провайдера или web/MCP-инструмент (подробнее см. [`SECURITY.md`](SECURITY.md#code-signing-policy)).
 

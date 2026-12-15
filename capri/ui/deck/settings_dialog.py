@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import os
+import threading
 from typing import Optional
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -52,6 +53,9 @@ from .workers import APIKeyCheckWorker, MicCalibrationWorker, _track_qthread
 
 class CapriProviderSettingsDialog(QDialog):
     """Tabbed LLM core, voice/TTS/STT engines & APIs, Vision AI, and UI/safety settings dialog."""
+
+    _vosk_progress_sig = Signal(int, int)
+    _vosk_done_sig = Signal(bool, str)
 
     def __init__(self, current_config: AppConfig, parent=None):
         super().__init__(parent)
@@ -591,6 +595,42 @@ class CapriProviderSettingsDialog(QDialog):
         self.chk_wake_word_enabled = QCheckBox(t("Активация голосом Wake-Word («Капри», оффлайн Vosk)", "Voice Wake-Word activation (offline Vosk)"))
         self.chk_wake_word_enabled.setChecked(bool(getattr(self.config.voice, "wake_word_enabled", False)))
         vtl.addWidget(self.chk_wake_word_enabled)
+
+        self._vosk_cancel_event: Optional[threading.Event] = None
+        self._vosk_thread: Optional[threading.Thread] = None
+        self._dialog_closed: bool = False
+        self._vosk_progress_sig.connect(self._on_vosk_progress, Qt.ConnectionType.QueuedConnection)
+        self._vosk_done_sig.connect(self._on_vosk_done, Qt.ConnectionType.QueuedConnection)
+
+        vosk_row = QHBoxLayout()
+        vosk_row.setContentsMargins(22, 0, 0, 2)
+        vosk_row.setSpacing(8)
+        self.lbl_vosk_status = QLabel()
+        self.lbl_vosk_status.setStyleSheet(
+            f"color: {COLORS.text_muted}; font-family: {TYPE.sans}; font-size: 11px; border: none;"
+        )
+        vosk_row.addWidget(self.lbl_vosk_status, 1)
+
+        self.btn_vosk_download = QPushButton()
+        self.btn_vosk_download.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_vosk_download.setFixedHeight(26)
+        self.btn_vosk_download.setStyleSheet(button_secondary_qss("2px 10px", radius=7))
+        self.btn_vosk_download.clicked.connect(self._on_vosk_download_clicked)
+        vosk_row.addWidget(self.btn_vosk_download)
+        vtl.addLayout(vosk_row)
+
+        self.progress_vosk = QProgressBar()
+        self.progress_vosk.setRange(0, 100)
+        self.progress_vosk.setValue(0)
+        self.progress_vosk.setFixedHeight(6)
+        self.progress_vosk.setTextVisible(False)
+        self.progress_vosk.setVisible(False)
+        self.progress_vosk.setStyleSheet(
+            f"QProgressBar {{ background: {COLORS.surface_raised}; border: none; border-radius: 3px; }}"
+            f"QProgressBar::chunk {{ background: {COLORS.crimson}; border-radius: 3px; }}"
+        )
+        vtl.addWidget(self.progress_vosk)
+        self._refresh_vosk_model_ui()
 
         self.chk_hands_free_barge_in = QCheckBox(t("Перебивать речь голосом (Hands-Free Barge-In)", "Interrupt speech with voice (Hands-Free Barge-In)"))
         self.chk_hands_free_barge_in.setChecked(bool(getattr(self.config.voice, "hands_free_barge_in", True)))
@@ -1216,4 +1256,147 @@ class CapriProviderSettingsDialog(QDialog):
         cyberdeck_hook("update_env_value", _update_env_value)("LLM_PROVIDER", p_id)
         cyberdeck_hook("update_env_value", _update_env_value)("LLM_MODEL", model)
 
+        self._dialog_closed = True
+        self._cancel_vosk_download()
         self.accept()
+
+    def _is_vosk_downloading(self) -> bool:
+        return self._vosk_thread is not None and self._vosk_thread.is_alive()
+
+    def _refresh_vosk_model_ui(self, status_override: Optional[str] = None) -> None:
+        if getattr(self, "_dialog_closed", False):
+            return
+        ui_lang = getattr(self, "_ui_lang", resolve_ui_lang(self.config))
+        t = lambda ru, en: tr_ui(ru, en, lang=ui_lang)
+        downloading = self._is_vosk_downloading()
+        if downloading:
+            self.btn_vosk_download.setText(t("Отмена", "Cancel"))
+            self.btn_vosk_download.setVisible(True)
+            self.progress_vosk.setVisible(True)
+            if status_override:
+                self.lbl_vosk_status.setText(status_override)
+            return
+
+        self.progress_vosk.setVisible(False)
+        try:
+            from ...voice.wake import is_vosk_model_ready
+            ready = is_vosk_model_ready()
+        except Exception:
+            ready = False
+
+        if ready:
+            self.lbl_vosk_status.setText(
+                status_override
+                or t("● Модель Vosk установлена (готова к Wake-Word)", "● Vosk model installed (ready for Wake-Word)")
+            )
+            self.lbl_vosk_status.setStyleSheet(
+                f"color: {COLORS.signal_cyan}; font-family: {TYPE.sans}; font-size: 11px; border: none;"
+            )
+            self.btn_vosk_download.setVisible(False)
+        else:
+            self.lbl_vosk_status.setText(
+                status_override
+                or t("○ Модель не загружена (~44 МБ, ~300 МБ ОЗУ в работе)", "○ Model not downloaded (~44 MB archive, ~300 MB RAM)")
+            )
+            self.lbl_vosk_status.setStyleSheet(
+                f"color: {COLORS.text_muted}; font-family: {TYPE.sans}; font-size: 11px; border: none;"
+            )
+            self.btn_vosk_download.setText(t("Скачать модель (~44 МБ)", "Download model (~44 MB)"))
+            self.btn_vosk_download.setVisible(True)
+
+    def _cancel_vosk_download(self) -> None:
+        evt = self._vosk_cancel_event
+        if evt is not None:
+            evt.set()
+        thr = self._vosk_thread
+        if thr is not None and thr.is_alive() and thr is not threading.current_thread():
+            thr.join(timeout=1.5)
+
+    def _on_vosk_progress(self, cur: int, tot: int) -> None:
+        if getattr(self, "_dialog_closed", False):
+            return
+        ui_lang = getattr(self, "_ui_lang", resolve_ui_lang(self.config))
+        t = lambda ru, en: tr_ui(ru, en, lang=ui_lang)
+        pct = int(min(100, (cur * 100) // max(1, tot)))
+        mb_cur = cur / (1024 * 1024)
+        mb_tot = tot / (1024 * 1024)
+        self.progress_vosk.setValue(pct)
+        self.lbl_vosk_status.setText(
+            t(
+                f"Загрузка модели Vosk: {pct}% ({mb_cur:.1f} / {mb_tot:.1f} МБ)...",
+                f"Downloading Vosk model: {pct}% ({mb_cur:.1f} / {mb_tot:.1f} MB)...",
+            )
+        )
+
+    def _on_vosk_done(self, ok: bool, msg: str) -> None:
+        self._vosk_thread = None
+        self._vosk_cancel_event = None
+        if getattr(self, "_dialog_closed", False):
+            return
+        ui_lang = getattr(self, "_ui_lang", resolve_ui_lang(self.config))
+        t = lambda ru, en: tr_ui(ru, en, lang=ui_lang)
+        if ok:
+            self._refresh_vosk_model_ui(
+                t("● Модель Vosk загружена и проверена (SHA-256 OK)", "● Vosk model downloaded & verified (SHA-256 OK)")
+            )
+        elif msg == "cancelled":
+            self._refresh_vosk_model_ui(t("○ Загрузка отменена", "○ Download cancelled"))
+        elif msg == "checksum_mismatch":
+            self._refresh_vosk_model_ui(
+                t("✕ Ошибка контрольной суммы SHA-256 — повторите позже", "✕ SHA-256 checksum mismatch — please retry")
+            )
+        else:
+            self._refresh_vosk_model_ui(
+                t("✕ Не удалось скачать модель (проверьте сеть)", "✕ Download failed (check network)")
+            )
+
+    def _on_vosk_download_clicked(self) -> None:
+        ui_lang = getattr(self, "_ui_lang", resolve_ui_lang(self.config))
+        t = lambda ru, en: tr_ui(ru, en, lang=ui_lang)
+        if self._is_vosk_downloading():
+            if self._vosk_cancel_event is not None:
+                self._vosk_cancel_event.set()
+            self.lbl_vosk_status.setText(t("Отмена загрузки...", "Cancelling download..."))
+            return
+
+        cancel_evt = threading.Event()
+        self._vosk_cancel_event = cancel_evt
+        self.progress_vosk.setValue(0)
+        self.progress_vosk.setVisible(True)
+        self.btn_vosk_download.setText(t("Отмена", "Cancel"))
+        self.lbl_vosk_status.setText(t("Загрузка модели Vosk (0%)...", "Downloading Vosk model (0%)..."))
+
+        def _bg_download():
+            from ...voice.wake import download_vosk_model
+
+            def _emit_prog(cur: int, tot: int):
+                if getattr(self, "_dialog_closed", False):
+                    return
+                try:
+                    self._vosk_progress_sig.emit(int(cur), int(tot))
+                except RuntimeError:
+                    pass
+
+            ok, msg = download_vosk_model(
+                progress_cb=_emit_prog,
+                cancel_event=cancel_evt,
+            )
+            if not getattr(self, "_dialog_closed", False):
+                try:
+                    self._vosk_done_sig.emit(bool(ok), str(msg))
+                except RuntimeError:
+                    pass
+
+        thr = threading.Thread(target=_bg_download, daemon=True, name="CapriVoskDownload")
+        self._vosk_thread = thr
+        thr.start()
+
+    def closeEvent(self, event) -> None:
+        self._dialog_closed = True
+        self._cancel_vosk_download()
+        super().closeEvent(event)
+
+    def reject(self) -> None:
+        self._dialog_closed = True
+        self._cancel_vosk_download()
+        super().reject()

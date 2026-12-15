@@ -57,8 +57,13 @@ from capri.ui.surface_map import SurfaceKind, build_surface_map, find_surface_by
 
 
 def test_version_and_licensing_files():
-    assert __version__ == "0.1.0"
+    import re
+
     root = Path(__file__).resolve().parent.parent
+    pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
+    m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj, re.MULTILINE)
+    assert m is not None
+    assert __version__ == m.group(1) == "0.1.1"
     assert (root / "LICENSE").exists()
     notice = (root / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
     assert "PolyForm Noncommercial License 1.0.0" in notice
@@ -1024,3 +1029,365 @@ def test_avatar_air_catch_hitbox_and_3mode_window_layer(monkeypatch):
     QApplication.sendEvent(qa, QHoverEvent(QEvent.Type.HoverMove, QPointF(100, 40), QPointF(100, 40), QPointF(100, 2)))
     assert qa.cursor().shape() == Qt.CursorShape.ArrowCursor
     qa.close()
+
+
+def test_v011_lazy_agent_client_init(tmp_path):
+    """CapriAgent must not eagerly instantiate AsyncOpenAI during __init__."""
+    from capri.core.agent import CapriAgent
+    from capri.core.sessions import SessionManager
+
+    cfg = AppConfig()
+    sm = SessionManager(db_path=tmp_path / "lazy_sessions.db")
+    agent = CapriAgent(cfg, session_manager=sm)
+    assert agent.client is None
+    client = agent._get_client()
+    assert client is not None
+    assert agent.client is client
+    # reload_config resets client lazily without eager re-init
+    agent.reload_config(cfg)
+    assert agent.client is None
+
+
+def test_v011_vosk_downloader_sha256_cancel_and_zipslip(tmp_path, monkeypatch):
+    """Verify streaming download, SHA-256 verification, cancellation, and Zip Slip protection."""
+    import hashlib
+    import io
+    import threading
+    import zipfile
+    from capri.voice import wake as wake_mod
+
+    # Build valid in-memory Vosk model zip
+    valid_buf = io.BytesIO()
+    with zipfile.ZipFile(valid_buf, "w") as zf:
+        zf.writestr(f"{wake_mod.VOSK_MODEL_NAME}/am/final.mdl", b"model-bytes")
+        zf.writestr(f"{wake_mod.VOSK_MODEL_NAME}/conf/mfcc.conf", b"--use-energy=false\n")
+    valid_bytes = valid_buf.getvalue()
+    valid_sha = hashlib.sha256(valid_bytes).hexdigest()
+
+    class _FakeResp:
+        def __init__(self, payload: bytes):
+            self._bio = io.BytesIO(payload)
+            self.headers = {"Content-Length": str(len(payload))}
+
+        def read(self, n: int = -1) -> bytes:
+            return self._bio.read(n)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    # 1. Successful verified download + atomic activation
+    target_ok = tmp_path / "ok" / wake_mod.VOSK_MODEL_NAME
+    progress_calls = []
+    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", lambda req, timeout=30: _FakeResp(valid_bytes))
+    ok, status = wake_mod.download_vosk_model(
+        target_dir=target_ok,
+        progress_cb=lambda cur, tot: progress_calls.append((cur, tot)),
+        expected_sha256=valid_sha,
+    )
+    assert ok is True and status == "downloaded"
+    assert wake_mod.is_vosk_model_ready(target_ok) is True
+    assert len(progress_calls) >= 1
+    assert not list(target_ok.parent.glob("*.part*"))
+
+    # 2. Checksum mismatch must fail and leave no partial directory
+    target_bad = tmp_path / "bad_sha" / wake_mod.VOSK_MODEL_NAME
+    ok_bad, status_bad = wake_mod.download_vosk_model(
+        target_dir=target_bad,
+        expected_sha256="0" * 64,
+    )
+    assert ok_bad is False and status_bad == "checksum_mismatch"
+    assert not target_bad.exists()
+    assert not list(target_bad.parent.glob("*.part*"))
+
+    # 3. Cancellation must abort cleanly
+    target_cancel = tmp_path / "cancelled" / wake_mod.VOSK_MODEL_NAME
+    cancel_evt = threading.Event()
+    cancel_evt.set()
+    ok_c, status_c = wake_mod.download_vosk_model(
+        target_dir=target_cancel,
+        cancel_event=cancel_evt,
+        expected_sha256=valid_sha,
+    )
+    assert ok_c is False and status_c == "cancelled"
+    assert not target_cancel.exists()
+
+    # 4. Zip Slip archive must be rejected
+    evil_buf = io.BytesIO()
+    with zipfile.ZipFile(evil_buf, "w") as zf:
+        zf.writestr("../escaped.txt", b"pwned")
+    evil_bytes = evil_buf.getvalue()
+    evil_sha = hashlib.sha256(evil_bytes).hexdigest()
+    target_evil = tmp_path / "evil" / wake_mod.VOSK_MODEL_NAME
+    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", lambda req, timeout=30: _FakeResp(evil_bytes))
+    ok_e, _ = wake_mod.download_vosk_model(target_dir=target_evil, expected_sha256=evil_sha)
+    assert ok_e is False
+    assert not (tmp_path / "escaped.txt").exists()
+
+
+def test_v011_wake_listener_no_hidden_download_and_doctor(tmp_path, monkeypatch):
+    """WakeWordListener.start() must not auto-download by default, and doctor reports WARN when enabled without model."""
+    from capri.core.doctor import _check_vosk_model
+    from capri.voice import wake as wake_mod
+
+    missing_dir = tmp_path / "no_model" / wake_mod.VOSK_MODEL_NAME
+    called = {"net": 0}
+
+    def _boom(*args, **kwargs):
+        called["net"] += 1
+        raise AssertionError("Should not attempt network download on default start()")
+
+    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", _boom)
+    listener = wake_mod.WakeWordListener(model_path=missing_dir)
+    assert listener.start() is False
+    assert called["net"] == 0
+
+    monkeypatch.setattr(wake_mod, "get_vosk_model_dir", lambda: missing_dir)
+    cfg = AppConfig()
+    cfg.voice.wake_word_enabled = False
+    assert _check_vosk_model(cfg).status == "OK"
+    cfg.voice.wake_word_enabled = True
+    item_warn = _check_vosk_model(cfg)
+    assert item_warn.status == "WARN"
+    assert "44" in item_warn.detail
+
+
+def test_v011_wake_word_stop_race_during_model_load(tmp_path, monkeypatch):
+    """Stopping or disabling Wake-Word while Vosk model is loading must NEVER open the microphone."""
+    import threading
+    from types import SimpleNamespace
+    from capri.voice import wake as wake_mod
+
+    model_dir = tmp_path / wake_mod.VOSK_MODEL_NAME
+    (model_dir / "am").mkdir(parents=True)
+    (model_dir / "conf").mkdir(parents=True)
+
+    entered_model_load = threading.Event()
+    release_model_load = threading.Event()
+    mic_opened = {"count": 0}
+
+    class _FakeVoskModel:
+        def __init__(self, path):
+            entered_model_load.set()
+            release_model_load.wait(timeout=3.0)
+
+    class _FakeRecognizer:
+        def __init__(self, model, sr, grammar):
+            pass
+
+    class _FakeSD:
+        class RawInputStream:
+            def __init__(self, *args, **kwargs):
+                mic_opened["count"] += 1
+                raise AssertionError("Microphone stream must not open after stop/cancel!")
+
+    fake_vosk = SimpleNamespace(
+        SetLogLevel=lambda lvl: None,
+        Model=_FakeVoskModel,
+        KaldiRecognizer=_FakeRecognizer,
+    )
+    monkeypatch.setattr(wake_mod, "vosk", fake_vosk)
+    monkeypatch.setattr(wake_mod, "sd", _FakeSD)
+
+    # 1. Direct WakeWordListener.stop() called mid-load
+    listener = wake_mod.WakeWordListener(model_path=model_dir)
+    result_box = {}
+
+    def _run_start():
+        result_box["ok"] = listener.start(auto_download=False)
+
+    t = threading.Thread(target=_run_start, daemon=True)
+    t.start()
+    assert entered_model_load.wait(timeout=2.0)
+    listener.stop()
+    release_model_load.set()
+    t.join(timeout=2.0)
+
+    assert result_box.get("ok") is False
+    assert listener.running is False
+    assert listener.thread is None
+    assert mic_opened["count"] == 0
+
+    # 2. External cancel_event (simulating Cyberdeck disabling Wake-Word / closing app mid-load)
+    entered_model_load.clear()
+    release_model_load.clear()
+    cancel_evt = threading.Event()
+    listener2 = wake_mod.WakeWordListener(model_path=model_dir)
+    result_box2 = {}
+
+    def _run_start2():
+        result_box2["ok"] = listener2.start(auto_download=False, cancel_event=cancel_evt)
+
+    t2 = threading.Thread(target=_run_start2, daemon=True)
+    t2.start()
+    assert entered_model_load.wait(timeout=2.0)
+    cancel_evt.set()
+    release_model_load.set()
+    t2.join(timeout=2.0)
+
+    assert result_box2.get("ok") is False
+    assert listener2.running is False
+    assert mic_opened["count"] == 0
+
+
+def test_v011_settings_close_during_stalled_vosk_download(tmp_path, monkeypatch):
+    """Closing Settings while Vosk download is stalled in read() must abort promptly without Qt thread crash."""
+    import threading
+    import time
+    from PySide6.QtWidgets import QApplication
+    from capri.ui.deck.settings_dialog import CapriProviderSettingsDialog
+    from capri.voice import wake as wake_mod
+
+    app = QApplication.instance() or QApplication([])
+    read_entered = threading.Event()
+    closed_evt = threading.Event()
+
+    class _StalledResp:
+        headers = {"Content-Length": "46236750"}
+
+        def read(self, n: int = -1) -> bytes:
+            read_entered.set()
+            # Block until close() interrupts the stalled read (simulating 30s hung socket)
+            closed_evt.wait(timeout=10.0)
+            raise OSError("socket closed on cancel")
+
+        def close(self):
+            closed_evt.set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+            return False
+
+    target_dir = tmp_path / "stalled_models" / wake_mod.VOSK_MODEL_NAME
+    monkeypatch.setattr(wake_mod, "get_vosk_model_dir", lambda: target_dir)
+    monkeypatch.setattr(wake_mod, "get_user_config_dir", lambda: tmp_path / "stalled_models_root")
+    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", lambda req, timeout=30: _StalledResp())
+
+    cfg = AppConfig()
+    dlg = CapriProviderSettingsDialog(cfg)
+    dlg._on_vosk_download_clicked()
+    assert read_entered.wait(timeout=2.0)
+
+    t0 = time.monotonic()
+    dlg.reject()
+    dlg.close()
+    elapsed = time.monotonic() - t0
+    app.processEvents()
+
+    assert elapsed < 1.5, f"Dialog close blocked too long on stalled download: {elapsed:.2f}s"
+    assert closed_evt.is_set()
+    assert dlg._vosk_thread is None or not dlg._vosk_thread.is_alive()
+    assert not list((tmp_path / "stalled_models_root" / "models").glob("*.part*"))
+
+
+def test_v011_minimize_to_tray_keeps_wake_word_and_cli_restart(tmp_path, monkeypatch):
+    """
+    1. Closing Cyberdeck to tray (`minimize_to_tray=True`, `_force_quit=False`) must keep
+       `_closing=False` and keep `wake_listener` running.
+    2. Real quit (`_force_quit=True`) must set `_closing=True` and stop `wake_listener`.
+    3. Re-starting the SAME WakeWordListener instance after `stop()` (CLI `/wake off -> /wake on`) must succeed.
+    """
+    import time
+    from types import SimpleNamespace
+    from PySide6.QtGui import QCloseEvent
+    from PySide6.QtWidgets import QApplication
+    from capri.ui.cyberdeck import CapriCyberdeckWindow
+    from capri.voice import wake as wake_mod
+
+    app = QApplication.instance() or QApplication([])
+
+    # --- Part A: WakeWordListener stop() -> start() on the same instance (CLI flow) ---
+    model_dir = tmp_path / wake_mod.VOSK_MODEL_NAME
+    (model_dir / "am").mkdir(parents=True)
+    (model_dir / "conf").mkdir(parents=True)
+
+    class _FakeStream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n):
+            time.sleep(0.02)
+            return b"\x00\x00" * n, False
+
+    class _FakeSD:
+        @staticmethod
+        def RawInputStream(*args, **kwargs):
+            return _FakeStream()
+
+    fake_vosk = SimpleNamespace(
+        SetLogLevel=lambda lvl: None,
+        Model=lambda p: object(),
+        KaldiRecognizer=lambda m, sr, g: SimpleNamespace(
+            AcceptWaveform=lambda b: False,
+            PartialResult=lambda: '{"partial": ""}',
+            Result=lambda: '{"text": ""}',
+            FinalResult=lambda: '{"text": ""}',
+        ),
+    )
+    monkeypatch.setattr(wake_mod, "vosk", fake_vosk)
+    monkeypatch.setattr(wake_mod, "sd", _FakeSD)
+
+    listener = wake_mod.WakeWordListener(model_path=model_dir)
+    assert listener.start(auto_download=False) is True
+    assert listener.running is True
+    listener.stop()
+    assert listener.running is False
+    # Second start() on the exact same object (CLI `/wake off` -> `/wake on`)
+    assert listener.start(auto_download=False) is True
+    assert listener.running is True
+    listener.stop()
+    assert listener.running is False
+
+    # --- Part B: Cyberdeck closeEvent with minimize_to_tray=True ---
+    cfg = AppConfig()
+    cfg.ui.avatar_enabled = False
+    cfg.ui.minimize_to_tray = True
+    cfg.voice.wake_word_enabled = False
+    win = CapriCyberdeckWindow(cfg)
+
+    stopped = {"count": 0}
+
+    class _DummyWake:
+        running = True
+
+        def stop(self):
+            self.running = False
+            stopped["count"] += 1
+
+    class _DummyTray:
+        def isVisible(self):
+            return True
+
+        def hide(self):
+            pass
+
+    win.wake_listener = _DummyWake()
+    win.tray_icon = _DummyTray()
+    win._force_quit = False
+
+    # Simulate desktop (non-offscreen) tray-minimize closeEvent
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    ev_tray = QCloseEvent()
+    win.closeEvent(ev_tray)
+    assert ev_tray.isAccepted() is False  # ignored because minimized to tray
+    assert win._closing is False
+    assert win.wake_listener is not None and win.wake_listener.running is True
+    assert stopped["count"] == 0
+
+    # Real exit (`_force_quit=True`) must set _closing=True and stop wake_listener
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    win._force_quit = True
+    ev_quit = QCloseEvent()
+    win.closeEvent(ev_quit)
+    assert win._closing is True
+    assert stopped["count"] == 1
+    assert win.wake_listener is None
+    app.processEvents()

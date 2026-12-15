@@ -245,6 +245,11 @@ class CapriCyberdeckWindow(QWidget):
         self.worker: Optional[AgentWorker] = None
         self.mcp_worker: Optional[MCPConnectWorker] = None
         self.wake_listener = None
+        self._wake_lock = threading.Lock()
+        self._wake_generation: int = 0
+        self._wake_cancel_event = threading.Event()
+        self._wake_init_thread: Optional[threading.Thread] = None
+        self._closing: bool = False
         self.barge_in_monitor = None
         self.avatar_proc: Optional[subprocess.Popen] = None
         self._force_quit: bool = False
@@ -280,8 +285,10 @@ class CapriCyberdeckWindow(QWidget):
         if getattr(self.config.ui, "avatar_enabled", True):
             self._ensure_avatar_running()
 
-        if getattr(self.config.voice, "wake_word_enabled", False):
-            self._start_wake_listener()
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            QTimer.singleShot(350, self._warmup_llm_imports_async)
+            if getattr(self.config.voice, "wake_word_enabled", False):
+                QTimer.singleShot(550, self._start_wake_listener_async)
 
         # Restore active session turns or show intentional WelcomeCanvas when empty
         active_sess_id = self.agent.current_session_id
@@ -2229,13 +2236,9 @@ class CapriCyberdeckWindow(QWidget):
             # Apply Wake-Word toggle live without restart
             want_wake = bool(getattr(self.config.voice, "wake_word_enabled", False))
             if want_wake and not (self.wake_listener and self.wake_listener.running):
-                self._start_wake_listener()
-            elif not want_wake and self.wake_listener:
-                try:
-                    self.wake_listener.stop()
-                except Exception:
-                    pass
-                self.wake_listener = None
+                self._start_wake_listener_async()
+            elif not want_wake:
+                self._stop_wake_listener(wait_init=False)
             self._update_sys_info()
             prov_name = (self.config.llm.provider or "GROQ").upper()
             tts_eng = (getattr(self.config.voice, "tts_engine", "fish") or "fish").upper()
@@ -3832,9 +3835,7 @@ class CapriCyberdeckWindow(QWidget):
                     self.config.voice.wake_word_enabled = False
                     self._append_message("Система", "Ошибка: не удалось запустить модель Vosk для Wake-Word.")
             elif sub in ("off", "stop", "0", "выкл"):
-                if self.wake_listener:
-                    self.wake_listener.stop()
-                    self.wake_listener = None
+                self._stop_wake_listener(wait_init=False)
                 self.config.voice.wake_word_enabled = False
                 save_config(self.config)
                 self._append_message("Система", "Wake-Word отключён. Используй кнопку микрофона или Ctrl+M.")
@@ -4625,20 +4626,129 @@ class CapriCyberdeckWindow(QWidget):
         if qa is not None:
             qa.set_voice_recording(False)
 
-    def _start_wake_listener(self) -> bool:
+    def _warmup_llm_imports_async(self) -> None:
+        """Pre-import heavy LLM SDK modules in a background daemon thread after the UI is visible."""
+        if getattr(self, "_llm_warmup_started", False):
+            return
+        self._llm_warmup_started = True
+
+        def _bg():
+            try:
+                import openai  # noqa: F401
+            except Exception:
+                pass
+
+        threading.Thread(target=_bg, daemon=True, name="CapriLLMWarmup").start()
+
+    def _stop_wake_listener(self, wait_init: bool = True) -> None:
+        """Cancel any in-flight background Wake-Word initialization and stop active listener safely."""
+        with self._wake_lock:
+            self._wake_generation += 1
+            self._wake_cancel_event.set()
+            listener = self.wake_listener
+            self.wake_listener = None
+            init_thread = self._wake_init_thread
+            self._wake_init_thread = None
+        if listener is not None:
+            try:
+                listener.stop()
+            except Exception:
+                pass
+        if wait_init and init_thread is not None and init_thread.is_alive() and init_thread is not threading.current_thread():
+            init_thread.join(timeout=2.0)
+        with self._wake_lock:
+            stray = self.wake_listener
+            self.wake_listener = None
+        if stray is not None:
+            try:
+                stray.stop()
+            except Exception:
+                pass
+
+    def _start_wake_listener_async(self) -> None:
+        """Load offline Vosk model off the Qt GUI thread with cancellation and generation guards."""
+        with self._wake_lock:
+            if self._closing or not getattr(self.config.voice, "wake_word_enabled", False):
+                return
+            if self.wake_listener and self.wake_listener.running:
+                return
+            self._wake_generation += 1
+            gen = self._wake_generation
+            self._wake_cancel_event.set()
+            cancel_evt = threading.Event()
+            self._wake_cancel_event = cancel_evt
+
+            def _bg():
+                self._start_wake_listener(auto_download=False, cancel_event=cancel_evt, expected_generation=gen)
+
+            t = threading.Thread(target=_bg, daemon=True, name="CapriWakeInit")
+            self._wake_init_thread = t
+            t.start()
+
+    def _start_wake_listener(
+        self,
+        auto_download: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+        expected_generation: Optional[int] = None,
+    ) -> bool:
         try:
+            with self._wake_lock:
+                if self._closing:
+                    return False
+                if expected_generation is None:
+                    self._wake_generation += 1
+                    expected_generation = self._wake_generation
+                    self._wake_cancel_event.set()
+                    cancel_event = threading.Event()
+                    self._wake_cancel_event = cancel_event
+                elif expected_generation != self._wake_generation:
+                    return False
+                if cancel_event is not None and cancel_event.is_set():
+                    return False
+
             from ..voice.stt import SpeechRecognizer
             from ..voice.wake import WakeWordListener
+
             stt = SpeechRecognizer(self.config.voice)
-            self.wake_listener = WakeWordListener(
+            candidate = WakeWordListener(
                 stt_instance=stt,
                 on_text_ready=lambda t: self.wake_text_signal.emit(t),
                 on_wake=lambda: self.wake_triggered_signal.emit(),
                 wake_words=getattr(self.config.voice, "wake_words", ["капри", "эй капри", "привет капри"]),
             )
-            ok = self.wake_listener.start()
-            print(f"[CYBERDECK] WakeWordListener start result: {ok}", flush=True)
-            return ok
+            ok = candidate.start(auto_download=auto_download, cancel_event=cancel_event)
+            if not ok:
+                candidate.stop()
+                print("[CYBERDECK] WakeWordListener start result: False", flush=True)
+                return False
+
+            should_keep = False
+            prev_listener = None
+            with self._wake_lock:
+                still_enabled = bool(getattr(self.config.voice, "wake_word_enabled", False)) or (auto_download is True)
+                if (
+                    not self._closing
+                    and expected_generation == self._wake_generation
+                    and (cancel_event is None or not cancel_event.is_set())
+                    and (still_enabled or self._wake_init_thread is None)
+                ):
+                    prev_listener = self.wake_listener
+                    self.wake_listener = candidate
+                    should_keep = True
+
+            if prev_listener is not None and prev_listener is not candidate:
+                try:
+                    prev_listener.stop()
+                except Exception:
+                    pass
+
+            if not should_keep:
+                candidate.stop()
+                print("[CYBERDECK] WakeWordListener cancelled during startup", flush=True)
+                return False
+
+            print("[CYBERDECK] WakeWordListener start result: True", flush=True)
+            return True
         except Exception as e:
             print(f"[CYBERDECK] WakeWordListener error: {e}", flush=True)
             return False
@@ -4941,6 +5051,8 @@ class CapriCyberdeckWindow(QWidget):
             self.hide()
             return
 
+        self._closing = True
+        self._stop_wake_listener(wait_init=True)
         self._stop_ipc_server()
         if getattr(self, "_hotkey_manager", None) is not None:
             try:
@@ -5038,11 +5150,7 @@ class CapriCyberdeckWindow(QWidget):
                 except Exception:
                     pass
             self.avatar_proc = None
-        if hasattr(self, "wake_listener") and self.wake_listener:
-            try:
-                self.wake_listener.stop()
-            except Exception:
-                pass
+        self._stop_wake_listener(wait_init=True)
         super().closeEvent(event)
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             app_inst = QApplication.instance()
