@@ -2203,14 +2203,27 @@ class CapriCyberdeckWindow(QWidget):
 
     def _show_provider_settings(self):
         play_ui_sound("ui_click")
+        prev_backend = str(getattr(self.config.ui, "avatar_backend", "rust") or "rust").strip().lower()
         dlg = CapriProviderSettingsDialog(self.config, self)
         if dlg.exec():
             self._stop_generation()
             self._set_ui_language(self.config.ui.language, persist=False, announce=False)
             self._set_reduced_motion(bool(self.config.ui.reduced_motion), persist=False)
             avatar_on = bool(getattr(self.config.ui, "avatar_enabled", True))
+            new_backend = str(getattr(self.config.ui, "avatar_backend", "rust") or "rust").strip().lower()
             if hasattr(self, "brand_mark") and self.brand_mark:
                 self.brand_mark.set_avatar_enabled(avatar_on)
+            if new_backend != prev_backend:
+                send_avatar_control({"type": "control", "command": "quit"})
+                if self.avatar_proc and self.avatar_proc.poll() is None:
+                    try:
+                        self.avatar_proc.wait(timeout=1.5)
+                    except Exception:
+                        try:
+                            self.avatar_proc.terminate()
+                        except Exception:
+                            pass
+                self.avatar_proc = None
             if avatar_on:
                 self._ensure_avatar_running()
                 send_avatar_control({
@@ -4809,7 +4822,15 @@ class CapriCyberdeckWindow(QWidget):
         env["CAPRI_UI_LANG"] = ui_lang
         try:
             mode = getattr(self.config.ui, "avatar_mode", "2d")
-            cmd = build_avatar_spawn_argv(mode=mode, parent_pid=os.getpid())
+            backend = getattr(self.config.ui, "avatar_backend", "rust")
+            layer = getattr(self.config.ui, "avatar_layer", "topmost")
+            cmd = build_avatar_spawn_argv(
+                mode=mode,
+                parent_pid=os.getpid(),
+                backend=backend,
+                layer=layer,
+                lang=ui_lang,
+            )
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             self.avatar_proc = subprocess.Popen(
                 cmd,
@@ -4978,8 +4999,16 @@ class CapriCyberdeckWindow(QWidget):
             self._trigger_look_region()
         elif cmd == "ask":
             self._toggle_quick_ask()
-        elif cmd == "relic":
+        elif cmd in ("relic", "open_dashboard"):
             self._open_relic_dashboard()
+        elif cmd == "set_avatar_layer":
+            new_layer = str(data.get("avatar_layer", "") or "").strip().lower()
+            if new_layer in ("topmost", "normal", "desktop"):
+                self.config.ui.avatar_layer = new_layer
+                try:
+                    save_config(self.config)
+                except Exception:
+                    pass
         elif cmd == "focus_gate":
             try:
                 sec = float(data.get("seconds", 0.0) or 0.0)

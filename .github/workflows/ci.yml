@@ -43,3 +43,31 @@ jobs:
         run: |
           python -m capri.cli --version
           git diff --check
+
+  rust-avatar-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run Rust unit tests
+        shell: pwsh
+        run: cargo test --locked --manifest-path rust/capri-avatar-win/Cargo.toml
+
+      - name: Run Rust clippy strict audit
+        shell: pwsh
+        run: cargo clippy --locked --all-targets --manifest-path rust/capri-avatar-win/Cargo.toml -- -D warnings
+
+      - name: Build release capri-avatar-win.exe and run zero-Qt Python->Rust E2E IPC test
+        shell: pwsh
+        env:
+          CAPRI_REQUIRE_RUST_AVATAR_E2E: "1"
+        run: |
+          cargo build --locked --release --manifest-path rust/capri-avatar-win/Cargo.toml
+          python -m pip install pytest
+          python -m pytest --noconftest -o addopts="" tests/test_rust_avatar_win_e2e_ipc.py -v

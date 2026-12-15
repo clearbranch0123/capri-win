@@ -63,7 +63,7 @@ def test_version_and_licensing_files():
     pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj, re.MULTILINE)
     assert m is not None
-    assert __version__ == m.group(1) == "0.1.1"
+    assert __version__ == m.group(1) == "0.2.0"
     assert (root / "LICENSE").exists()
     notice = (root / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
     assert "PolyForm Noncommercial License 1.0.0" in notice
@@ -762,16 +762,16 @@ def test_windows_autostart_registry_roundtrip_and_frozen_spawn(monkeypatch):
         set_windows_autostart(False, value_name=test_val)
     assert is_windows_autostart_enabled(value_name=test_val) is False
 
-    # Unfrozen venv spawn uses pythonw/python -m capri.ui.overlay
+    # Unfrozen venv spawn uses pythonw/python -m capri.ui.overlay when python fallback is requested
     monkeypatch.delattr(sys, "frozen", raising=False)
-    unfrozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242)
+    unfrozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242, backend="python")
     assert "-m" in unfrozen_argv and "capri.ui.overlay" in unfrozen_argv
     assert "--parent-pid" in unfrozen_argv and "4242" in unfrozen_argv
 
-    # Frozen PyInstaller Capri.exe spawn uses Capri.exe --avatar
+    # Frozen PyInstaller Capri.exe spawn uses Capri.exe --avatar for python fallback
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", r"C:\Program Files\Capri\Capri.exe")
-    frozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242)
+    frozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242, backend="python")
     assert frozen_argv == [r"C:\Program Files\Capri\Capri.exe", "--avatar", "--mode", "2d", "--parent-pid", "4242"]
 
 

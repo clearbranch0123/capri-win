@@ -216,6 +216,7 @@ class VisionConfig(BaseModel):
 class UIConfig(BaseModel):
     language: str = "ru"  # "ru" or "en"
     avatar_enabled: bool = True
+    avatar_backend: str = "rust"  # "rust" (native Win32 default) | "python" (Qt fallback)
     avatar_mode: str = "2d"  # "2d" or "3d"
     avatar_layer: str = "topmost"  # "topmost" | "normal" | "desktop"
     avatar_size: int = 240

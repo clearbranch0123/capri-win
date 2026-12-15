@@ -1,5 +1,13 @@
 # CAPRI-WIN // CHANGELOG
 
+## v0.2.0-beta (Нативный Rust 2D-аватар под Windows 11)
+
+- **Нативный Rust 2D-аватар (`rust/capri-avatar-win/`, бинарник ~1.0 МБ, ~27 МБ RAM):**
+  - Полностью нативное Win32 layered-окно (`WS_EX_LAYERED` + `UpdateLayeredWindow` BGRA32 DIBSection), рендер `tiny-skia` + кириллица `fontdue` (`segoeui.ttf`), без зависимости от Qt6/Python в процессе аватара.
+  - Встроен в `Capri.exe` / `Setup.exe` и выбран **по умолчанию** (`ui.avatar_backend: "rust"`), с мгновенным переключением на резервный Python Qt6 бэкенд в Настройках и автоматическим fallback, если бинарник не собран.
+  - Полная поддержка физики бросков, воздушного catch-хитбокса (`alpha=1/255`), реальных полок окон (`EnumWindows` + `DwmGetWindowAttribute`), 3 режимов слоя (`topmost` / `normal` / `desktop`), нативного Game Mode (`SHQueryUserNotificationState`), нативного RU/EN ПКМ-меню и versioned `v: 1` Windows Named Pipe IPC.
+- **CI и тестирование:** добавлена отдельная Windows CI джоба `rust-avatar-win` (`cargo test --locked`, `cargo clippy -- -D warnings`, релизная сборка и zero-Qt Python → Rust E2E Named Pipe тест).
+
 ## v0.1.1-beta (Быстрый старт и облегчённый установщик)
 
 - **Быстрый запуск Cyberdeck:** убраны тяжёлые синхронные импорты (`openai`, `PIL`, `vosk`) с пути старта и переведены на ленивую загрузку с фоновым прогревом после показа окна; инициализация Wake-Word вынесена из главного потока Qt.

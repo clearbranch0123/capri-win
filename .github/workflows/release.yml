@@ -68,6 +68,14 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
+      - name: Install Rust toolchain and build native capri-avatar-win.exe
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compile native Rust avatar binary
+        shell: pwsh
+        run: |
+          cargo build --locked --release --manifest-path rust/capri-avatar-win/Cargo.toml
+
       - name: Install dependencies and PyInstaller
         shell: pwsh
         run: |

@@ -39,6 +39,20 @@ if ($pyprojText -match '(?m)^version\s*=\s*"([^"]+)"') {
 }
 
 if (-not $SkipBuild) {
+    $cargoExe = Get-Command "cargo" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue
+    if (-not $cargoExe) {
+        $candCargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
+        if (Test-Path -LiteralPath $candCargo) { $cargoExe = $candCargo }
+    }
+    $rustManifest = Join-Path $RepoRoot "rust\capri-avatar-win\Cargo.toml"
+    if ($cargoExe -and (Test-Path -LiteralPath $rustManifest)) {
+        Write-Host "==> [0/4] Building native Rust avatar (capri-avatar-win.exe)..." -ForegroundColor Cyan
+        & $cargoExe build --release --locked --manifest-path $rustManifest
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cargo release build failed with exit code $LASTEXITCODE"
+        }
+    }
+
     if (-not (Test-Path -LiteralPath $PyInstaller)) {
         throw "PyInstaller not found at $PyInstaller. Install via: uv pip install --python .venv\Scripts\python.exe pyinstaller"
     }
@@ -73,8 +87,13 @@ if ($PfxPath) { $signArgs["PfxPath"] = $PfxPath }
 if ($PfxPassword) { $signArgs["PfxPassword"] = $PfxPassword }
 
 if ($Sign) {
-    Write-Host "==> [2b/4] Signing Capri.exe..." -ForegroundColor Cyan
-    & $SignScript -Files @($ExePath) @signArgs
+    $toSign = @($ExePath)
+    $bundledRustAvatar = Join-Path $BundleDir "_internal\capri-avatar-win.exe"
+    if (Test-Path -LiteralPath $bundledRustAvatar) {
+        $toSign += $bundledRustAvatar
+    }
+    Write-Host "==> [2b/4] Signing standalone executables..." -ForegroundColor Cyan
+    & $SignScript -Files $toSign @signArgs
 }
 
 $artifacts = @($ExePath)

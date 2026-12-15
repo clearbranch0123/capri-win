@@ -24,6 +24,9 @@ datas = [
 # Settings -> Voice -> Download model (stored under %APPDATA%\Capri\models\).
 
 binaries = []
+rust_avatar_exe = ROOT_DIR / "rust" / "capri-avatar-win" / "target" / "release" / "capri-avatar-win.exe"
+if rust_avatar_exe.is_file():
+    binaries.append((str(rust_avatar_exe), "."))
 hiddenimports = [
     "capri.app_entry",
     "capri.cli",
