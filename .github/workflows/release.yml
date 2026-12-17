@@ -106,12 +106,14 @@ jobs:
           "VALIDATED_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "VALIDATED_PUBLISH_MODE=$mode" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Run Rust avatar tests and clippy
+      - name: Build and test Rust avatar
         shell: pwsh
         run: |
           cargo test --locked --manifest-path rust/capri-avatar-win/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo clippy --locked --all-targets --manifest-path rust/capri-avatar-win/Cargo.toml -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --manifest-path rust/capri-avatar-win/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run Python tests
@@ -126,6 +128,9 @@ jobs:
 
       - name: Build and test .NET 10 WPF desktop host
         shell: pwsh
+        env:
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-release-wpf-cfg
+          CAPRI_RUNTIME_DIR: ${{ runner.temp }}\capri-release-wpf-run
         run: |
           dotnet build desktop/Capri.Desktop.sln -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
