@@ -16,6 +16,8 @@ A native **Windows 11** desktop AI companion built on a 3-process architecture: 
 
 Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.json`), emotional state (`emotion.json`), and API keys (`.env`) stay **100% local** under `%APPDATA%\Capri`.
 
+![Capri for Windows 11 Live Demo](docs/screenshots/capri-demo.webp)
+
 ---
 
 ## ✨ Highlights in v0.4.1

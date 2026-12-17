@@ -16,6 +16,8 @@
 
 История чатов (`sessions.db`), долговременная память (`memory.json`, `pending_memory.json`), эмоциональное состояние (`emotion.json`) и API-ключи (`.env`) хранятся **строго локально** в `%APPDATA%\Capri`.
 
+![Демонстрация Capri для Windows 11](docs/screenshots/capri-demo.ru.webp)
+
 ---
 
 ## ✨ Главное в v0.4.1
