@@ -23,6 +23,8 @@ public sealed class DesktopSidecarConfigTests
                 HeartbeatMs = 4000,
                 MaxRestartsPerMinute = 4,
                 AutoStartAvatar = false,
+                OpenCyberdeckOnStartup = true,
+                GlobalHotkeysEnabled = true,
             };
 
             DesktopSidecarStore.Save(cfg, tempDir);
@@ -39,12 +41,16 @@ public sealed class DesktopSidecarConfigTests
             Assert.Equal(4000, loaded.HeartbeatMs);
             Assert.Equal(4, loaded.MaxRestartsPerMinute);
             Assert.False(loaded.AutoStartAvatar);
+            Assert.True(loaded.OpenCyberdeckOnStartup);
+            Assert.True(loaded.GlobalHotkeysEnabled);
 
             // Corrupt JSON degrades gracefully to defaults
             File.WriteAllText(Path.Combine(tempDir, DesktopSidecarStore.FileName), "{not-valid-json");
             var fallback = DesktopSidecarStore.Load(tempDir);
             Assert.Equal("mica", fallback.ThemeBackdrop);
             Assert.Equal(5000, fallback.HeartbeatMs);
+            Assert.False(fallback.OpenCyberdeckOnStartup);
+            Assert.False(fallback.GlobalHotkeysEnabled);
         }
         finally
         {

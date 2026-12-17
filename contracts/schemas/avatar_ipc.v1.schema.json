@@ -46,7 +46,7 @@
       "properties": {
         "v": { "const": 1 },
         "type": { "const": "locomotion" },
-        "action": { "type": "string", "enum": ["come", "stay", "follow", "home", "glide", "teleport"] },
+        "action": { "type": "string", "enum": ["come", "stay", "follow", "home", "glide", "teleport", "teleport_window", "peek"] },
         "target_x": { "type": "number" },
         "target_y": { "type": "number" },
         "enabled": { "type": "boolean" }

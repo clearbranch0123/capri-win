@@ -170,6 +170,7 @@ pub struct AvatarPhysics2D {
     drag_history: VecDeque<(f64, f64, f64)>,
     pub active_surface: Option<LandingSurface>,
     pub perched: bool,
+    pub peeking_edge_clamp: bool,
     perch_rel_x: Option<f64>,
     ignored_hwnd: Option<isize>,
     ignored_until: f64,
@@ -207,6 +208,7 @@ impl AvatarPhysics2D {
             drag_history: VecDeque::with_capacity(32),
             active_surface: None,
             perched: false,
+            peeking_edge_clamp: false,
             perch_rel_x: None,
             ignored_hwnd: None,
             ignored_until: 0.0,
@@ -233,7 +235,7 @@ impl AvatarPhysics2D {
         self.ignored_hwnd == Some(hwnd) && self.sim_clock < self.ignored_until
     }
 
-    fn y_for_surface(&self, surface: &LandingSurface, area: MonitorWorkArea) -> f64 {
+    pub fn y_for_surface(&self, surface: &LandingSurface, area: MonitorWorkArea) -> f64 {
         let min_y = area.top - self.cfg.edge_pad_top;
         let max_y = area.bottom() - self.avatar_h + 14.0;
         let raw = match surface.kind {
@@ -256,6 +258,7 @@ impl AvatarPhysics2D {
         self.vy = 0.0;
         self.state = PhysicsState::Grabbed;
         self.pinned = false;
+        self.peeking_edge_clamp = false;
         self.perched = false;
         self.active_surface = None;
         self.perch_rel_x = None;
@@ -426,6 +429,37 @@ impl AvatarPhysics2D {
         self.state = PhysicsState::Gliding;
     }
 
+    pub fn teleport_land_at(
+        &mut self,
+        tx: f64,
+        ty: f64,
+        target_surface: Option<LandingSurface>,
+    ) {
+        self.x = tx;
+        self.y = ty;
+        self.vx = 0.0;
+        self.vy = 0.0;
+        self.glide_target = None;
+        self.pinned = false;
+        self.peeking_edge_clamp = false;
+        self.ignored_hwnd = None;
+        self.ignored_until = 0.0;
+        self.state = PhysicsState::Landing;
+        self.state_timer = self.cfg.landing_duration;
+        self.scale_x = 1.14;
+        self.scale_y = 0.86;
+        self.impact_ripple = 1.0;
+        if let Some(surf) = target_surface {
+            self.perched = true;
+            self.perch_rel_x = Some(tx - surf.x_min);
+            self.active_surface = Some(surf);
+        } else {
+            self.perched = false;
+            self.perch_rel_x = None;
+            self.active_surface = None;
+        }
+    }
+
     pub fn drop_off_surface(&mut self, ignore_hwnd: isize, vx: f64, vy: f64) {
         if ignore_hwnd != 0 {
             self.ignored_hwnd = Some(ignore_hwnd);
@@ -498,8 +532,13 @@ impl AvatarPhysics2D {
     }
 
     pub fn clamp_to_area(&mut self, area: MonitorWorkArea) {
-        let min_x = area.left - self.cfg.edge_pad_x;
-        let max_x = area.right() - self.avatar_w + self.cfg.edge_pad_x;
+        let pad_x = if self.peeking_edge_clamp {
+            self.avatar_w * 0.56
+        } else {
+            self.cfg.edge_pad_x
+        };
+        let min_x = area.left - pad_x;
+        let max_x = area.right() - self.avatar_w + pad_x;
         let min_y = area.top - self.cfg.edge_pad_top;
         let max_y = area.bottom() - self.avatar_h + 14.0;
         self.x = self.x.clamp(min_x, max_x.max(min_x));
@@ -778,5 +817,25 @@ mod tests {
         // Expected vy ~= -1000 * 0.85 = -850 px/s (strong clean upward arc, NOT dragged down!)
         assert!(p.vy < -650.0, "expected strong upward throw vy, got {}", p.vy);
         assert!(p.vx > 250.0, "expected positive horizontal throw vx, got {}", p.vx);
+    }
+
+    #[test]
+    fn peek_glide_reaches_both_edges_and_settles_to_idle() {
+        let area = MonitorWorkArea::from_size(1920, 1080);
+
+        for target_x in [area.right() - 300.0 * 0.55, area.left - 300.0 * 0.45] {
+            let target_y = 640.0;
+            let mut p = AvatarPhysics2D::new(300.0, 420.0, 900.0, target_y);
+            p.glide_to(target_x, target_y);
+            p.peeking_edge_clamp = true;
+            p.pinned = true;
+
+            for _ in 0..180 {
+                p.step(1.0 / 60.0, area, &[]);
+            }
+            assert_eq!(p.state, PhysicsState::Idle);
+            assert!((p.x - target_x).abs() < 1.0, "peek failed to reach x={target_x}, got {}", p.x);
+            assert!(!p.is_animating());
+        }
     }
 }

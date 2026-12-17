@@ -1,6 +1,6 @@
 param(
-    [ValidateSet("deck", "avatar", "cli", "ask", "doctor", "v03")]
-    [string]$Mode = "deck"
+    [ValidateSet("desktop", "deck", "avatar", "cli", "ask", "doctor", "v03")]
+    [string]$Mode = "desktop"
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,7 +23,7 @@ try {
         "avatar" { Start-Process -FilePath $PythonW -ArgumentList "-m", "capri.ui.overlay" -WorkingDirectory $Root }
         "cli"    { & $Python -m capri.cli }
         "doctor" { & $Python -m capri.cli --doctor; Read-Host "Press Enter to exit" }
-        "v03"    {
+        { $_ -in "desktop", "v03" } {
             $wpfExe = Join-Path $Root "desktop\Capri.Desktop\bin\Release\net10.0-windows\Capri.Desktop.exe"
             if (-not (Test-Path $wpfExe)) {
                 $dn = Get-Command dotnet -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue

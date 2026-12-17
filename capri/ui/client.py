@@ -92,12 +92,12 @@ def send_cyberdeck_command(
     return send_named_pipe_payload(target, raw, timeout=timeout, expect_reply=True)
 
 
-def notify_avatar(state: str, text: str = "", metadata: Optional[dict] = None) -> bool:
-    payload = {
-        "state": state,
-        "text": text,
-        "metadata": metadata or {},
-    }
+def notify_avatar(state: Optional[str], text: Optional[str] = "", metadata: Optional[dict] = None) -> bool:
+    payload: dict = {"metadata": metadata or {}}
+    if state is not None:
+        payload["state"] = state
+    if text is not None:
+        payload["text"] = text
     return _send_avatar_ipc(payload, timeout=0.06)
 
 

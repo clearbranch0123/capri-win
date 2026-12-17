@@ -53,6 +53,12 @@
             "voice.wake_toggle",
             "voice.model_download",
             "command.run",
+            "companion.event",
+            "companion.reset",
+            "memory.snapshot",
+            "memory.upsert",
+            "memory.delete",
+            "memory.pending_decide",
             "diagnostics.doctor",
             "diagnostics.bugreport"
           ]
@@ -62,7 +68,7 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "method": { "enum": ["ping", "shutdown", "config.get", "voice.stop", "diagnostics.doctor", "diagnostics.bugreport"] } } },
+          "if": { "properties": { "method": { "enum": ["ping", "shutdown", "config.get", "voice.stop", "memory.snapshot", "diagnostics.doctor", "diagnostics.bugreport"] } } },
           "then": {
             "properties": {
               "params": { "type": "object", "additionalProperties": false }
@@ -271,6 +277,96 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "method": { "const": "companion.event" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["event_type"],
+                "properties": {
+                  "event_type": { "type": "string", "enum": ["avatar_interaction", "avatar_state", "music_state"] },
+                  "interaction": { "type": "string", "enum": ["tap", "grab", "throw", "wall_hit", "land", "teleport", "peek_in", "peek_out"] },
+                  "intensity": { "type": "number", "minimum": 0.0 },
+                  "avatar_state": { "type": "string", "enum": ["idle", "grabbed", "falling", "landing", "wall_splat", "gliding", "teleporting", "peeking"] },
+                  "perched": { "type": "boolean" },
+                  "music_playing": { "type": "boolean" },
+                  "music_title": { "type": "string", "maxLength": 200 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "companion.reset" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["scope"],
+                "properties": {
+                  "scope": { "type": "string", "enum": ["emotions", "memory", "context", "sessions", "full"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "memory.upsert" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fact"],
+                "properties": {
+                  "fact": { "type": "string", "minLength": 1, "maxLength": 600 },
+                  "key": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "category": { "type": "string", "minLength": 1, "maxLength": 32 },
+                  "importance": { "type": "integer", "minimum": 1, "maximum": 5 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "memory.delete" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["key"],
+                "properties": {
+                  "key": { "type": "string", "minLength": 1, "maxLength": 64 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "memory.pending_decide" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["candidate_id", "approve"],
+                "properties": {
+                  "candidate_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "approve": { "type": "boolean" }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -327,6 +423,7 @@
             "voice.state",
             "voice.level",
             "avatar.event",
+            "companion.proactive",
             "system.status"
           ]
         },

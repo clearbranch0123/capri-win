@@ -1,7 +1,12 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Layout;
 
 namespace Capri.Desktop;
 
@@ -11,28 +16,431 @@ public partial class QuickAskWindow : Window
     public event Action? OpenCyberdeckRequested;
     public event Action? CancelActiveRequested;
     public event Action? SnipRequested;
-    public event Func<Task<string?>>? VoiceCaptureRequested;
+    public event Func<Action<string>?, Task<string?>>? VoiceCaptureRequested;
+    public event Action? VoiceStopRequested;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
     private readonly List<ChatAttachment> _attachments = new();
+    private readonly DispatcherTimer _autoHideTimer;
+    private AvatarBoundsSnapshot? _lastBounds;
+    private const string DefaultEmptyPromptText = "Напиши или скажи что-нибудь...";
+
     private bool _busy;
+    private bool _bgSpeechActive;
+    private bool _passiveStreaming;
+    private bool _voiceActive;
+    private bool _isMouseInside;
+    private bool _passiveMode;
+    private bool _hiddenForAvatarMotion;
+    private bool _wasPassiveBeforeMotion;
+    private bool _dismissedActiveTurnWithoutId;
+    private string? _currentPassiveTurnId;
+    private string? _dismissedPassiveTurnId;
 
     public QuickAskWindow(TempAttachmentTracker? tempTracker = null)
     {
         _tempTracker = tempTracker ?? new TempAttachmentTracker();
         InitializeComponent();
+
+        _autoHideTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(8),
+        };
+        _autoHideTimer.Tick += OnAutoHideTick;
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible)
+            {
+                _isMouseInside = false;
+            }
+        };
     }
 
-    public void FocusInput()
+    private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+    private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
+
+    public bool IsPassiveMode => _passiveMode;
+
+    private void UpdateStopButtonsVisibility()
     {
+        bool canStop = _busy || _passiveStreaming || _bgSpeechActive;
+        CancelButton.Visibility = canStop ? Visibility.Visible : Visibility.Collapsed;
+        PassiveStopButton.Visibility = (_passiveMode && canStop) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SetCompactPassiveVisuals(bool passive)
+    {
+        InputBarContainer.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
+        HeaderActionsPanel.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
+        UpdateStopButtonsVisibility();
+        ReplyScroll.Cursor = passive ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+    }
+
+    public bool HasActiveTyping =>
+        !_passiveMode && (_voiceActive || !string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0);
+
+    public bool HasActiveInteraction =>
+        _busy || _passiveStreaming || _voiceActive || (!_passiveMode && (!string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0));
+
+    public void SetBackgroundSpeechActive(bool speaking)
+    {
+        _bgSpeechActive = speaking;
+        UpdateStopButtonsVisibility();
+        if (speaking)
+        {
+            _autoHideTimer.Stop();
+        }
+        else if (_passiveMode && IsVisible && !_passiveStreaming && !_isMouseInside)
+        {
+            SchedulePassiveAutoHide(ReplyPreviewText.Text);
+        }
+    }
+
+    public void CompletePassiveStreaming()
+    {
+        _dismissedActiveTurnWithoutId = false;
+        if (!_passiveStreaming)
+        {
+            return;
+        }
+        _passiveStreaming = false;
+        StatusDot.Fill = ReadyStatusBrush;
+        UpdateStopButtonsVisibility();
+        if (_passiveMode && IsVisible && !_bgSpeechActive && !_isMouseInside)
+        {
+            SchedulePassiveAutoHide(ReplyPreviewText.Text);
+        }
+    }
+
+    public void SyncChatPreview(string? latestCapriReply)
+    {
+        if (latestCapriReply is null)
+        {
+            if (_passiveMode || !IsVisible)
+            {
+                foreach (var att in _attachments)
+                {
+                    _tempTracker.DeleteIfTemp(att.Path);
+                }
+                _attachments.Clear();
+                AttachBadgeText.Text = string.Empty;
+            }
+            _passiveStreaming = false;
+            _dismissedActiveTurnWithoutId = false;
+            _currentPassiveTurnId = null;
+            _dismissedPassiveTurnId = null;
+            _hiddenForAvatarMotion = false;
+            ReplyPreviewText.Text = DefaultEmptyPromptText;
+            if (_passiveMode && IsVisible)
+            {
+                HideBubble(userDismissed: false);
+            }
+            return;
+        }
+
+        if (!_busy && !_voiceActive && !_passiveStreaming)
+        {
+            ReplyPreviewText.Text = latestCapriReply.Trim();
+            ReplyScroll.ScrollToEnd();
+        }
+    }
+
+    private void SchedulePassiveAutoHide(string text)
+    {
+        if (_passiveStreaming || _bgSpeechActive || _isMouseInside)
+        {
+            _autoHideTimer.Stop();
+            return;
+        }
+        int holdMs = Math.Clamp(6000 + (text?.Length ?? 0) * 40, 7500, 16_000);
+        _autoHideTimer.Stop();
+        _autoHideTimer.Interval = TimeSpan.FromMilliseconds(holdMs);
+        _autoHideTimer.Start();
+    }
+
+    public void HideForAvatarMotion()
+    {
+        if (!IsVisible || HasActiveTyping)
+        {
+            return;
+        }
+        _hiddenForAvatarMotion = true;
+        _wasPassiveBeforeMotion = _passiveMode;
+        _autoHideTimer.Stop();
+        Hide();
+    }
+
+    public void RestoreAfterAvatarMotion(AvatarBoundsSnapshot bounds)
+    {
+        _lastBounds = bounds;
+        if (!_hiddenForAvatarMotion)
+        {
+            if (IsVisible)
+            {
+                AnchorTo(bounds);
+            }
+            return;
+        }
+
+        _hiddenForAvatarMotion = false;
+        bool isDismissedTurn = _wasPassiveBeforeMotion
+            && !string.IsNullOrEmpty(_currentPassiveTurnId)
+            && string.Equals(_currentPassiveTurnId, _dismissedPassiveTurnId, StringComparison.Ordinal);
+        if (isDismissedTurn)
+        {
+            return;
+        }
+
+        bool shouldRestore = _wasPassiveBeforeMotion
+            || _busy
+            || _passiveStreaming
+            || _bgSpeechActive;
+        if (!shouldRestore)
+        {
+            return;
+        }
+
+        ShowActivated = !_wasPassiveBeforeMotion;
+        AnchorTo(bounds);
         Show();
+        AnchorTo(bounds);
+        AnimateBubbleEntrance();
+        ShowActivated = true;
+
+        if (_wasPassiveBeforeMotion && !_passiveStreaming && !_bgSpeechActive && !_isMouseInside)
+        {
+            _autoHideTimer.Stop();
+            _autoHideTimer.Interval = TimeSpan.FromMilliseconds(5500);
+            _autoHideTimer.Start();
+        }
+    }
+
+    private void AnimateBubbleEntrance()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+        var slide = new DoubleAnimation(6.0, 0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+        BubbleCard.BeginAnimation(OpacityProperty, fade);
+        BubbleSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+    }
+
+    public void HideBubble(bool userDismissed = false)
+    {
+        // If the user closes interactive QuickAsk (x / Esc) while Capri is actively thinking or speaking,
+        // collapse gracefully into the compact floating speech island instead of losing her live reply.
+        if (userDismissed && !_passiveMode && (_busy || _bgSpeechActive))
+        {
+            _passiveMode = true;
+            _passiveStreaming = _busy;
+            _hiddenForAvatarMotion = false;
+            SetCompactPassiveVisuals(true);
+            AnchorTo(_lastBounds);
+            if (!_busy && !_bgSpeechActive && !_isMouseInside)
+            {
+                SchedulePassiveAutoHide(ReplyPreviewText.Text);
+            }
+            else
+            {
+                _autoHideTimer.Stop();
+            }
+            return;
+        }
+
+        if (userDismissed && _passiveMode)
+        {
+            if (!string.IsNullOrEmpty(_currentPassiveTurnId))
+            {
+                _dismissedPassiveTurnId = _currentPassiveTurnId;
+            }
+            else if (_busy || _passiveStreaming || _bgSpeechActive)
+            {
+                _dismissedActiveTurnWithoutId = true;
+            }
+        }
+        _hiddenForAvatarMotion = false;
+        _passiveMode = false;
+        _passiveStreaming = false;
+        _isMouseInside = false;
+        _autoHideTimer.Stop();
+        Hide();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (IsVisible && _lastBounds is not null)
+        {
+            AnchorTo(_lastBounds);
+        }
+    }
+
+    public void FocusInput(AvatarBoundsSnapshot? bounds = null)
+    {
+        bool wasVisible = IsVisible;
+        _hiddenForAvatarMotion = false;
+        _passiveMode = false;
+        _passiveStreaming = false;
+        _dismissedActiveTurnWithoutId = false;
+        _dismissedPassiveTurnId = null;
+        _currentPassiveTurnId = null;
+        _autoHideTimer.Stop();
+        SetCompactPassiveVisuals(false);
+        ShowActivated = true;
+        AnchorTo(bounds);
+        if (!wasVisible)
+        {
+            Show();
+            AnchorTo(bounds);
+            AnimateBubbleEntrance();
+        }
+        else
+        {
+            AnchorTo(bounds);
+        }
         Activate();
         QueryBox.Focus();
         QueryBox.SelectAll();
     }
 
-    public void AttachImage(string filePath, bool isTemp = false)
+    public void ShowPassiveMessage(string text, AvatarBoundsSnapshot? bounds = null, int autoHideMs = 8000)
+    {
+        if (_busy || (IsVisible && !_passiveMode) || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+        bool wasVisible = IsVisible;
+        _passiveMode = true;
+        _passiveStreaming = false;
+        _hiddenForAvatarMotion = false;
+        _currentPassiveTurnId = null;
+        SetCompactPassiveVisuals(true);
+        StatusDot.Fill = ReadyStatusBrush;
+        ReplyPreviewText.Text = text.Trim();
+        ReplyScroll.ScrollToTop();
+        ShowActivated = false;
+        AnchorTo(bounds);
+        if (!wasVisible)
+        {
+            Show();
+            AnchorTo(bounds);
+            AnimateBubbleEntrance();
+        }
+        else
+        {
+            AnchorTo(bounds);
+        }
+        ShowActivated = true;
+
+        _autoHideTimer.Stop();
+        _autoHideTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(autoHideMs, 2000, 30_000));
+        _autoHideTimer.Start();
+    }
+
+    public void ShowOrUpdateStreamingSpeech(string turnId, string text, AvatarBoundsSnapshot? bounds, bool isFinal)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+        // User already has the interactive QuickAsk bubble open -> let normal previewCallback drive it.
+        if (IsVisible && !_passiveMode)
+        {
+            return;
+        }
+        if (_dismissedActiveTurnWithoutId)
+        {
+            _dismissedPassiveTurnId = turnId;
+            _dismissedActiveTurnWithoutId = false;
+            return;
+        }
+        if (!string.IsNullOrEmpty(_dismissedPassiveTurnId)
+            && string.Equals(_dismissedPassiveTurnId, turnId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool wasVisible = IsVisible;
+        _passiveMode = true;
+        _passiveStreaming = !isFinal;
+        _currentPassiveTurnId = turnId;
+        SetCompactPassiveVisuals(true);
+        StatusDot.Fill = isFinal ? ReadyStatusBrush : BusyStatusBrush;
+        ReplyPreviewText.Text = text.Trim();
+        ReplyScroll.ScrollToEnd();
+
+        // If avatar is currently in motion, keep updated text parked and fade in cleanly when she settles.
+        if (_hiddenForAvatarMotion)
+        {
+            _wasPassiveBeforeMotion = true;
+            return;
+        }
+
+        if (!wasVisible)
+        {
+            ShowActivated = false;
+            AnchorTo(bounds);
+            Show();
+            AnchorTo(bounds);
+            AnimateBubbleEntrance();
+            ShowActivated = true;
+        }
+
+        if (isFinal)
+        {
+            SchedulePassiveAutoHide(text);
+        }
+        else
+        {
+            _autoHideTimer.Stop();
+        }
+    }
+
+    public void AnchorTo(AvatarBoundsSnapshot? bounds)
+    {
+        if (bounds is not null)
+        {
+            _lastBounds = bounds;
+        }
+
+        var target = bounds ?? _lastBounds;
+        double bw = ActualWidth > 40.0 ? ActualWidth : Width;
+        double bh = ActualHeight > 40.0 ? ActualHeight : 195.0;
+
+        if (target is not null)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var anchor = BubbleAnchorLayout.Compute(
+                target,
+                bw,
+                bh,
+                dpi.DpiScaleX,
+                dpi.DpiScaleY);
+            Left = anchor.Left;
+            Top = anchor.Top;
+            HighlightAnchorSide(anchor.Placement);
+        }
+        else
+        {
+            var wa = SystemParameters.WorkArea;
+            Left = Math.Max(wa.Left + 12.0, wa.Right - bw - 24.0);
+            Top = Math.Max(wa.Top + 12.0, wa.Bottom - bh - 24.0);
+            HighlightAnchorSide(BubblePlacement.Right);
+        }
+    }
+
+    private void HighlightAnchorSide(BubblePlacement placement)
+    {
+        AnchorBarTop.Visibility = placement == BubblePlacement.Below ? Visibility.Visible : Visibility.Collapsed;
+        AnchorBarBottom.Visibility = placement == BubblePlacement.Above ? Visibility.Visible : Visibility.Collapsed;
+        AnchorBarLeft.Visibility = placement == BubblePlacement.Right ? Visibility.Visible : Visibility.Collapsed;
+        AnchorBarRight.Visibility = placement == BubblePlacement.Left ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void AttachImage(string filePath, bool isTemp = false) =>
+        AttachFile(filePath, "image", isTemp);
+
+    public void AttachFile(string filePath, string? kindOverride = null, bool isTemp = false)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
         if (_attachments.Count >= MaxAttachments ||
@@ -48,23 +456,138 @@ public partial class QuickAskWindow : Window
         {
             _tempTracker.RegisterTempFile(filePath);
         }
-        _attachments.Add(new ChatAttachment(filePath, "image"));
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        var kind = kindOverride ?? (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" ? "image" : "file");
+        _attachments.Add(new ChatAttachment(filePath, kind));
         AttachBadgeText.Text = _attachments.Count == 1
             ? $"[{Path.GetFileName(filePath)}]"
-            : $"[{_attachments.Count} attachments]";
+            : $"[{_attachments.Count} files]";
+    }
+
+    private void OnAutoHideTick(object? sender, EventArgs e)
+    {
+        if (!_passiveMode || _busy || _passiveStreaming || _bgSpeechActive || _isMouseInside || QueryBox.IsKeyboardFocusWithin)
+        {
+            _autoHideTimer.Stop();
+            return;
+        }
+        HideBubble(userDismissed: false);
+    }
+
+    private void OnWindowMouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _isMouseInside = true;
+        _autoHideTimer.Stop();
+    }
+
+    private void OnWindowMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _isMouseInside = false;
+        if (_passiveMode && IsVisible && !_busy && !_passiveStreaming && !_bgSpeechActive)
+        {
+            _autoHideTimer.Stop();
+            _autoHideTimer.Interval = TimeSpan.FromMilliseconds(4500);
+            _autoHideTimer.Start();
+        }
+    }
+
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (IsVisible && _lastBounds is not null)
+        {
+            AnchorTo(_lastBounds);
+        }
+    }
+
+    private void OnWindowDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
+            ? System.Windows.DragDropEffects.Copy
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnWindowDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
+            e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
+        {
+            foreach (var f in files)
+            {
+                AttachFile(f);
+            }
+        }
+    }
+
+    private void OnReplyAreaClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_passiveMode)
+        {
+            FocusInput(_lastBounds);
+        }
+    }
+
+    private void OnQueryTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        InputPlaceholderText.Visibility = string.IsNullOrEmpty(QueryBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void OnQueryBoxGotFocus(object sender, RoutedEventArgs e)
+    {
+        _passiveMode = false;
+        _dismissedPassiveTurnId = null;
+        _currentPassiveTurnId = null;
+        _autoHideTimer.Stop();
+        SetCompactPassiveVisuals(false);
     }
 
     private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
-            Hide();
+            HideBubble(userDismissed: true);
             e.Handled = true;
         }
     }
 
     private void OnQueryKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        _passiveMode = false;
+        _dismissedPassiveTurnId = null;
+        _currentPassiveTurnId = null;
+        _autoHideTimer.Stop();
+
+        if (e.Key == Key.V && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            try
+            {
+                if (System.Windows.Clipboard.ContainsImage())
+                {
+                    var img = System.Windows.Clipboard.GetImage();
+                    if (img is not null)
+                    {
+                        var dir = Path.Combine(Path.GetTempPath(), "capri_clipboard");
+                        Directory.CreateDirectory(dir);
+                        var path = Path.Combine(dir, $"clipboard_{Guid.NewGuid():N}.png");
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(img));
+                        using (var fs = File.Create(path))
+                        {
+                            encoder.Save(fs);
+                        }
+                        AttachImage(path, isTemp: true);
+                        e.Handled = true;
+                    }
+                    return;
+                }
+            }
+            catch
+            {
+            }
+        }
+
         if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
             e.Handled = true;
@@ -78,39 +601,78 @@ public partial class QuickAskWindow : Window
 
     private void OnSnipClick(object sender, RoutedEventArgs e)
     {
-        Hide();
+        HideBubble();
         SnipRequested?.Invoke();
     }
+
+    public void TriggerVoiceToggle() => OnMicClick(MicButton, new RoutedEventArgs());
 
     private async void OnMicClick(object sender, RoutedEventArgs e)
     {
         if (VoiceCaptureRequested is null) return;
-        MicButton.IsEnabled = false;
-        MicButton.Content = "...";
+        if (_voiceActive)
+        {
+            VoiceStopRequested?.Invoke();
+            return;
+        }
+
+        _passiveMode = false;
+        _dismissedPassiveTurnId = null;
+        _currentPassiveTurnId = null;
+        _autoHideTimer.Stop();
+        SetCompactPassiveVisuals(false);
+        _voiceActive = true;
+        MicButton.Content = "Стоп";
+        MicButton.BorderBrush = BusyStatusBrush;
+        StatusDot.Fill = BusyStatusBrush;
+        ReplyPreviewText.Text = "Слушаю... говори";
         try
         {
-            var text = await VoiceCaptureRequested.Invoke().ConfigureAwait(true);
+            var text = await VoiceCaptureRequested.Invoke(st =>
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (!_voiceActive) return;
+                    ReplyPreviewText.Text = st switch
+                    {
+                        "transcribing" => "Распознаю речь...",
+                        "listening" => "Слушаю... говори",
+                        _ => ReplyPreviewText.Text,
+                    };
+                });
+            }).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(text))
             {
                 QueryBox.Text = string.IsNullOrWhiteSpace(QueryBox.Text) ? text : $"{QueryBox.Text} {text}";
                 QueryBox.CaretIndex = QueryBox.Text.Length;
                 QueryBox.Focus();
+                ReplyPreviewText.Text = "Текст распознан. Нажми Enter или Отпр.";
             }
+            else
+            {
+                ReplyPreviewText.Text = "Ничего не расслышала — попробуй ещё раз.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ReplyPreviewText.Text = ex.Message;
         }
         finally
         {
+            _voiceActive = false;
             MicButton.Content = "Mic";
-            MicButton.IsEnabled = true;
+            MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
+            StatusDot.Fill = ReadyStatusBrush;
         }
     }
 
     private void OnOpenDeckClick(object sender, RoutedEventArgs e)
     {
-        Hide();
+        HideBubble();
         OpenCyberdeckRequested?.Invoke();
     }
 
-    private void OnHideClick(object sender, RoutedEventArgs e) => Hide();
+    private void OnHideClick(object sender, RoutedEventArgs e) => HideBubble(userDismissed: true);
 
     private async Task SubmitAsync()
     {
@@ -120,15 +682,23 @@ public partial class QuickAskWindow : Window
             return;
         }
 
+        _passiveMode = false;
+        _dismissedActiveTurnWithoutId = false;
+        _dismissedPassiveTurnId = null;
+        _currentPassiveTurnId = null;
+        _autoHideTimer.Stop();
+
         var prompt = string.IsNullOrEmpty(text) ? "Проанализируй прикреплённые материалы." : text;
         var atts = _attachments.ToArray();
         _attachments.Clear();
         AttachBadgeText.Text = string.Empty;
+        QueryBox.Clear();
 
         _busy = true;
+        StatusDot.Fill = BusyStatusBrush;
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
-        ReplyPreviewText.Text = "Thinking...";
+        ReplyPreviewText.Text = "Думаю...";
         try
         {
             await QuickAskSubmitted.Invoke(prompt, atts, preview =>
@@ -136,6 +706,7 @@ public partial class QuickAskWindow : Window
                 Dispatcher.InvokeAsync(() =>
                 {
                     ReplyPreviewText.Text = preview;
+                    ReplyScroll.ScrollToEnd();
                 });
             });
         }
@@ -146,8 +717,9 @@ public partial class QuickAskWindow : Window
         finally
         {
             _busy = false;
+            StatusDot.Fill = ReadyStatusBrush;
             SendButton.IsEnabled = true;
-            CancelButton.Visibility = Visibility.Collapsed;
+            UpdateStopButtonsVisibility();
         }
     }
 }

@@ -59,7 +59,8 @@ public static class RuntimeLocator
         string desktopPipeName,
         bool headlessIpc = false,
         string? repoRoot = null,
-        string? baseDirOverride = null)
+        string? baseDirOverride = null,
+        bool includeParentPid = false)
     {
         var baseDir = baseDirOverride ?? AppContext.BaseDirectory;
         var root = repoRoot ?? FindRepoRoot(baseDir);
@@ -85,6 +86,11 @@ public static class RuntimeLocator
             "--pipe", avatarPipeName,
             "--cyberdeck-pipe", desktopPipeName,
         };
+        if (includeParentPid)
+        {
+            args.Add("--parent-pid");
+            args.Add(Environment.ProcessId.ToString());
+        }
         if (headlessIpc)
         {
             args.Add("--headless-ipc");

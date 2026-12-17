@@ -34,21 +34,53 @@ public sealed class Win32Hotkeys : IDisposable
 
     public event Action<int>? HotkeyPressed;
 
-    public void AttachAndRegister(Window window)
+    public void AttachAndRegister(Window window) => SetEnabled(window, true);
+
+    public void SetEnabled(Window window, bool enabled)
     {
-        if (_hwnd != IntPtr.Zero)
+        if (_disposed)
         {
             return;
         }
 
-        var helper = new WindowInteropHelper(window);
-        _hwnd = helper.EnsureHandle();
-        _source = HwndSource.FromHwnd(_hwnd);
-        _source?.AddHook(WndProc);
+        if (_hwnd == IntPtr.Zero)
+        {
+            if (!enabled)
+            {
+                return;
+            }
+            var helper = new WindowInteropHelper(window);
+            _hwnd = helper.EnsureHandle();
+            _source = HwndSource.FromHwnd(_hwnd);
+            _source?.AddHook(WndProc);
+        }
 
-        TryRegister(HotkeyToggleCyberdeckId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_C);
-        TryRegister(HotkeyQuickAskId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE);
-        TryRegister(HotkeyLookRegionId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_S);
+        if (enabled)
+        {
+            if (_registeredIds.Count == 0)
+            {
+                TryRegister(HotkeyToggleCyberdeckId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_C);
+                TryRegister(HotkeyQuickAskId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE);
+                TryRegister(HotkeyLookRegionId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_S);
+            }
+        }
+        else
+        {
+            UnregisterAll();
+        }
+    }
+
+    public void UnregisterAll()
+    {
+        if (_hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+        foreach (var id in _registeredIds)
+        {
+            UnregisterHotKey(_hwnd, id);
+        }
+        _registeredIds.Clear();
     }
 
     private void TryRegister(int id, uint modifiers, uint vk)

@@ -56,6 +56,10 @@ public sealed class DesktopIpcServerTests
             "{\"v\":1,\"cmd\":\"focus_gate\",\"seconds\":15.5}\n",
             "{\"v\":1,\"cmd\":\"set_mode\",\"mode\":\"focus\"}\n",
             "{\"v\":1,\"cmd\":\"set_game_mode\",\"override\":null}\n",
+            "{\"v\":1,\"cmd\":\"open_settings\"}\n",
+            "{\"v\":1,\"cmd\":\"avatar_bounds\",\"x\":1420,\"y\":500,\"width\":300,\"height\":420,\"work_left\":0,\"work_top\":0,\"work_width\":1920,\"work_height\":1032,\"avatar_state\":\"idle\",\"perched\":true,\"dpi_scale\":1.5}\n",
+            "{\"v\":1,\"cmd\":\"avatar_interaction\",\"interaction\":\"tap\",\"intensity\":1.0}\n",
+            "{\"v\":1,\"cmd\":\"open_avatar_menu\",\"x\":500,\"y\":400,\"work_left\":0,\"work_top\":0,\"work_width\":1920,\"work_height\":1032,\"dpi_scale\":1.25,\"pinned\":true,\"physics_enabled\":true,\"autonomous_life\":true,\"game_mode\":false,\"peeking\":false,\"pose\":\"dance\",\"avatar_layer\":\"topmost\"}\n",
             "{\"cmd\":\"show\"}\n",
         };
         foreach (var p in validPayloads)
@@ -67,6 +71,14 @@ public sealed class DesktopIpcServerTests
         Assert.Equal("desktop", received[4].AvatarLayer);
         Assert.Equal(15.5, received[5].Seconds);
         Assert.Equal("focus", received[6].Mode);
+        Assert.NotNull(received[9].Bounds);
+        Assert.True(received[9].Bounds!.Perched);
+        Assert.Equal(1.5, received[9].Bounds!.DpiScale);
+        Assert.Equal("tap", received[10].Interaction?.Interaction);
+        Assert.NotNull(received[11].AvatarMenu);
+        Assert.True(received[11].AvatarMenu!.Pinned);
+        Assert.Equal("dance", received[11].AvatarMenu!.Pose);
+        Assert.Equal(1.25, received[11].AvatarMenu!.DpiScale);
 
         // Invalid frames rejected safely without crashing server
         var invalidPayloads = new[]
@@ -74,6 +86,11 @@ public sealed class DesktopIpcServerTests
             "{\"v\":2,\"cmd\":\"ping\"}\n",
             "{\"v\":1,\"cmd\":\"unknown_cmd\"}\n",
             "{\"v\":1,\"cmd\":\"set_avatar_layer\"}\n",
+            "{\"v\":1,\"cmd\":\"avatar_bounds\",\"x\":100}\n",
+            "{\"v\":1,\"cmd\":\"open_avatar_menu\",\"x\":100}\n",
+            "{\"v\":1,\"cmd\":\"open_avatar_menu\",\"x\":100,\"y\":200,\"pose\":\"bad_pose\"}\n",
+            "{\"v\":1,\"cmd\":\"avatar_bounds\",\"x\":0,\"y\":0,\"width\":300,\"height\":420,\"work_left\":0,\"work_top\":0,\"work_width\":1920,\"work_height\":1032,\"dpi_scale\":0.1}\n",
+            "{\"v\":1,\"cmd\":\"avatar_interaction\",\"interaction\":\"bad_event\"}\n",
             "{\"v\":1,\"cmd\":\"ping\",\"extra\":123}\n",
             "{not-json\n",
         };
@@ -104,6 +121,11 @@ public sealed class DesktopIpcServerTests
         public int QuitCount { get; private set; }
         public int LookCount { get; private set; }
         public int VoiceCount { get; private set; }
+        public int SettingsCount { get; private set; }
+        public int MenuCount { get; private set; }
+        public AvatarBoundsSnapshot? LastBounds { get; private set; }
+        public AvatarInteractionEvent? LastInteraction { get; private set; }
+        public AvatarMenuSnapshot? LastMenu { get; private set; }
 
         public void ShowMainWindow() => ShowCount++;
         public void HideMainWindow() => HideCount++;
@@ -112,6 +134,14 @@ public sealed class DesktopIpcServerTests
         public void RequestQuit() => QuitCount++;
         public void TriggerLookRegion() => LookCount++;
         public void ToggleVoice() => VoiceCount++;
+        public void OpenSettings() => SettingsCount++;
+        public void OpenAvatarMenu(AvatarMenuSnapshot menu)
+        {
+            MenuCount++;
+            LastMenu = menu;
+        }
+        public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => LastBounds = bounds;
+        public void OnAvatarInteraction(AvatarInteractionEvent interaction) => LastInteraction = interaction;
     }
 
     [Fact]
@@ -129,7 +159,18 @@ public sealed class DesktopIpcServerTests
         Assert.True((await router.HandleAsync(new DesktopCommand(1, "quit"))).Ok);
         Assert.True((await router.HandleAsync(new DesktopCommand(1, "look_region"))).Ok);
         Assert.True((await router.HandleAsync(new DesktopCommand(1, "voice_toggle"))).Ok);
-        Assert.Equal((1, 1, 1, 1, 1, 1, 1), (host.ShowCount, host.HideCount, host.ToggleCount, host.AskCount, host.QuitCount, host.LookCount, host.VoiceCount));
+        Assert.True((await router.HandleAsync(new DesktopCommand(1, "open_settings"))).Ok);
+        var boundsSnap = new AvatarBoundsSnapshot(100, 200, 300, 420, 0, 0, 1920, 1032, "idle", false);
+        Assert.True((await router.HandleAsync(new DesktopCommand(1, "avatar_bounds", Bounds: boundsSnap))).Ok);
+        Assert.True((await router.HandleAsync(new DesktopCommand(1, "avatar_interaction", Interaction: new AvatarInteractionEvent("wall_hit", 0.75)))).Ok);
+        Assert.Equal((1, 1, 1, 1, 1, 1, 1, 1), (host.ShowCount, host.HideCount, host.ToggleCount, host.AskCount, host.QuitCount, host.LookCount, host.VoiceCount, host.SettingsCount));
+        Assert.Equal(boundsSnap, host.LastBounds);
+        Assert.Equal("wall_hit", host.LastInteraction?.Interaction);
+
+        var menuSnap = new AvatarMenuSnapshot(300, 200, 0, 0, 1920, 1032, 1.0, false, true, true, false, false, "normal", "topmost");
+        Assert.True((await router.HandleAsync(new DesktopCommand(1, "open_avatar_menu", AvatarMenu: menuSnap))).Ok);
+        Assert.Equal(1, host.MenuCount);
+        Assert.False((await router.HandleAsync(new DesktopCommand(1, "open_avatar_menu"))).Ok);
 
         var modeRes = await router.HandleAsync(new DesktopCommand(1, "set_mode", Mode: "focus"));
         Assert.False(modeRes.Ok);

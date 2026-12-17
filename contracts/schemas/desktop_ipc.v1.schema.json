@@ -40,6 +40,10 @@
         "focus_gate",
         "set_mode",
         "set_game_mode",
+        "open_settings",
+        "open_avatar_menu",
+        "avatar_bounds",
+        "avatar_interaction",
         "quit",
         "ping"
       ]
@@ -47,7 +51,26 @@
     "avatar_layer": { "type": "string", "enum": ["topmost", "normal", "desktop"] },
     "seconds": { "type": "number", "minimum": 0.0 },
     "mode": { "type": "string", "enum": ["normal", "focus", "quiet", "playful"] },
-    "override": { "type": ["boolean", "null"] }
+    "override": { "type": ["boolean", "null"] },
+    "x": { "type": "number" },
+    "y": { "type": "number" },
+    "width": { "type": "number", "exclusiveMinimum": 0.0 },
+    "height": { "type": "number", "exclusiveMinimum": 0.0 },
+    "work_left": { "type": "number" },
+    "work_top": { "type": "number" },
+    "work_width": { "type": "number", "exclusiveMinimum": 0.0 },
+    "work_height": { "type": "number", "exclusiveMinimum": 0.0 },
+    "avatar_state": { "type": "string", "enum": ["idle", "grabbed", "falling", "landing", "wall_splat", "gliding", "teleporting", "peeking"] },
+    "perched": { "type": "boolean" },
+    "interaction": { "type": "string", "enum": ["tap", "grab", "throw", "wall_hit", "land", "teleport", "peek_in", "peek_out"] },
+    "intensity": { "type": "number", "minimum": 0.0 },
+    "dpi_scale": { "type": "number", "minimum": 0.5, "maximum": 5.0 },
+    "pinned": { "type": "boolean" },
+    "physics_enabled": { "type": "boolean" },
+    "autonomous_life": { "type": "boolean" },
+    "game_mode": { "type": "boolean" },
+    "peeking": { "type": "boolean" },
+    "pose": { "type": "string", "enum": ["normal", "perch", "perch_music", "dance", "sleep"] }
   },
   "allOf": [
     {
@@ -65,6 +88,18 @@
     {
       "if": { "properties": { "cmd": { "const": "set_game_mode" } } },
       "then": { "required": ["override"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "avatar_bounds" } } },
+      "then": { "required": ["x", "y", "width", "height", "work_left", "work_top", "work_width", "work_height"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "avatar_interaction" } } },
+      "then": { "required": ["interaction"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "open_avatar_menu" } } },
+      "then": { "required": ["x", "y"] }
     }
   ]
 }

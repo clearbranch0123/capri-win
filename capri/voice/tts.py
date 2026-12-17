@@ -983,7 +983,7 @@ class VoiceSynthesizer:
         """Остановить текущее воспроизведение голоса."""
         self.stop_sync()
 
-    def stop_sync(self):
+    def stop_sync(self, *, emit_idle: bool = True):
         """Синхронно прерывает любое активное воспроизведение звука и принудительно убивает дочерние процессы."""
         self._is_stopped = True
         self._stop_event.set()
@@ -1016,11 +1016,12 @@ class VoiceSynthesizer:
             pass
 
         _TTS_LEVEL_DISPATCHER.emit(0.0)
-        try:
-            from ..ui.client import notify_avatar
-            notify_avatar("idle")
-        except Exception:
-            pass
+        if emit_idle:
+            try:
+                from ..ui.client import notify_avatar
+                notify_avatar("idle")
+            except Exception:
+                pass
 
     def _get_fish_client(self, api_key: str) -> Any:
         """Reuse AsyncFishAudio HTTP/TLS connection pool across prefetched chunks on the same event loop."""
@@ -1314,7 +1315,9 @@ class VoiceSynthesizer:
                 return env, curve
 
             envelope, level_curve = await asyncio.to_thread(_prep_envelope)
-            await asyncio.to_thread(notify_avatar, "speaking", phrase, {"mouth_envelope": envelope})
+            # Do not pass spoken phrase text into Rust caption_text: the WPF QuickAsk bubble
+            # is the single text surface, while Rust uses mouth_envelope + audio_level for lip-sync & aura.
+            await asyncio.to_thread(notify_avatar, "speaking", None, {"mouth_envelope": envelope})
         except Exception:
             level_curve = []
 

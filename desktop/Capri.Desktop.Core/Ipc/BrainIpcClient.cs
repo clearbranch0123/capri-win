@@ -43,6 +43,7 @@ public sealed class BrainIpcClient : IAsyncDisposable
 
     private readonly string _pipeName;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
     private readonly ConcurrentDictionary<string, PendingRequest> _pending = new(StringComparer.Ordinal);
     private NamedPipeClientStream? _stream;
     private CancellationTokenSource? _readerCts;
@@ -63,33 +64,76 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public async Task ConnectAsync(int connectTimeoutMs = DefaultConnectTimeoutMs, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (IsConnected)
-        {
-            return;
-        }
-
-        await DisconnectInternalAsync(reason: null).ConfigureAwait(false);
-
-        var shortName = Win32PipeNames.NormalizeShortPipeName(_pipeName);
-        var stream = new NamedPipeClientStream(
-            ".",
-            shortName,
-            PipeDirection.InOut,
-            PipeOptions.Asynchronous);
-
+        await _connectLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await stream.ConnectAsync(connectTimeoutMs, ct).ConfigureAwait(false);
-        }
-        catch
-        {
-            await stream.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+            if (IsConnected)
+            {
+                return;
+            }
 
-        _stream = stream;
-        _readerCts = new CancellationTokenSource();
-        _readerTask = Task.Run(() => ReadLoopAsync(stream, _readerCts.Token));
+            await DisconnectInternalAsync(reason: null).ConfigureAwait(false);
+
+            var shortName = Win32PipeNames.NormalizeShortPipeName(_pipeName);
+            var stream = new NamedPipeClientStream(
+                ".",
+                shortName,
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous);
+
+            try
+            {
+                await stream.ConnectAsync(connectTimeoutMs, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            _stream = stream;
+            _readerCts = new CancellationTokenSource();
+            _readerTask = Task.Run(() => ReadLoopAsync(stream, _readerCts.Token));
+        }
+        finally
+        {
+            _connectLock.Release();
+        }
+    }
+
+    public async Task ReconnectAsync(int connectTimeoutMs = DefaultConnectTimeoutMs, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _connectLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await DisconnectInternalAsync(reason: "reconnect").ConfigureAwait(false);
+
+            var shortName = Win32PipeNames.NormalizeShortPipeName(_pipeName);
+            var stream = new NamedPipeClientStream(
+                ".",
+                shortName,
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous);
+
+            try
+            {
+                await stream.ConnectAsync(connectTimeoutMs, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            _stream = stream;
+            _readerCts = new CancellationTokenSource();
+            _readerTask = Task.Run(() => ReadLoopAsync(stream, _readerCts.Token));
+        }
+        finally
+        {
+            _connectLock.Release();
+        }
     }
 
     private async Task ReadLoopAsync(NamedPipeClientStream stream, CancellationToken ct)
@@ -123,6 +167,17 @@ public sealed class BrainIpcClient : IAsyncDisposable
         }
         finally
         {
+            if (ReferenceEquals(_stream, stream))
+            {
+                _stream = null;
+            }
+            try
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+            }
             FailAllPending(new IOException($"Brain IPC disconnected ({disconnectReason ?? "closed"})."));
             if (disconnectReason is not null)
             {
@@ -465,6 +520,55 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public Task<BrainResponse> ToggleWakeWordAsync(bool enabled, CancellationToken ct = default) =>
         CallAsync("voice.wake_toggle", new { enabled }, timeoutMs: 5000, ct: ct);
 
+    public Task<BrainResponse> GetMemorySnapshotAsync(CancellationToken ct = default) =>
+        CallAsync("memory.snapshot", ct: ct);
+
+    public Task<BrainResponse> UpsertMemoryAsync(
+        string fact,
+        string? category = null,
+        int? importance = null,
+        string? key = null,
+        CancellationToken ct = default)
+    {
+        var p = new Dictionary<string, object?> { ["fact"] = fact };
+        if (!string.IsNullOrWhiteSpace(category)) p["category"] = category;
+        if (importance is { } imp) p["importance"] = Math.Clamp(imp, 1, 5);
+        if (!string.IsNullOrWhiteSpace(key)) p["key"] = key;
+        return CallAsync("memory.upsert", p, ct: ct);
+    }
+
+    public Task<BrainResponse> DeleteMemoryAsync(string key, CancellationToken ct = default) =>
+        CallAsync("memory.delete", new { key }, ct: ct);
+
+    public Task<BrainResponse> DecidePendingMemoryAsync(string candidateId, bool approve, CancellationToken ct = default) =>
+        CallAsync("memory.pending_decide", new { candidate_id = candidateId, approve }, ct: ct);
+
+    public Task<BrainResponse> ResetCompanionAsync(string scope, CancellationToken ct = default) =>
+        CallAsync("companion.reset", new { scope }, ct: ct);
+
+    public Task<BrainResponse> SendCompanionEventAsync(
+        string eventType,
+        string? interaction = null,
+        double? intensity = null,
+        string? avatarState = null,
+        bool? perched = null,
+        bool? musicPlaying = null,
+        string? musicTitle = null,
+        CancellationToken ct = default)
+    {
+        var p = new Dictionary<string, object?> { ["event_type"] = eventType };
+        if (!string.IsNullOrWhiteSpace(interaction)) p["interaction"] = interaction;
+        if (intensity is { } iv && double.IsFinite(iv) && iv >= 0.0) p["intensity"] = iv;
+        if (!string.IsNullOrWhiteSpace(avatarState)) p["avatar_state"] = avatarState;
+        if (perched is { } pv) p["perched"] = pv;
+        if (musicPlaying is { } mp) p["music_playing"] = mp;
+        if (!string.IsNullOrWhiteSpace(musicTitle))
+        {
+            p["music_title"] = musicTitle.Length > 200 ? musicTitle[..200] : musicTitle;
+        }
+        return CallAsync("companion.event", p, timeoutMs: 5000, ct: ct);
+    }
+
     private async Task DisconnectInternalAsync(string? reason)
     {
         var cts = _readerCts;
@@ -513,5 +617,6 @@ public sealed class BrainIpcClient : IAsyncDisposable
         _disposed = true;
         await DisconnectInternalAsync(null).ConfigureAwait(false);
         _writeLock.Dispose();
+        _connectLock.Dispose();
     }
 }

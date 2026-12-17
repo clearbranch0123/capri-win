@@ -107,11 +107,11 @@ public sealed class ChildProcessSupervisor : IAsyncDisposable
         _monitorTask = Task.Run(() => MonitorLoopAsync(_loopCts.Token));
     }
 
-    public Task RestartChildAsync(ManagedChildKind kind)
+    public async Task RestartChildAsync(ManagedChildKind kind, CancellationToken ct = default)
     {
         if (_disposed || _shuttingDown)
         {
-            return Task.CompletedTask;
+            return;
         }
         StopChildSync(kind);
         if (kind == ManagedChildKind.Brain)
@@ -123,14 +123,17 @@ public sealed class ChildProcessSupervisor : IAsyncDisposable
             _avatarPolicy.Reset();
         }
         StartChildProcess(kind);
-        return Task.CompletedTask;
+        if (kind == ManagedChildKind.Brain && BrainProcessId is not null)
+        {
+            await WaitForBrainReadyAsync(TimeSpan.FromSeconds(12), ct).ConfigureAwait(false);
+        }
     }
 
     private void StartChildProcess(ManagedChildKind kind)
     {
         RuntimeLaunchSpec? spec = kind == ManagedChildKind.Brain
-            ? (_options.BrainLaunchOverride ?? RuntimeLocator.ResolveBrain(_options.BrainPipeName, _options.RepoRootOverride))
-            : (_options.AvatarLaunchOverride ?? RuntimeLocator.ResolveAvatar(_options.AvatarPipeName, _options.DesktopPipeName, _options.AvatarHeadlessIpc, _options.RepoRootOverride));
+            ? (_options.BrainLaunchOverride ?? RuntimeLocator.ResolveBrain(_options.BrainPipeName, _options.RepoRootOverride, includeParentPid: true))
+            : (_options.AvatarLaunchOverride ?? RuntimeLocator.ResolveAvatar(_options.AvatarPipeName, _options.DesktopPipeName, _options.AvatarHeadlessIpc, _options.RepoRootOverride, includeParentPid: true));
 
         if (spec is null)
         {

@@ -8,14 +8,14 @@ body:
       value: |
         Thank you for testing **Capri for Windows 11**!
         **Privacy reminder:** NEVER paste API keys, `.env` contents, or personal chat history into public issues.
-        Use `Capri.exe --bugreport` (or `/bugreport` in Cyberdeck) to generate redacted diagnostics, and double-check it before posting.
+        Use **Copy Bug Report** in Cyberdeck (**Hub / Пульт**) or `/bugreport` to generate redacted diagnostics, and double-check it before posting.
 
   - type: input
     id: version
     attributes:
       label: Capri Version
-      description: Output of `Capri.exe --version`
-      placeholder: "0.1.0"
+      description: Output of `Capri.Desktop.exe --version`
+      placeholder: "0.4.0"
     validations:
       required: true
 
@@ -34,7 +34,7 @@ body:
       label: Installation Method
       options:
         - Windows Installer (Setup.exe)
-        - Portable ZIP (Capri.exe)
+        - Portable ZIP (Capri.Desktop.exe)
         - From Source (.venv / run.ps1)
     validations:
       required: true
@@ -72,7 +72,7 @@ body:
   - type: textarea
     id: bugreport
     attributes:
-      label: Redacted Diagnostics (`Capri.exe --bugreport` or `Capri.exe --doctor`)
+      label: Redacted Diagnostics (`Copy Bug Report` or `/bugreport`)
       description: Attach diagnostics ONLY after verifying they contain no secrets, tokens, or private paths.
       render: markdown
     validations:

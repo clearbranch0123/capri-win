@@ -25,6 +25,8 @@ use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 #[cfg(windows)]
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+#[cfg(windows)]
 use windows_sys::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
@@ -32,8 +34,53 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    SystemParametersInfoW, GWL_EXSTYLE, SPI_GETWORKAREA, WS_EX_TOOLWINDOW,
+    SystemParametersInfoW, GWL_EXSTYLE, SPI_GETWORKAREA, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST,
 };
+
+#[cfg(not(windows))]
+const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
+#[cfg(not(windows))]
+const WS_EX_TOPMOST: u32 = 0x0000_0008;
+#[cfg(not(windows))]
+const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+
+/// Pure filter deciding whether a desktop window should be excluded as a perch shelf.
+/// Filters out transient overlays (`WS_EX_TOPMOST`, `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE`),
+/// system desktop shells, empty-title helper windows, and Capri's own host surfaces.
+pub fn is_excluded_shelf_window(title: &str, class_name: &str, ex_style: u32) -> bool {
+    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) != 0 {
+        return true;
+    }
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if matches!(
+        class_name,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "NotifyIconOverflowWindow"
+            | "TaskListThumbnailWnd"
+    ) {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "capri"
+            | "capri avatar"
+            | "capri companion"
+            | "capri cyberdeck"
+            | "capri menu"
+            | "capri settings"
+            | "capri control dashboard"
+            | "capri quick ask"
+    )
+}
 
 #[cfg(windows)]
 const STILL_ACTIVE: u32 = 259;
@@ -114,6 +161,31 @@ pub fn work_area_for_point(px: f64, py: f64) -> MonitorWorkArea {
 #[cfg(not(windows))]
 pub fn work_area_for_point(_px: f64, _py: f64) -> MonitorWorkArea {
     MonitorWorkArea::from_size(1920, 1040)
+}
+
+/// Resolve the DPI scale factor (`1.0` = 96 DPI) for the monitor containing `(px, py)`.
+#[cfg(windows)]
+pub fn dpi_scale_for_point(px: f64, py: f64) -> f64 {
+    let pt = POINT {
+        x: px.round() as i32,
+        y: py.round() as i32,
+    };
+    unsafe {
+        let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        if !hmon.is_null() {
+            let mut dpi_x: u32 = 96;
+            let mut dpi_y: u32 = 96;
+            if GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) == 0 && dpi_x > 0 {
+                return (dpi_x as f64 / 96.0).clamp(0.5, 5.0);
+            }
+        }
+    }
+    1.0
+}
+
+#[cfg(not(windows))]
+pub fn dpi_scale_for_point(_px: f64, _py: f64) -> f64 {
+    1.0
 }
 
 /// Pure helper that picks the matching monitor from an explicit slice (used by unit tests & clamping).
@@ -249,6 +321,7 @@ fn read_window_class(hwnd: HWND) -> String {
 struct EnumCtx {
     own_hwnd: HWND,
     own_pid: u32,
+    parent_pid: u32,
     monitors: Vec<MonitorWorkArea>,
     occluders: Vec<(f64, f64, f64, f64)>,
     shelves: Vec<LandingSurface>,
@@ -263,12 +336,12 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
 
     let mut pid: u32 = 0;
     GetWindowThreadProcessId(hwnd, &mut pid);
-    if pid == ctx.own_pid {
+    if pid == ctx.own_pid || (ctx.parent_pid != 0 && pid == ctx.parent_pid) {
         return 1;
     }
 
     let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-    if (ex_style & WS_EX_TOOLWINDOW) != 0 {
+    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) != 0 {
         return 1;
     }
 
@@ -284,21 +357,8 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
     }
 
     let cls = read_window_class(hwnd);
-    if matches!(
-        cls.as_str(),
-        "Progman"
-            | "WorkerW"
-            | "Shell_TrayWnd"
-            | "Shell_SecondaryTrayWnd"
-            | "Windows.UI.Core.CoreWindow"
-            | "ApplicationFrameWindow"
-    ) && read_window_title(hwnd).is_empty()
-    {
-        return 1;
-    }
-
     let title = read_window_title(hwnd);
-    if title.is_empty() {
+    if is_excluded_shelf_window(&title, &cls, ex_style) {
         return 1;
     }
 
@@ -360,7 +420,11 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
 }
 
 #[cfg(windows)]
-pub fn enumerate_window_shelves(own_hwnd: HWND, monitors: &[MonitorWorkArea]) -> Vec<LandingSurface> {
+pub fn enumerate_window_shelves(
+    own_hwnd: HWND,
+    parent_pid: u32,
+    monitors: &[MonitorWorkArea],
+) -> Vec<LandingSurface> {
     let mons = if monitors.is_empty() {
         enumerate_monitors()
     } else {
@@ -369,6 +433,7 @@ pub fn enumerate_window_shelves(own_hwnd: HWND, monitors: &[MonitorWorkArea]) ->
     let mut ctx = EnumCtx {
         own_hwnd,
         own_pid: std::process::id(),
+        parent_pid,
         monitors: mons,
         occluders: Vec::with_capacity(24),
         shelves: Vec::with_capacity(24),
@@ -380,7 +445,11 @@ pub fn enumerate_window_shelves(own_hwnd: HWND, monitors: &[MonitorWorkArea]) ->
 }
 
 #[cfg(not(windows))]
-pub fn enumerate_window_shelves(_own_hwnd: isize, _monitors: &[MonitorWorkArea]) -> Vec<LandingSurface> {
+pub fn enumerate_window_shelves(
+    _own_hwnd: isize,
+    _parent_pid: u32,
+    _monitors: &[MonitorWorkArea],
+) -> Vec<LandingSurface> {
     Vec::new()
 }
 
@@ -473,5 +542,21 @@ mod tests {
         let right_mon = select_monitor_for_point(&monitors, 1200.0, 600.0);
         assert_eq!(right_mon.left, 0.0);
         assert_eq!(right_mon.width, 2560.0);
+    }
+
+    #[test]
+    fn excludes_capri_surfaces_and_topmost_overlays_from_shelves() {
+        assert!(is_excluded_shelf_window("Capri Companion", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Capri Menu", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Capri Cyberdeck", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Capri Settings", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Some Overlay", "CustomClass", WS_EX_TOPMOST));
+        assert!(is_excluded_shelf_window("Tooltip", "CustomClass", WS_EX_TOOLWINDOW));
+        assert!(is_excluded_shelf_window("Popup", "CustomClass", WS_EX_NOACTIVATE));
+        assert!(is_excluded_shelf_window("   ", "Chrome_WidgetWin_1", 0));
+        assert!(is_excluded_shelf_window("Program Manager", "Progman", 0));
+
+        assert!(!is_excluded_shelf_window("Visual Studio Code", "Chrome_WidgetWin_1", 0));
+        assert!(!is_excluded_shelf_window("Mozilla Firefox", "MozillaWindowClass", 0));
     }
 }

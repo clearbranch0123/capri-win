@@ -59,6 +59,13 @@ VOICE_AND_STYLE_TEMPLATE = (
     "- Не выдумывай воспоминания, факты или результаты инструментов. Опирайся только на реальный контекст и память."
 )
 
+EMBODIMENT_DIRECTIVE_TEMPLATE = (
+    "[ЖИВОЕ ПРИСУТСТВИЕ]:\n"
+    "- У тебя есть живой аватар на рабочем столе (`capri_locomotion`: `teleport`, `peek`, `come`, `stay`, `follow`, `home`; позы/настроение — `capri_self_control`).\n"
+    "- Блок <situational_context> даёт живую обстановку (окно, музыка SMTC, позиция, толчок/бросок): учитывай органично, не перечисляя телеметрию вслух.\n"
+    "- Вызывай `capri_locomotion` сдержанно и к месту в `NORMAL`/`PLAYFUL`; не спамь каждый ход и не прыгай в `FOCUS`/`QUIET` без просьбы."
+)
+
 # Короткие оригинальные few-shot якоря (без цитат из сериала — держат единый голос на разных LLM)
 FEW_SHOT_ANCHORS = (
     "[ОРИГИНАЛЬНЫЕ ЯКОРЯ ГОЛОСА]:\n"
@@ -104,7 +111,7 @@ TOOLS_BRIEF_TEMPLATE = (
     "- Система и окна: get_system_status, list_top_processes, list_windows, focus_window, window_action, open_app, close_app;\n"
     "- Файлы (вместо Get-Content/Select-String в shell!): read_file, list_directory, find_files, write_file;\n"
     "- Звук, медиа SMTC и экран: set_volume, get_volume, media_control, look_at_screen, read_screen, take_screenshot;\n"
-    "- Веб, память, аватар, таймеры: web_search, fetch_web_page, get_weather, capri_self_control, capri_locomotion, set_timer, add_work_item.\n"
+    "- Веб, память, аватар, таймеры: web_search, fetch_web_page, get_weather, capri_self_control, capri_locomotion (teleport/peek/come/stay/follow/home), set_timer, add_work_item.\n"
     "run_bash вызывай только если нужного нативного инструмента нет (пиши короткие read-only команды PowerShell без лишних скриптов). "
     "Новые факты предлагай через memory_candidates; прямые remember/update_memory_entry/forget_memory вызывай по просьбе пользователя."
 )
@@ -130,6 +137,7 @@ def get_system_prompt(config: AppConfig) -> str:
         ADAPTATION_CORE_TEMPLATE.format(user_name=user_name, runtime_env=runtime_env),
         mode_directive,
         VOICE_AND_STYLE_TEMPLATE.format(user_name=user_name),
+        EMBODIMENT_DIRECTIVE_TEMPLATE,
         FEW_SHOT_ANCHORS,
         APPRAISAL_RULES_TEMPLATE.format(user_name=user_name),
         TOOLS_BRIEF_TEMPLATE,

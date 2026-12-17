@@ -9,6 +9,11 @@ use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
+#[cfg(windows)]
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 use crate::protocol::{decode_ipc_line, IpcCommand, AVATAR_IPC_MAX_LINE_BYTES};
 
@@ -391,16 +396,14 @@ where
     })
 }
 
-/// Send a JSON command line to the running Capri Cyberdeck Named Pipe (`expect_reply = true`).
+/// Send a raw NDJSON line to the running Capri Desktop Host Named Pipe (`expect_reply = true`).
 #[cfg(windows)]
-pub fn send_cyberdeck_command(pipe_name: &str, cmd: &str, extra_json_fields: Option<&str>) -> bool {
-    let body = match extra_json_fields {
-        Some(extra) if !extra.trim().is_empty() => {
-            format!(r#"{{"cmd":"{cmd}",{extra}}}"#)
-        }
-        _ => format!(r#"{{"cmd":"{cmd}"}}"#),
-    };
-    let mut payload = body.into_bytes();
+pub fn send_cyberdeck_raw_line(pipe_name: &str, raw_line: &str) -> bool {
+    let clean_line = raw_line.trim_end_matches(['\r', '\n']);
+    if clean_line.is_empty() {
+        return false;
+    }
+    let mut payload = clean_line.as_bytes().to_vec();
     payload.push(b'\n');
 
     let full_path = format_pipe_path(pipe_name);
@@ -484,6 +487,76 @@ pub fn send_cyberdeck_command(pipe_name: &str, cmd: &str, extra_json_fields: Opt
         CloseHandle(ev);
         CloseHandle(h_pipe);
         write_done
+    }
+}
+
+/// Send a JSON command line to the running Capri Cyberdeck Named Pipe (`expect_reply = true`).
+#[cfg(windows)]
+pub fn send_cyberdeck_command(pipe_name: &str, cmd: &str, extra_json_fields: Option<&str>) -> bool {
+    let body = match extra_json_fields {
+        Some(extra) if !extra.trim().is_empty() => {
+            format!(r#"{{"v":1,"cmd":"{cmd}",{extra}}}"#)
+        }
+        _ => format!(r#"{{"v":1,"cmd":"{cmd}"}}"#),
+    };
+    send_cyberdeck_raw_line(pipe_name, &body)
+}
+
+#[cfg(windows)]
+pub struct DesktopEventSender {
+    tx: Option<std::sync::mpsc::SyncSender<String>>,
+    stop: Arc<AtomicBool>,
+    connected: Arc<AtomicBool>,
+    join_handle: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl DesktopEventSender {
+    pub fn new(pipe_name: String) -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<String>(32);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = Arc::clone(&stop);
+        let connected = Arc::new(AtomicBool::new(false));
+        let connected_bg = Arc::clone(&connected);
+        let jh = std::thread::Builder::new()
+            .name("CapriDesktopClient".to_string())
+            .spawn(move || {
+                while let Ok(line) = rx.recv() {
+                    if stop_bg.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let ok = send_cyberdeck_raw_line(&pipe_name, &line);
+                    connected_bg.store(ok, Ordering::Release);
+                }
+            })
+            .ok();
+        Self {
+            tx: Some(tx),
+            stop,
+            connected,
+            join_handle: jh,
+        }
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Acquire)
+    }
+
+    pub fn try_send_line(&self, line: String) {
+        if let Some(ref tx) = self.tx {
+            let _ = tx.try_send(line);
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for DesktopEventSender {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        drop(self.tx.take());
+        if let Some(jh) = self.join_handle.take() {
+            let _ = jh.join();
+        }
     }
 }
 

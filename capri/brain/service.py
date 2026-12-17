@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import inspect
 import logging
 import os
 import threading
@@ -37,7 +38,9 @@ from ..core.doctor import (
 )
 from ..core.policy import ApprovalRequest, VALID_POLICY_MODES
 from ..core.sessions import SessionManager
+from .living_loop import LivingCompanionController
 from .protocol import (
+    UNSOLICITED_REQUEST_ID,
     make_error,
     make_event,
     make_response,
@@ -108,7 +111,33 @@ class CapriBrainService:
         self._active_voice: dict[str, tuple[threading.Event, asyncio.Task[Any]]] = {}
         # Pending ASK approvals keyed by `approval_id`: (client_id, request_id, tool_name, Future)
         self._pending_approvals: dict[str, tuple[str, str, str, asyncio.Future[bool]]] = {}
+        # Connected pipe client senders keyed by `client_id` for unsolicited broadcast events
+        self._client_senders: dict[str, Callable[[dict[str, Any]], bool]] = {}
         self._turn_lock = asyncio.Lock()
+        self.living = LivingCompanionController(self)
+        if hasattr(self.agent, "set_situational_context_provider"):
+            self.agent.set_situational_context_provider(self.living.get_situational_summary)
+        if hasattr(self.agent, "set_tts_state_callback"):
+            self.agent.set_tts_state_callback(
+                lambda active: self.broadcast_event(
+                    "voice.state",
+                    {"state": "speaking" if active else "idle", "source": "tts", "speaking": bool(active)},
+                )
+            )
+
+    def is_busy(self) -> bool:
+        return self._turn_lock.locked() or bool(self._active_chats)
+
+    def broadcast_event(self, event_type: str, data: dict[str, Any]) -> int:
+        frame = make_event(UNSOLICITED_REQUEST_ID, event_type, data)
+        delivered = 0
+        for cid, sender in list(self._client_senders.items()):
+            try:
+                if sender(frame):
+                    delivered += 1
+            except Exception:
+                self._client_senders.pop(cid, None)
+        return delivered
 
     def _config_file_path(self) -> Path:
         return get_user_config_dir() / "config.yaml"
@@ -122,6 +151,7 @@ class CapriBrainService:
         raw_line: bytes,
         send_fn: Callable[[dict[str, Any]], bool],
     ) -> None:
+        self._client_senders[client_id] = send_fn
         try:
             req, err = validate_brain_request(raw_line)
         except Exception as exc:
@@ -167,6 +197,8 @@ class CapriBrainService:
             return
 
         if method == "shutdown":
+            if hasattr(self.agent, "stop_speaking"):
+                self.agent.stop_speaking()
             send_fn(make_response(request_id, {"shutting_down": True}))
             if self._on_shutdown is not None:
                 self._on_shutdown()
@@ -183,6 +215,8 @@ class CapriBrainService:
                     )
                 )
                 return
+            if getattr(self.agent, "initiative_engine", None) is not None:
+                self.agent.initiative_engine.record_user_activity()
             task = asyncio.create_task(
                 self._run_chat_turn(client_id, request_id, params, send_fn),
                 name=f"brain-chat-{request_id[:8]}",
@@ -193,6 +227,8 @@ class CapriBrainService:
         if method == "chat.cancel":
             target_id = params["target_request_id"]
             cancelled = await self._cancel_chat_request(target_id, client_id=client_id)
+            if not cancelled and hasattr(self.agent, "is_speaking") and self.agent.is_speaking():
+                cancelled = bool(self.agent.stop_speaking(notify_idle=True))
             send_fn(
                 make_response(
                     request_id,
@@ -267,8 +303,23 @@ class CapriBrainService:
 
         if method == "session.delete":
             sid = params["session_id"]
+            was_current = sid == self.agent.current_session_id
             deleted = bool(self.session_manager.soft_delete_session(sid))
-            send_fn(make_response(request_id, {"deleted": deleted, "session_id": sid}))
+            next_session_id: Optional[str] = None
+            if deleted and was_current:
+                remaining = self.session_manager.list_sessions(limit=1)
+                if remaining:
+                    next_session_id = remaining[0].id
+                    self.agent.resume_session(next_session_id)
+                else:
+                    self.agent.current_session_id = ""
+                    self.agent.clear_history()
+            send_fn(
+                make_response(
+                    request_id,
+                    {"deleted": deleted, "session_id": sid, "next_session_id": next_session_id},
+                )
+            )
             return
 
         if method == "config.get":
@@ -384,7 +435,9 @@ class CapriBrainService:
             if active is not None:
                 stop_ev, _vtask = active
                 stop_ev.set()
-            if getattr(self.agent, "tts", None) is not None:
+            if hasattr(self.agent, "stop_speaking"):
+                self.agent.stop_speaking(notify_idle=True)
+            elif getattr(self.agent, "tts", None) is not None:
                 self.agent.tts.stop_sync()
             send_fn(make_response(request_id, {"stopped": True}))
             return
@@ -410,6 +463,183 @@ class CapriBrainService:
         if method == "command.run":
             out = self._run_headless_command(params["command"], params.get("session_id"))
             send_fn(make_response(request_id, {"command": params["command"], "output": out}))
+            return
+
+        if method == "companion.event":
+            emitted = self.living.handle_companion_event(params)
+            send_fn(make_response(request_id, {"accepted": True, "proactive_emitted": emitted is not None}))
+            return
+
+        if method == "memory.snapshot":
+            mem = getattr(self.agent, "memory_store", None)
+            emo = getattr(self.agent, "emotions", None)
+            ctx = getattr(self.agent, "context_store", None)
+            ui_lang = str(getattr(getattr(self.config, "ui", None), "language", "ru") or "ru")
+
+            entries_out: list[dict[str, Any]] = []
+            pending_out: list[dict[str, Any]] = []
+            if mem is not None:
+                mem.prune_expired()
+                for entry in sorted(mem.entries.values(), key=lambda e: float(getattr(e, "updated_at", 0.0)), reverse=True):
+                    entries_out.append(
+                        {
+                            "key": entry.key,
+                            "fact": entry.fact,
+                            "category": entry.category,
+                            "importance": entry.importance,
+                            "source": entry.source,
+                            "updated_at": entry.updated_at,
+                        }
+                    )
+                for cand in mem.list_pending():
+                    pending_out.append(
+                        {
+                            "id": cand.id,
+                            "key": cand.key,
+                            "fact": cand.fact,
+                            "category": cand.category,
+                            "importance": cand.importance,
+                        }
+                    )
+
+            ctx_out: list[dict[str, Any]] = []
+            if ctx is not None:
+                for item in ctx.get_active_items():
+                    ctx_out.append(
+                        {
+                            "id": item.id,
+                            "kind": item.kind,
+                            "content": item.content,
+                            "project": item.project,
+                        }
+                    )
+
+            emo_out: dict[str, Any] = {
+                "mood": str(getattr(emo, "mood", "neutral") or "neutral") if emo else "neutral",
+                "trust": int(getattr(emo, "trust", 25)) if emo else 25,
+                "irritation": int(getattr(emo, "irritation", 0)) if emo else 0,
+                "relationship_stage": str(getattr(emo, "relationship_stage", "cautious_ally")) if emo else "cautious_ally",
+                "relationship_label": emo.get_relationship_stage_label(ui_lang) if emo else "",
+                "interaction_counter": int(getattr(emo, "interaction_counter", 0)) if emo else 0,
+            }
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "emotions": emo_out,
+                        "entries": entries_out,
+                        "pending": pending_out,
+                        "context_items": ctx_out,
+                    },
+                )
+            )
+            return
+
+        if method == "memory.upsert":
+            from ..core.memory import memory_payload_contains_secret
+
+            mem = getattr(self.agent, "memory_store", None)
+            if mem is None:
+                send_fn(make_error(request_id, "internal_error", "MemoryStore is not initialized"))
+                return
+            fact = params["fact"].strip()
+            cat = str(params.get("category") or "general").strip().lower()
+            imp = int(params.get("importance") or 3)
+            raw_key = str(params.get("key") or "").strip()
+            if not raw_key:
+                raw_key = f"user_{uuid.uuid4().hex[:10]}"
+            if memory_payload_contains_secret(key=raw_key, fact=fact):
+                send_fn(make_error(request_id, "invalid_params", "Refusing to store secret/credential text in memory"))
+                return
+            entry = mem.add_or_update(key=raw_key, fact=fact, category=cat, importance=imp, source="user")
+            if self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "entry": {
+                            "key": entry.key,
+                            "fact": entry.fact,
+                            "category": entry.category,
+                            "importance": entry.importance,
+                            "source": entry.source,
+                        }
+                    },
+                )
+            )
+            return
+
+        if method == "memory.delete":
+            mem = getattr(self.agent, "memory_store", None)
+            key = params["key"]
+            deleted = bool(mem.delete(key)) if mem is not None else False
+            if deleted and self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(make_response(request_id, {"deleted": deleted, "key": key}))
+            return
+
+        if method == "memory.pending_decide":
+            mem = getattr(self.agent, "memory_store", None)
+            cid = params["candidate_id"]
+            approve = bool(params["approve"])
+            ok = False
+            if mem is not None:
+                if approve:
+                    ok = mem.approve_candidate(cid) is not None
+                else:
+                    ok = bool(mem.reject_candidate(cid))
+            if ok and self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(make_response(request_id, {"handled": ok, "candidate_id": cid, "approved": approve}))
+            return
+
+        if method == "companion.reset":
+            scope = params["scope"]
+            mem = getattr(self.agent, "memory_store", None)
+            emo = getattr(self.agent, "emotions", None)
+            ctx = getattr(self.agent, "context_store", None)
+
+            cleared_memory = 0
+            cleared_sessions = 0
+            if scope in ("emotions", "full") and emo is not None:
+                emo.reset_emotions()
+                self.living.emit_avatar_state(None, text=None, metadata={"mood": emo.mood})
+            if scope in ("memory", "full") and mem is not None:
+                cleared_memory = int(mem.clear())
+                mem.clear_pending()
+            if scope in ("memory", "context", "full") and ctx is not None:
+                ctx.clear_context()
+            if scope in ("sessions", "full"):
+                while True:
+                    batch = self.session_manager.list_sessions(limit=500)
+                    if not batch:
+                        break
+                    deleted_any = False
+                    for s in batch:
+                        if self.session_manager.soft_delete_session(s.id):
+                            cleared_sessions += 1
+                            deleted_any = True
+                    if not deleted_any:
+                        break
+                if ctx is not None and hasattr(ctx, "set_session_summary"):
+                    ctx.set_session_summary("")
+                self.agent.current_session_id = ""
+                self.agent.clear_history()
+            elif self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "reset": True,
+                        "scope": scope,
+                        "cleared_memory": cleared_memory,
+                        "cleared_sessions": cleared_sessions,
+                    },
+                )
+            )
             return
 
         if method == "diagnostics.doctor":
@@ -517,6 +747,9 @@ class CapriBrainService:
                 self._pending_approvals.pop(approval_id, None)
 
         async with self._turn_lock:
+            avatar_turn_active = False
+            speaking_emitted = False
+            emitted_text = ""
             try:
                 target_sid = params.get("session_id")
                 if target_sid and target_sid != self.agent.current_session_id:
@@ -525,12 +758,30 @@ class CapriBrainService:
                         send_fn(make_error(request_id, "session_not_found", f"Session '{target_sid}' not found"))
                         return
                     self.agent.resume_session(target_sid)
+                else:
+                    cur_sid = getattr(self.agent, "current_session_id", "") or ""
+                    cur_sess = self.session_manager.get_session(cur_sid) if cur_sid else None
+                    if cur_sess is None or getattr(cur_sess, "is_deleted", False):
+                        self.agent.start_new_session()
+
+                avatar_turn_active = True
+                init_mood = str(getattr(getattr(self.agent, "emotions", None), "mood", "neutral") or "neutral")
+                self.living.emit_avatar_state("thinking", text=None, metadata={"mood": init_mood})
 
                 self.agent.set_tool_approval_handler(_approval_handler)
 
                 raw_attachments = params.get("attachments") or []
                 prompt_text = params["text"]
-                chat_kwargs: dict[str, Any] = {"speak": False, "stream": True}
+                speak_enabled = (
+                    bool(getattr(getattr(self.config, "voice", None), "tts_enabled", False))
+                    and os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+                )
+                chat_kwargs: dict[str, Any] = {"speak": speak_enabled, "stream": True}
+                try:
+                    if "await_tts" in inspect.signature(self.agent.chat).parameters:
+                        chat_kwargs["await_tts"] = False
+                except (TypeError, ValueError):
+                    pass
                 if raw_attachments:
                     from ..core.attachments import (
                         MAX_ATTACHMENTS,
@@ -561,7 +812,25 @@ class CapriBrainService:
                 async for ev in self.agent.chat(prompt_text, **chat_kwargs):
                     if ev.type == "delta":
                         if ev.data:
-                            send_fn(make_event(request_id, "chat.delta", {"text": ev.data}))
+                            raw_delta = str(ev.data)
+                            if emitted_text and raw_delta.startswith(emitted_text):
+                                chunk = raw_delta[len(emitted_text):]
+                                emitted_text = raw_delta
+                            elif emitted_text and emitted_text.startswith(raw_delta):
+                                chunk = ""
+                                emitted_text = raw_delta
+                            else:
+                                chunk = raw_delta
+                                emitted_text += raw_delta
+
+                            if chunk:
+                                if not speaking_emitted:
+                                    speaking_emitted = True
+                                    stream_mood = str(
+                                        getattr(getattr(self.agent, "emotions", None), "mood", "neutral") or "neutral"
+                                    )
+                                    self.living.emit_avatar_state("speaking", text=None, metadata={"mood": stream_mood})
+                                send_fn(make_event(request_id, "chat.delta", {"text": chunk}))
                     elif ev.type in ("tool_start", "tool_result"):
                         send_fn(
                             make_event(
@@ -586,6 +855,13 @@ class CapriBrainService:
                 self.agent.set_tool_approval_handler(None)
                 self._deny_approvals_for_request(request_id)
                 self._active_chats.pop(request_id, None)
+                if avatar_turn_active:
+                    still_speaking = bool(hasattr(self.agent, "is_speaking") and self.agent.is_speaking())
+                    if not still_speaking:
+                        final_mood = str(
+                            getattr(getattr(self.agent, "emotions", None), "mood", "neutral") or "neutral"
+                        )
+                        self.living.emit_avatar_state("idle", text=None, metadata={"mood": final_mood})
 
         if cancelled or getattr(self.agent, "_abort_requested", False):
             send_fn(make_event(request_id, "chat.cancelled", {"reason": "cancelled"}))
@@ -674,6 +950,7 @@ class CapriBrainService:
 
     async def on_client_disconnect(self, client_id: str) -> None:
         """Fail-closed cleanup when a client disconnects unexpectedly."""
+        self._client_senders.pop(client_id, None)
         # 1. Auto-deny ALL pending ASK approvals owned by this client
         for aid, (owner_cid, _req_id, _tool, fut) in list(self._pending_approvals.items()):
             if owner_cid == client_id:
@@ -708,6 +985,7 @@ class CapriBrainService:
         send_fn: Callable[[dict[str, Any]], bool],
     ) -> None:
         try:
+            self.living.emit_avatar_state("listening", text=None)
             send_fn(make_event(request_id, "voice.state", {"state": "listening", "mode": mode}))
             from ..voice.stt import SpeechRecognizer
 
@@ -746,4 +1024,5 @@ class CapriBrainService:
             send_fn(make_event(request_id, "voice.state", {"state": "error", "message": str(exc)}))
             send_fn(make_error(request_id, "voice_capture_failed", str(exc), retryable=True))
         finally:
+            self.living.emit_avatar_state("idle", text=None)
             self._active_voice.pop(client_id, None)

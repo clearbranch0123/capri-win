@@ -35,6 +35,12 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("auto_start_avatar")]
     public bool AutoStartAvatar { get; set; } = true;
+
+    [JsonPropertyName("open_cyberdeck_on_startup")]
+    public bool OpenCyberdeckOnStartup { get; set; }
+
+    [JsonPropertyName("global_hotkeys_enabled")]
+    public bool GlobalHotkeysEnabled { get; set; }
 }
 
 /// <summary>

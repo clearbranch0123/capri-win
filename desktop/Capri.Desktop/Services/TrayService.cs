@@ -8,6 +8,8 @@ public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly Drawing.Icon? _ownedIcon;
+    private readonly Forms.ToolStripMenuItem _gameModeItem;
+    private bool _gameModeActive;
     private bool _disposed;
 
     public event Action? OpenCyberdeckRequested;
@@ -16,6 +18,7 @@ public sealed class TrayService : IDisposable
     public event Action? RegionCaptureRequested;
     public event Action? SettingsRequested;
     public event Action<string>? AvatarLayerRequested;
+    public event Action<bool>? GameModeToggleRequested;
     public event Action? RunDoctorRequested;
     public event Action? RestartBrainRequested;
     public event Action? QuitRequested;
@@ -35,23 +38,27 @@ public sealed class TrayService : IDisposable
         }
 
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Cyberdeck (Ctrl+Alt+C)", null, (_, _) => OpenCyberdeckRequested?.Invoke());
-        menu.Items.Add("Quick Ask (Ctrl+Alt+Space)", null, (_, _) => QuickAskRequested?.Invoke());
-        menu.Items.Add("Capture Screen Region (Ctrl+Alt+S)", null, (_, _) => RegionCaptureRequested?.Invoke());
-        menu.Items.Add("Control Dashboard", null, (_, _) => DashboardRequested?.Invoke());
-        menu.Items.Add("Settings", null, (_, _) => SettingsRequested?.Invoke());
+        menu.Items.Add("Открыть Cyberdeck", null, (_, _) => OpenCyberdeckRequested?.Invoke());
+        menu.Items.Add("Написать Капри (Quick Ask)", null, (_, _) => QuickAskRequested?.Invoke());
+        menu.Items.Add("Область экрана (Snip)", null, (_, _) => RegionCaptureRequested?.Invoke());
+        menu.Items.Add("Пульт управления", null, (_, _) => DashboardRequested?.Invoke());
+        menu.Items.Add("Настройки", null, (_, _) => SettingsRequested?.Invoke());
 
-        var layerMenu = new Forms.ToolStripMenuItem("Avatar Layer");
-        layerMenu.DropDownItems.Add("Topmost", null, (_, _) => AvatarLayerRequested?.Invoke("topmost"));
-        layerMenu.DropDownItems.Add("Normal", null, (_, _) => AvatarLayerRequested?.Invoke("normal"));
-        layerMenu.DropDownItems.Add("Desktop", null, (_, _) => AvatarLayerRequested?.Invoke("desktop"));
+        _gameModeItem = new Forms.ToolStripMenuItem("Скрыть Капри (Игровой режим)");
+        _gameModeItem.Click += (_, _) => GameModeToggleRequested?.Invoke(!_gameModeActive);
+        menu.Items.Add(_gameModeItem);
+
+        var layerMenu = new Forms.ToolStripMenuItem("Слой окон");
+        layerMenu.DropDownItems.Add("Поверх всех окон", null, (_, _) => AvatarLayerRequested?.Invoke("topmost"));
+        layerMenu.DropDownItems.Add("Обычный", null, (_, _) => AvatarLayerRequested?.Invoke("normal"));
+        layerMenu.DropDownItems.Add("На рабочем столе", null, (_, _) => AvatarLayerRequested?.Invoke("desktop"));
         menu.Items.Add(layerMenu);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Run Doctor Diagnostics", null, (_, _) => RunDoctorRequested?.Invoke());
-        menu.Items.Add("Restart Brain", null, (_, _) => RestartBrainRequested?.Invoke());
+        menu.Items.Add("Диагностика Doctor", null, (_, _) => RunDoctorRequested?.Invoke());
+        menu.Items.Add("Перезапустить Brain", null, (_, _) => RestartBrainRequested?.Invoke());
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit Capri", null, (_, _) => QuitRequested?.Invoke());
+        menu.Items.Add("Выход", null, (_, _) => QuitRequested?.Invoke());
 
         _notifyIcon = new Forms.NotifyIcon
         {
@@ -61,6 +68,28 @@ public sealed class TrayService : IDisposable
             Visible = true,
         };
         _notifyIcon.DoubleClick += (_, _) => OpenCyberdeckRequested?.Invoke();
+    }
+
+    public void UpdateGameModeState(bool active)
+    {
+        if (_disposed) return;
+        _gameModeActive = active;
+        _gameModeItem.Checked = active;
+        _gameModeItem.Text = active
+            ? "Вернуть Капри (Выйти из Игрового режима)"
+            : "Скрыть Капри (Игровой режим)";
+    }
+
+    public void ShowBalloon(string title, string message, int timeoutMs = 4000)
+    {
+        if (_disposed) return;
+        try
+        {
+            _notifyIcon.ShowBalloonTip(timeoutMs, title, message, Forms.ToolTipIcon.Info);
+        }
+        catch
+        {
+        }
     }
 
     public void UpdateTooltip(string text)

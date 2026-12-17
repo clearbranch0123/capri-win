@@ -66,6 +66,7 @@ async def run_brain_server(
         on_disconnect=svc.on_client_disconnect,
     )
     server.start()
+    svc.living.start()
     if ready_event is not None:
         ready_event.set()
 
@@ -82,6 +83,7 @@ async def run_brain_server(
     try:
         await stop_event.wait()
     finally:
+        await svc.living.stop()
         watcher.cancel()
         try:
             await watcher

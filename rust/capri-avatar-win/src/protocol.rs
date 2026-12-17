@@ -39,6 +39,7 @@ pub enum IpcCommand {
         state: Option<String>,
         text: Option<String>,
         pose: Option<String>,
+        pose_auto: bool,
         mood: Option<String>,
         mouth_envelope: Option<Vec<u8>>,
     },
@@ -226,6 +227,11 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
         .or_else(|| meta.and_then(|m| m.get("pose")))
         .and_then(Value::as_str)
         .map(|s| s.trim().to_ascii_lowercase());
+    let pose_auto = obj
+        .get("pose_auto")
+        .or_else(|| meta.and_then(|m| m.get("pose_auto")))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let mood = obj
         .get("mood")
         .or_else(|| meta.and_then(|m| m.get("mood")))
@@ -252,6 +258,7 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
             state,
             text,
             pose,
+            pose_auto,
             mood,
             mouth_envelope,
         });
@@ -272,12 +279,30 @@ mod tests {
             IpcCommand::StateUpdate {
                 state,
                 text,
+                pose_auto,
                 mouth_envelope,
                 ..
             } => {
                 assert_eq!(state.as_deref(), Some("speaking"));
                 assert_eq!(text.as_deref(), Some("Hi"));
+                assert!(!pose_auto);
                 assert_eq!(mouth_envelope, Some(vec![0, 2, 4, 4]));
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+
+        let auto_line = br#"{"v":1,"metadata":{"pose":"perch_music","pose_auto":true}}"#;
+        let auto_cmd = decode_ipc_line(auto_line).expect("valid pose_auto state");
+        match auto_cmd {
+            IpcCommand::StateUpdate {
+                state,
+                pose,
+                pose_auto,
+                ..
+            } => {
+                assert!(state.is_none());
+                assert_eq!(pose.as_deref(), Some("perch_music"));
+                assert!(pose_auto);
             }
             other => panic!("unexpected: {other:?}"),
         }
@@ -308,5 +333,22 @@ mod tests {
         let big = vec![b'a'; AVATAR_IPC_MAX_LINE_BYTES + 10];
         assert!(decode_ipc_line(&big).is_none());
         assert!(decode_ipc_line(br#"{"action":"quit"}"#) == Some(IpcCommand::Quit));
+    }
+
+    #[test]
+    fn decodes_v1_teleport_window_and_peek_locomotion() {
+        let tw = decode_ipc_line(br#"{"v":1,"type":"locomotion","action":"teleport_window"}"#)
+            .expect("valid teleport_window");
+        assert!(matches!(
+            tw,
+            IpcCommand::Locomotion { ref action, .. } if action == "teleport_window"
+        ));
+
+        let pk = decode_ipc_line(br#"{"v":1,"type":"locomotion","action":"peek","enabled":true}"#)
+            .expect("valid peek");
+        assert!(matches!(
+            pk,
+            IpcCommand::Locomotion { ref action, enabled: Some(true), .. } if action == "peek"
+        ));
     }
 }

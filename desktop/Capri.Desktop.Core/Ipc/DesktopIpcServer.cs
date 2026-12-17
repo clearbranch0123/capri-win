@@ -6,13 +6,49 @@ namespace Capri.Desktop.Core.Ipc;
 
 public readonly record struct DesktopCommandResult(bool Ok, string? Error = null);
 
+public sealed record AvatarBoundsSnapshot(
+    double X,
+    double Y,
+    double Width,
+    double Height,
+    double WorkLeft,
+    double WorkTop,
+    double WorkWidth,
+    double WorkHeight,
+    string? AvatarState = null,
+    bool Perched = false,
+    double? DpiScale = null);
+
+public sealed record AvatarInteractionEvent(
+    string Interaction,
+    double? Intensity = null);
+
+public sealed record AvatarMenuSnapshot(
+    double X,
+    double Y,
+    double WorkLeft,
+    double WorkTop,
+    double WorkWidth,
+    double WorkHeight,
+    double DpiScale,
+    bool Pinned,
+    bool PhysicsEnabled,
+    bool AutonomousLife,
+    bool GameMode,
+    bool Peeking,
+    string Pose,
+    string AvatarLayer);
+
 public sealed record DesktopCommand(
     int Version,
     string Cmd,
     string? AvatarLayer = null,
     double? Seconds = null,
     string? Mode = null,
-    bool? Override = null);
+    bool? Override = null,
+    AvatarBoundsSnapshot? Bounds = null,
+    AvatarInteractionEvent? Interaction = null,
+    AvatarMenuSnapshot? AvatarMenu = null);
 
 /// <summary>
 /// Fail-closed Win32 Named Pipe server for `\\.\pipe\capri-cyberdeck-&lt;user&gt;`
@@ -31,6 +67,7 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "ask",
         "relic",
         "open_dashboard",
+        "open_settings",
         "voice_toggle",
         "voice_stop",
         "look_region",
@@ -38,6 +75,9 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "focus_gate",
         "set_mode",
         "set_game_mode",
+        "open_avatar_menu",
+        "avatar_bounds",
+        "avatar_interaction",
         "quit",
         "ping",
     };
@@ -50,6 +90,49 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "seconds",
         "mode",
         "override",
+        "x",
+        "y",
+        "width",
+        "height",
+        "work_left",
+        "work_top",
+        "work_width",
+        "work_height",
+        "avatar_state",
+        "perched",
+        "interaction",
+        "intensity",
+        "dpi_scale",
+        "pinned",
+        "physics_enabled",
+        "autonomous_life",
+        "game_mode",
+        "peeking",
+        "pose",
+    };
+
+    private static readonly HashSet<string> AllowedAvatarStates = new(StringComparer.Ordinal)
+    {
+        "idle",
+        "grabbed",
+        "falling",
+        "landing",
+        "wall_splat",
+        "gliding",
+        "teleporting",
+        "peeking",
+    };
+
+    private static readonly HashSet<string> AllowedInteractions = new(StringComparer.Ordinal)
+    {
+        "tap",
+        "grab",
+        "throw",
+        "wall_hit",
+        "land",
+        "teleport",
+        "peek_in",
+        "peek_out",
     };
 
     private static readonly HashSet<string> AllowedLayers = new(StringComparer.Ordinal)
@@ -65,6 +148,15 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "focus",
         "quiet",
         "playful",
+    };
+
+    private static readonly HashSet<string> AllowedPoses = new(StringComparer.Ordinal)
+    {
+        "normal",
+        "perch",
+        "perch_music",
+        "dance",
+        "sleep",
     };
 
     private readonly string _pipeName;
@@ -319,9 +411,173 @@ public sealed class DesktopIpcServer : IAsyncDisposable
                 return false;
             }
 
-            command = new DesktopCommand(version, cmd, avatarLayer, seconds, mode, overrideVal);
+            if (!TryReadFiniteDouble(root, "x", positiveOnly: false, nonNegativeOnly: false, out double? bx, out error)
+                || !TryReadFiniteDouble(root, "y", positiveOnly: false, nonNegativeOnly: false, out double? by, out error)
+                || !TryReadFiniteDouble(root, "width", positiveOnly: true, nonNegativeOnly: false, out double? bw, out error)
+                || !TryReadFiniteDouble(root, "height", positiveOnly: true, nonNegativeOnly: false, out double? bh, out error)
+                || !TryReadFiniteDouble(root, "work_left", positiveOnly: false, nonNegativeOnly: false, out double? wl, out error)
+                || !TryReadFiniteDouble(root, "work_top", positiveOnly: false, nonNegativeOnly: false, out double? wt, out error)
+                || !TryReadFiniteDouble(root, "work_width", positiveOnly: true, nonNegativeOnly: false, out double? ww, out error)
+                || !TryReadFiniteDouble(root, "work_height", positiveOnly: true, nonNegativeOnly: false, out double? wh, out error)
+                || !TryReadFiniteDouble(root, "intensity", positiveOnly: false, nonNegativeOnly: true, out double? intensity, out error)
+                || !TryReadFiniteDouble(root, "dpi_scale", positiveOnly: true, nonNegativeOnly: false, out double? dpiScale, out error))
+            {
+                return false;
+            }
+            if (dpiScale is < 0.5 or > 5.0)
+            {
+                error = "Invalid 'dpi_scale' (must be between 0.5 and 5.0).";
+                return false;
+            }
+
+            string? avatarState = null;
+            if (root.TryGetProperty("avatar_state", out var stateProp))
+            {
+                if (stateProp.ValueKind != JsonValueKind.String || !AllowedAvatarStates.Contains(stateProp.GetString() ?? string.Empty))
+                {
+                    error = "Invalid 'avatar_state'.";
+                    return false;
+                }
+                avatarState = stateProp.GetString();
+            }
+
+            if (!TryReadOptionalBool(root, "perched", false, out bool perched, out error)
+                || !TryReadOptionalBool(root, "pinned", false, out bool pinned, out error)
+                || !TryReadOptionalBool(root, "physics_enabled", true, out bool physicsEnabled, out error)
+                || !TryReadOptionalBool(root, "autonomous_life", true, out bool autonomousLife, out error)
+                || !TryReadOptionalBool(root, "game_mode", false, out bool gameMode, out error)
+                || !TryReadOptionalBool(root, "peeking", false, out bool peeking, out error))
+            {
+                return false;
+            }
+
+            string pose = "normal";
+            if (root.TryGetProperty("pose", out var poseProp))
+            {
+                if (poseProp.ValueKind != JsonValueKind.String || !AllowedPoses.Contains(poseProp.GetString() ?? string.Empty))
+                {
+                    error = "Invalid 'pose'.";
+                    return false;
+                }
+                pose = poseProp.GetString()!;
+            }
+
+            string? interactionKind = null;
+            if (root.TryGetProperty("interaction", out var interProp))
+            {
+                if (interProp.ValueKind != JsonValueKind.String || !AllowedInteractions.Contains(interProp.GetString() ?? string.Empty))
+                {
+                    error = "Invalid 'interaction'.";
+                    return false;
+                }
+                interactionKind = interProp.GetString();
+            }
+
+            AvatarBoundsSnapshot? bounds = null;
+            if (cmd == "avatar_bounds")
+            {
+                if (bx is null || by is null || bw is null || bh is null || wl is null || wt is null || ww is null || wh is null)
+                {
+                    error = "'avatar_bounds' requires x, y, width, height, work_left, work_top, work_width, work_height.";
+                    return false;
+                }
+                bounds = new AvatarBoundsSnapshot(bx.Value, by.Value, bw.Value, bh.Value, wl.Value, wt.Value, ww.Value, wh.Value, avatarState, perched, dpiScale);
+            }
+
+            AvatarInteractionEvent? interaction = null;
+            if (cmd == "avatar_interaction")
+            {
+                if (interactionKind is null)
+                {
+                    error = "'avatar_interaction' requires 'interaction'.";
+                    return false;
+                }
+                interaction = new AvatarInteractionEvent(interactionKind, intensity);
+            }
+
+            AvatarMenuSnapshot? avatarMenu = null;
+            if (cmd == "open_avatar_menu")
+            {
+                if (bx is null || by is null)
+                {
+                    error = "'open_avatar_menu' requires x and y.";
+                    return false;
+                }
+                avatarMenu = new AvatarMenuSnapshot(
+                    bx.Value,
+                    by.Value,
+                    wl ?? 0.0,
+                    wt ?? 0.0,
+                    ww ?? 1920.0,
+                    wh ?? 1080.0,
+                    dpiScale ?? 1.0,
+                    pinned,
+                    physicsEnabled,
+                    autonomousLife,
+                    gameMode,
+                    peeking,
+                    pose,
+                    avatarLayer ?? "topmost");
+            }
+
+            command = new DesktopCommand(version, cmd, avatarLayer, seconds, mode, overrideVal, bounds, interaction, avatarMenu);
             return true;
         }
+    }
+
+    private static bool TryReadOptionalBool(
+        JsonElement root,
+        string propertyName,
+        bool defaultValue,
+        out bool value,
+        out string? error)
+    {
+        value = defaultValue;
+        error = null;
+        if (!root.TryGetProperty(propertyName, out var prop))
+        {
+            return true;
+        }
+        if (prop.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            error = $"Invalid '{propertyName}' (must be boolean).";
+            return false;
+        }
+        value = prop.GetBoolean();
+        return true;
+    }
+
+    private static bool TryReadFiniteDouble(
+        JsonElement root,
+        string propertyName,
+        bool positiveOnly,
+        bool nonNegativeOnly,
+        out double? value,
+        out string? error)
+    {
+        value = null;
+        error = null;
+        if (!root.TryGetProperty(propertyName, out var prop))
+        {
+            return true;
+        }
+        if (prop.ValueKind != JsonValueKind.Number || !prop.TryGetDouble(out var d) || double.IsNaN(d) || double.IsInfinity(d))
+        {
+            error = $"Invalid '{propertyName}' (must be a finite number).";
+            return false;
+        }
+        if (positiveOnly && d <= 0.0)
+        {
+            error = $"Invalid '{propertyName}' (must be > 0).";
+            return false;
+        }
+        if (nonNegativeOnly && d < 0.0)
+        {
+            error = $"Invalid '{propertyName}' (must be >= 0).";
+            return false;
+        }
+        value = d;
+        return true;
     }
 
     private static async Task WriteReplyAsync(

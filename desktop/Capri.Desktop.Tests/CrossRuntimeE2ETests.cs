@@ -146,6 +146,16 @@ public sealed class CrossRuntimeE2ETests
 
                 var deleted = await brain.DeleteSessionAsync(sid!);
                 Assert.True(deleted.Result.GetProperty("deleted").GetBoolean());
+
+                // 2. Manual RestartChildAsync(Brain) + SAME BrainIpcClient.ReconnectAsync round-trip
+                int preRestartPid = supervisor.BrainProcessId!.Value;
+                await supervisor.RestartChildAsync(ManagedChildKind.Brain);
+                int postRestartPid = supervisor.BrainProcessId!.Value;
+                Assert.NotEqual(preRestartPid, postRestartPid);
+
+                await brain.ReconnectAsync(1500);
+                var pongAfterRestart = await brain.PingAsync();
+                Assert.True(pongAfterRestart.Result.GetProperty("pong").GetBoolean());
             }
 
             // 3. Crash recovery test: kill Brain PID and verify supervisor restarts it
@@ -281,6 +291,15 @@ public sealed class CrossRuntimeE2ETests
             await using var brain = new BrainIpcClient(brainPipe);
             await brain.ConnectAsync(1500);
 
+            var proactiveTcs = new TaskCompletionSource<BrainEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+            brain.UnsolicitedEventReceived += ev =>
+            {
+                if (ev.EventType == "companion.proactive")
+                {
+                    proactiveTcs.TrySetResult(ev);
+                }
+            };
+
             ApprovalPromptModel? capturedPrompt = null;
             var toolEvents = new List<ToolCallDisplayModel>();
             var attachPath = Path.Combine(cfgDir, "e2e_note.txt");
@@ -320,6 +339,19 @@ public sealed class CrossRuntimeE2ETests
             Assert.Equal(("tool_result", "run_shell"), (toolEvents[1].Phase, toolEvents[1].ToolName));
             Assert.Contains("approved=True", toolEvents[1].DisplayText);
 
+            var compResp = await brain.SendCompanionEventAsync(
+                "avatar_interaction",
+                interaction: "wall_hit",
+                intensity: 0.92);
+            Assert.True(compResp.Ok);
+            Assert.True(compResp.Result.GetProperty("accepted").GetBoolean());
+            Assert.True(compResp.Result.GetProperty("proactive_emitted").GetBoolean());
+
+            var proactiveEv = await proactiveTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("__event__", proactiveEv.RequestId);
+            Assert.Equal("physics_reaction", proactiveEv.Data.GetProperty("kind").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(proactiveEv.Data.GetProperty("text").GetString()));
+
             await supervisor.ShutdownAsync(3000);
         }
         finally
@@ -338,5 +370,9 @@ public sealed class CrossRuntimeE2ETests
         public void RequestQuit() { }
         public void TriggerLookRegion() { }
         public void ToggleVoice() { }
+        public void OpenSettings() { }
+        public void OpenAvatarMenu(AvatarMenuSnapshot menu) { }
+        public void OnAvatarBounds(AvatarBoundsSnapshot bounds) { }
+        public void OnAvatarInteraction(AvatarInteractionEvent interaction) { }
     }
 }

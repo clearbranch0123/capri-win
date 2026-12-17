@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import math
 import os
 import re
 from typing import Any, Optional
@@ -37,6 +38,12 @@ VALID_BRAIN_METHODS: frozenset[str] = frozenset(
         "voice.wake_toggle",
         "voice.model_download",
         "command.run",
+        "companion.event",
+        "companion.reset",
+        "memory.snapshot",
+        "memory.upsert",
+        "memory.delete",
+        "memory.pending_decide",
         "diagnostics.doctor",
         "diagnostics.bugreport",
     }
@@ -53,16 +60,21 @@ VALID_EVENT_TYPES: frozenset[str] = frozenset(
         "voice.state",
         "voice.level",
         "avatar.event",
+        "companion.proactive",
         "system.status",
     }
 )
 
 _EMPTY_PARAM_METHODS = frozenset(
-    {"ping", "shutdown", "config.get", "voice.stop", "diagnostics.doctor", "diagnostics.bugreport"}
+    {"ping", "shutdown", "config.get", "voice.stop", "memory.snapshot", "diagnostics.doctor", "diagnostics.bugreport"}
 )
+_RESET_SCOPES = frozenset({"emotions", "memory", "context", "sessions", "full"})
 _CHAT_SOURCES = frozenset({"cyberdeck", "quick_ask", "voice", "cli"})
 _ATTACHMENT_KINDS = frozenset({"image", "file"})
 _VOICE_MODES = frozenset({"ptt", "continuous"})
+_COMPANION_EVENT_TYPES = frozenset({"avatar_interaction", "avatar_state", "music_state"})
+_COMPANION_INTERACTIONS = frozenset({"tap", "grab", "throw", "wall_hit", "land", "teleport", "peek_in", "peek_out"})
+_COMPANION_AVATAR_STATES = frozenset({"idle", "grabbed", "falling", "landing", "wall_splat", "gliding", "teleporting", "peeking"})
 _ALLOWED_REQUEST_KEYS = frozenset({"v", "request_id", "method", "params", "timeout_ms"})
 
 
@@ -228,6 +240,80 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
             return "command.run requires non-empty string 'params.command'"
         if "session_id" in params and not _is_nonempty_str(params["session_id"]):
             return "command.run 'params.session_id' must be non-empty string"
+        return None
+
+    if method == "companion.event":
+        if not has_params:
+            return "companion.event requires params"
+        allowed = {
+            "event_type",
+            "interaction",
+            "intensity",
+            "avatar_state",
+            "perched",
+            "music_playing",
+            "music_title",
+        }
+        extra = set(params.keys()) - allowed
+        if extra:
+            return f"Unexpected params for companion.event: {sorted(extra)}"
+        ev_type = params.get("event_type")
+        if not isinstance(ev_type, str) or ev_type not in _COMPANION_EVENT_TYPES:
+            return "companion.event 'params.event_type' has invalid enum value"
+        if "interaction" in params and (
+            not isinstance(params["interaction"], str) or params["interaction"] not in _COMPANION_INTERACTIONS
+        ):
+            return "companion.event 'params.interaction' has invalid enum value"
+        if "intensity" in params:
+            inten = params["intensity"]
+            if isinstance(inten, bool) or not isinstance(inten, (int, float)) or not math.isfinite(inten) or inten < 0.0:
+                return "companion.event 'params.intensity' must be a non-negative finite number"
+        if "avatar_state" in params and (
+            not isinstance(params["avatar_state"], str) or params["avatar_state"] not in _COMPANION_AVATAR_STATES
+        ):
+            return "companion.event 'params.avatar_state' has invalid enum value"
+        if "perched" in params and not isinstance(params["perched"], bool):
+            return "companion.event 'params.perched' must be boolean"
+        if "music_playing" in params and not isinstance(params["music_playing"], bool):
+            return "companion.event 'params.music_playing' must be boolean"
+        if "music_title" in params and (not isinstance(params["music_title"], str) or len(params["music_title"]) > 200):
+            return "companion.event 'params.music_title' must be string up to 200 chars"
+        return None
+
+    if method == "companion.reset":
+        if not has_params or set(params.keys()) != {"scope"}:
+            return "companion.reset requires only 'params.scope'"
+        scope = params.get("scope")
+        if not isinstance(scope, str) or scope not in _RESET_SCOPES:
+            return "companion.reset 'params.scope' must be one of emotions|memory|context|sessions|full"
+        return None
+
+    if method == "memory.upsert":
+        if not has_params:
+            return "memory.upsert requires params"
+        extra = set(params.keys()) - {"fact", "key", "category", "importance"}
+        if extra:
+            return f"Unexpected params for memory.upsert: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("fact"), max_len=600) or not params["fact"].strip():
+            return "memory.upsert requires non-blank string 'params.fact' (<= 600 chars)"
+        if "key" in params and (not _is_nonempty_str(params["key"], max_len=64) or not params["key"].strip()):
+            return "memory.upsert 'params.key' must be non-blank string (<= 64 chars)"
+        if "category" in params and (not _is_nonempty_str(params["category"], max_len=32) or not params["category"].strip()):
+            return "memory.upsert 'params.category' must be non-blank string (<= 32 chars)"
+        if "importance" in params and (not _is_strict_int(params["importance"]) or not (1 <= params["importance"] <= 5)):
+            return "memory.upsert 'params.importance' must be integer in [1, 5]"
+        return None
+
+    if method == "memory.delete":
+        if not has_params or set(params.keys()) != {"key"} or not _is_nonempty_str(params.get("key"), max_len=64):
+            return "memory.delete requires non-empty string 'params.key'"
+        return None
+
+    if method == "memory.pending_decide":
+        if not has_params or set(params.keys()) != {"candidate_id", "approve"}:
+            return "memory.pending_decide requires 'params.candidate_id' and boolean 'params.approve'"
+        if not _is_nonempty_str(params.get("candidate_id"), max_len=128) or not isinstance(params.get("approve"), bool):
+            return "memory.pending_decide has invalid candidate_id or approve"
         return None
 
     return f"Unsupported method '{method}'"

@@ -1,10 +1,10 @@
-name: Release (Windows v0.3)
+name: Release (Windows)
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional existing Git tag to upload assets to (e.g. v0.3.0-beta). Leave empty to build and upload workflow artifacts only."
+        description: "Optional existing Git tag to upload assets to (e.g. v0.4.0). Leave empty to build and upload workflow artifacts only."
         required: false
         default: ""
         type: string
@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build Windows v0.3 Packages (${{ inputs.publish_mode }})
+    name: Build Windows Packages (${{ inputs.publish_mode }})
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -137,7 +137,7 @@ jobs:
           dotnet test desktop/Capri.Desktop.sln -c Release --no-build --verbosity normal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build v0.3 release artifacts
+      - name: Build release artifacts
         shell: pwsh
         run: |
           $mode = "$($env:VALIDATED_PUBLISH_MODE)".Trim()

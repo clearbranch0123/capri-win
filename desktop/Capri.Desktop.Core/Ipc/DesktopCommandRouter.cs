@@ -9,6 +9,10 @@ public interface IDesktopHostActions
     void RequestQuit();
     void TriggerLookRegion();
     void ToggleVoice();
+    void OpenSettings();
+    void OpenAvatarMenu(AvatarMenuSnapshot menu);
+    void OnAvatarBounds(AvatarBoundsSnapshot bounds);
+    void OnAvatarInteraction(AvatarInteractionEvent interaction);
 }
 
 /// <summary>
@@ -121,6 +125,34 @@ public sealed class DesktopCommandRouter
 
             case "voice_toggle":
                 _host.ToggleVoice();
+                return new DesktopCommandResult(true);
+
+            case "open_settings":
+                _host.OpenSettings();
+                return new DesktopCommandResult(true);
+
+            case "open_avatar_menu":
+                if (cmd.AvatarMenu is null)
+                {
+                    return new DesktopCommandResult(false, "invalid_menu_payload");
+                }
+                _host.OpenAvatarMenu(cmd.AvatarMenu);
+                return new DesktopCommandResult(true);
+
+            case "avatar_bounds":
+                if (cmd.Bounds is null)
+                {
+                    return new DesktopCommandResult(false, "invalid_bounds");
+                }
+                _host.OnAvatarBounds(cmd.Bounds);
+                return new DesktopCommandResult(true);
+
+            case "avatar_interaction":
+                if (cmd.Interaction is null)
+                {
+                    return new DesktopCommandResult(false, "invalid_interaction");
+                }
+                _host.OnAvatarInteraction(cmd.Interaction);
                 return new DesktopCommandResult(true);
 
             default:

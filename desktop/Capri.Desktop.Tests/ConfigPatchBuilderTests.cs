@@ -1,5 +1,9 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
 using Capri.Desktop.Core.Config;
+using Capri.Desktop.Core.Ipc;
 using Xunit;
 
 namespace Capri.Desktop.Tests;
@@ -39,5 +43,37 @@ public sealed class ConfigPatchBuilderTests
         Assert.Equal("DEEPSEEK_API_KEY", ConfigPatchBuilder.ProviderSecretKey("deepseek"));
         Assert.Equal("GROQ_API_KEY", ConfigPatchBuilder.ProviderSecretKey("groq"));
         Assert.Equal("GEMINI_API_KEY", ConfigPatchBuilder.ProviderSecretKey("gemini"));
+    }
+
+    [Fact]
+    public async Task AvatarIpcClient_SendConfigSyncAsync_Serializes_AutoPoses_And_AutonomousLife()
+    {
+        var pipeName = $"capri-avatar-test-{Guid.NewGuid():N}";
+        using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.In,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous);
+
+        var acceptTask = server.WaitForConnectionAsync();
+        var client = new AvatarIpcClient(pipeName);
+
+        var sendTask = client.SendConfigSyncAsync(
+            avatarLayer: "topmost",
+            autoAvatarPoses: false,
+            autonomousLifeEnabled: false);
+
+        await acceptTask;
+        using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
+        var line = await reader.ReadLineAsync();
+        var ok = await sendTask;
+        Assert.True(ok);
+        Assert.False(string.IsNullOrWhiteSpace(line));
+
+        using var doc = JsonDocument.Parse(line!);
+        Assert.Equal("config_sync", doc.RootElement.GetProperty("type").GetString());
+        Assert.False(doc.RootElement.GetProperty("auto_avatar_poses").GetBoolean());
+        Assert.False(doc.RootElement.GetProperty("autonomous_life_enabled").GetBoolean());
     }
 }

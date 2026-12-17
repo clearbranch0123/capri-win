@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    CAPRI-WIN v0.3 // Multi-Runtime Windows 11 Release Builder (.NET 10 WPF Host + Zero-Qt Python Brain + Rust Avatar).
+    CAPRI-WIN // Multi-Runtime Windows 11 Release Builder (.NET 10 WPF Host + Zero-Qt Python Brain + Rust Avatar).
 
 .EXAMPLE
     .\packaging\windows\build_v03_release.ps1 -PublishMode both

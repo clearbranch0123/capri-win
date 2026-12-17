@@ -18,7 +18,7 @@ use tiny_skia::{
     PixmapPaint, Point, PremultipliedColorU8, RadialGradient, Rect, SpreadMode, Stroke, Transform,
 };
 
-use crate::physics::{AvatarPhysics2D, PhysicsState};
+use crate::physics::{AvatarPhysics2D, LandingSurface, PhysicsState};
 use crate::protocol::{AvatarLayer, IpcCommand};
 use crate::sprites::{SpriteStore, DEFAULT_TARGET_H, DEFAULT_TARGET_W};
 
@@ -32,7 +32,22 @@ pub enum LocomotionRequest {
         target_x: Option<f64>,
         target_y: Option<f64>,
     },
+    Teleport {
+        target_x: Option<f64>,
+        target_y: Option<f64>,
+    },
+    TeleportWindow,
+    Peek {
+        enabled: Option<bool>,
+    },
     Home,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeleportPhase {
+    None,
+    Dissolve,
+    Materialize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -52,6 +67,14 @@ pub struct AvatarVisualState {
     caption_ticks: u64,
     pub follow_cursor: bool,
     pub pending_locomotion: Option<LocomotionRequest>,
+
+    pub teleport_phase: TeleportPhase,
+    pub teleport_progress: f32,
+    pub teleport_target: Option<(f64, f64, Option<LandingSurface>)>,
+    pub teleport_just_landed: bool,
+    pub peeking: bool,
+    pub peek_side_right: bool,
+    pub pre_peek_pos: Option<(f64, f64)>,
 
     pub tick_count: u64,
     tick_accum: f64,
@@ -117,6 +140,13 @@ impl Default for AvatarVisualState {
             caption_ticks: 0,
             follow_cursor: false,
             pending_locomotion: None,
+            teleport_phase: TeleportPhase::None,
+            teleport_progress: 0.0,
+            teleport_target: None,
+            teleport_just_landed: false,
+            peeking: false,
+            peek_side_right: true,
+            pre_peek_pos: None,
             tick_count: 0,
             tick_accum: 0.0,
             hover_phase: 0.0,
@@ -159,7 +189,7 @@ impl Default for AvatarVisualState {
 }
 
 impl AvatarVisualState {
-    fn next_rand_f32(&mut self) -> f32 {
+    pub fn next_rand_f32(&mut self) -> f32 {
         let mut x = self.rng_state;
         x ^= x >> 12;
         x ^= x << 25;
@@ -172,6 +202,49 @@ impl AvatarVisualState {
     fn next_blink_delay(&mut self) -> i64 {
         // 2.8s to 6.0s at 60Hz ticks
         170 + (self.next_rand_f32() * 190.0) as i64
+    }
+
+    pub fn is_teleporting(&self) -> bool {
+        self.teleport_phase != TeleportPhase::None
+    }
+
+    pub fn start_spawn_materialize(&mut self, sprites: &mut SpriteStore) {
+        if self.reduced_motion {
+            return;
+        }
+        self.teleport_phase = TeleportPhase::Materialize;
+        self.teleport_progress = 0.0;
+        self.trigger_glitch(sprites);
+    }
+
+    pub fn start_teleport(
+        &mut self,
+        tx: f64,
+        ty: f64,
+        target_surface: Option<LandingSurface>,
+        physics: &mut AvatarPhysics2D,
+        sprites: &mut SpriteStore,
+    ) {
+        self.wake_up(sprites);
+        self.peeking = false;
+        self.pre_peek_pos = None;
+        physics.peeking_edge_clamp = false;
+
+        if self.reduced_motion {
+            physics.teleport_land_at(tx, ty, target_surface);
+            self.teleport_target = None;
+            self.teleport_phase = TeleportPhase::None;
+            self.teleport_progress = 0.0;
+            self.teleport_just_landed = true;
+            return;
+        }
+
+        self.trigger_glitch(sprites);
+        self.teleport_target = Some((tx, ty, target_surface));
+        self.teleport_phase = TeleportPhase::Dissolve;
+        self.teleport_progress = 0.0;
+        physics.vx = 0.0;
+        physics.vy = 0.0;
     }
 
     pub fn wake_up(&mut self, sprites: &mut SpriteStore) {
@@ -269,18 +342,41 @@ impl AvatarVisualState {
                         self.follow_cursor = false;
                         self.pending_locomotion = Some(LocomotionRequest::Home);
                     }
-                    "come" | "glide" | "teleport" => {
+                    "come" | "glide" => {
                         self.pending_locomotion = Some(LocomotionRequest::Come {
                             target_x,
                             target_y,
                         });
                     }
+                    "teleport" => {
+                        self.follow_cursor = false;
+                        self.pending_locomotion = Some(LocomotionRequest::Teleport {
+                            target_x,
+                            target_y,
+                        });
+                    }
+                    "teleport_window" => {
+                        self.follow_cursor = false;
+                        self.pending_locomotion = Some(LocomotionRequest::TeleportWindow);
+                    }
+                    "peek" => {
+                        self.follow_cursor = false;
+                        self.pending_locomotion = Some(LocomotionRequest::Peek { enabled });
+                    }
                     "follow" => {
                         self.follow_cursor = enabled.unwrap_or(!self.follow_cursor);
+                        if self.follow_cursor {
+                            self.peeking = false;
+                            self.pre_peek_pos = None;
+                            physics.peeking_edge_clamp = false;
+                        }
                     }
                     "stay" => {
                         self.follow_cursor = false;
                         physics.pinned = enabled.unwrap_or(true);
+                        if !physics.pinned && physics.physics_enabled {
+                            physics.state = PhysicsState::Falling;
+                        }
                     }
                     _ => {}
                 }
@@ -318,6 +414,14 @@ impl AvatarVisualState {
                 if let Some(rm) = reduced_motion {
                     self.reduced_motion = rm;
                     physics.reduced_motion = rm;
+                    if rm && self.is_teleporting() {
+                        if let Some((tx, ty, surf)) = self.teleport_target.take() {
+                            physics.teleport_land_at(tx, ty, surf);
+                            self.teleport_just_landed = true;
+                        }
+                        self.teleport_phase = TeleportPhase::None;
+                        self.teleport_progress = 0.0;
+                    }
                 }
                 if let Some(pe) = physics_enabled {
                     physics.physics_enabled = pe;
@@ -375,6 +479,7 @@ impl AvatarVisualState {
                 state,
                 text,
                 pose,
+                pose_auto,
                 mood,
                 mouth_envelope,
             } => {
@@ -388,11 +493,17 @@ impl AvatarVisualState {
                     self.state = s;
                 }
                 if let Some(p) = pose {
-                    self.pose = p.clone();
-                    if p == "normal" {
-                        self.manual_pose_override = None;
+                    if pose_auto {
+                        if self.manual_pose_override.is_none() {
+                            self.pose = p;
+                        }
                     } else {
-                        self.manual_pose_override = Some(p);
+                        self.pose = p.clone();
+                        if p == "normal" {
+                            self.manual_pose_override = None;
+                        } else {
+                            self.manual_pose_override = Some(p);
+                        }
                     }
                 }
                 if let Some(m) = mood {
@@ -418,6 +529,7 @@ impl AvatarVisualState {
     pub fn needs_high_fps(&self, physics: &AvatarPhysics2D) -> bool {
         !self.power_saver_active
             && (physics.is_animating()
+                || self.is_teleporting()
                 || self.state == "speaking"
                 || self.state == "thinking"
                 || self.state == "listening"
@@ -440,6 +552,29 @@ impl AvatarVisualState {
         }
         let dt_clamped = dt_secs.clamp(0.001, 0.08);
         let dt60 = (dt_clamped * 60.0) as f32;
+
+        match self.teleport_phase {
+            TeleportPhase::Dissolve => {
+                self.teleport_progress = (self.teleport_progress + (dt_clamped as f32) / 0.14).min(1.0);
+                if self.teleport_progress >= 1.0 {
+                    if let Some((tx, ty, surf)) = self.teleport_target.take() {
+                        physics.teleport_land_at(tx, ty, surf);
+                    }
+                    self.teleport_phase = TeleportPhase::Materialize;
+                    self.teleport_progress = 0.0;
+                    self.teleport_just_landed = true;
+                    self.trigger_glitch(sprites);
+                }
+            }
+            TeleportPhase::Materialize => {
+                self.teleport_progress = (self.teleport_progress + (dt_clamped as f32) / 0.18).min(1.0);
+                if self.teleport_progress >= 1.0 {
+                    self.teleport_phase = TeleportPhase::None;
+                    self.teleport_progress = 0.0;
+                }
+            }
+            TeleportPhase::None => {}
+        }
 
         if !self.reduced_motion {
             let phase_step = if self.pose == "sleep" { 0.024 } else { 0.048 };
@@ -557,11 +692,15 @@ impl AvatarVisualState {
             }
         }
 
-        // Ambient cyberpunk micro-glitch every ~18-36s
-        if !self.reduced_motion && self.pose == "normal" && !self.glitch_active {
+        // Ambient cyberpunk micro-glitch every ~22-42s (subtle, zero unsolicited movement)
+        if self.autonomous_life_enabled
+            && !self.reduced_motion
+            && self.pose == "normal"
+            && !self.glitch_active
+        {
             self.ambient_glitch_timer -= step_ticks as i64;
             if self.ambient_glitch_timer <= 0 {
-                self.ambient_glitch_timer = 60 * (18 + (self.next_rand_f32() * 18.0) as i64);
+                self.ambient_glitch_timer = 60 * (22 + (self.next_rand_f32() * 20.0) as i64);
                 self.trigger_glitch(sprites);
             }
         }
@@ -570,32 +709,36 @@ impl AvatarVisualState {
             self.dance_burst_ticks = self.dance_burst_ticks.saturating_sub(step_ticks);
         }
 
-        // Subtle autonomous life (playful glitch / micro-hop / short dance burst) when idle and unpinned
+        if self.pose == "perch_music"
+            && self.manual_pose_override.is_none()
+            && (!physics.perched || !self.auto_poses_enabled)
+        {
+            self.pose = "normal".to_string();
+        }
+
+        // Calm in-place holographic presence: subtle ambient aura shimmer & blink-glitch
+        // without ever moving, hopping, or teleporting across the user's screen uninvited.
         if self.autonomous_life_enabled
             && !self.reduced_motion
             && self.state == "idle"
             && physics.state == PhysicsState::Idle
-            && !physics.pinned
+            && !self.peeking
+            && !self.is_teleporting()
             && self.pose == "normal"
             && self.manual_pose_override.is_none()
             && !self.focus_active
         {
             self.auto_life_timer -= step_ticks as i64;
             if self.auto_life_timer <= 0 {
-                self.auto_life_timer = 60 * (22 + (self.next_rand_f32() * 24.0) as i64);
+                self.auto_life_timer = 60 * (28 + (self.next_rand_f32() * 22.0) as i64);
                 let roll = self.next_rand_f32();
-                if roll < 0.40 {
-                    // Playful bouncy micro-hop with landing holo-ripple
-                    physics.scale_x = 1.09;
-                    physics.scale_y = 0.91;
-                    physics.impact_ripple = 0.85;
-                } else if roll < 0.72 {
-                    // Quick holographic glitch shift
-                    physics.impact_ripple = 0.65;
-                    self.trigger_glitch(sprites);
+                if roll < 0.55 {
+                    physics.impact_ripple = physics.impact_ripple.max(0.45);
                 } else {
-                    // Short 1.8s playful dance burst
-                    self.dance_burst_ticks = 60 + 48;
+                    self.blink_active = true;
+                    self.blink_frame = 0;
+                    self.blink_is_glitch = true;
+                    physics.impact_ripple = physics.impact_ripple.max(0.32);
                 }
             }
         }
@@ -605,6 +748,7 @@ impl AvatarVisualState {
             && self.state == "idle"
             && physics.state == PhysicsState::Idle
             && self.manual_pose_override.is_none()
+            && !self.peeking
             && !physics.perched
         {
             self.idle_ticks += step_ticks;
@@ -674,7 +818,10 @@ impl AvatarRenderer {
                     ("dance", 3u64, false, false)
                 } else if visual.pose == "sleep" {
                     ("sleep", 8u64, false, false)
-                } else if visual.pose == "perch_music" {
+                } else if visual.pose == "perch_music"
+                    && (physics.perched
+                        || visual.manual_pose_override.as_deref() == Some("perch_music"))
+                {
                     ("perch_music", 4u64, false, false)
                 } else if visual.pose == "perch"
                     || (physics.perched && visual.manual_pose_override.is_none())
@@ -715,13 +862,33 @@ impl AvatarRenderer {
         } else {
             visual.audio_energy.clamp(0.0, 1.0)
         };
+        let (tele_opacity, tele_jitter_x, tele_scale_y_mul) = match visual.teleport_phase {
+            TeleportPhase::Dissolve => {
+                let k = (1.0 - visual.teleport_progress).clamp(0.0, 1.0);
+                (
+                    k,
+                    (visual.hover_phase * 22.0).sin() * (1.0 - k) * 9.0,
+                    1.0 + (1.0 - k) * 0.12,
+                )
+            }
+            TeleportPhase::Materialize => {
+                let k = visual.teleport_progress.clamp(0.0, 1.0);
+                (
+                    k,
+                    (visual.hover_phase * 18.0).sin() * (1.0 - k) * 7.0,
+                    0.88 + 0.12 * k,
+                )
+            }
+            TeleportPhase::None => (1.0, 0.0, 1.0),
+        };
+
         let rx = 66.0 + audio_e * 22.0;
         let ry = 15.0 + audio_e * 5.0;
-        let glow_alpha = (base_alpha as f32 + audio_e * 72.0).min(195.0) as u8;
+        let glow_alpha = ((base_alpha as f32 + audio_e * 72.0).min(195.0) * tele_opacity) as u8;
 
-        if !is_perched_pose {
+        if !is_perched_pose && glow_alpha > 2 {
             draw_radial_aura_glow(pixmap, cx, aura_cy, rx, ry, ar, ag, ab, glow_alpha);
-            if !visual.reduced_motion {
+            if !visual.reduced_motion && tele_opacity > 0.25 {
                 draw_holo_motes(pixmap, cx, aura_cy, rx * 0.72, &visual.motes, ar, ag, ab);
             }
         }
@@ -806,12 +973,14 @@ impl AvatarRenderer {
 
         let hover_y = if visual.reduced_motion || phys_active || is_perched_pose {
             0.0
+        } else if visual.pose == "sleep" {
+            visual.hover_phase.sin() * 2.0
         } else {
-            let amp = if visual.pose == "sleep" { 2.0 } else { 5.0 };
-            visual.hover_phase.sin() * amp
+            // Dual-harmonic gentle breathing levitation (feels organic, not robotic sine)
+            visual.hover_phase.sin() * 4.2 + (visual.hover_phase * 0.43).sin() * 1.1
         };
 
-        let draw_x = (w - DEFAULT_TARGET_W as f32) * 0.5;
+        let draw_x = (w - DEFAULT_TARGET_W as f32) * 0.5 + tele_jitter_x;
         let base_char_y = (h - DEFAULT_TARGET_H as f32 - 6.0).max(72.0);
         let draw_y = (base_char_y
             + hover_y
@@ -836,7 +1005,7 @@ impl AvatarRenderer {
         let sy = if visual.reduced_motion {
             1.0
         } else {
-            physics.scale_y as f32
+            (physics.scale_y as f32) * tele_scale_y_mul
         };
         let total_tilt = if visual.reduced_motion || physics.state == PhysicsState::Grabbed {
             0.0
@@ -849,7 +1018,7 @@ impl AvatarRenderer {
             .post_translate(pivot_x, pivot_y);
 
         let paint = PixmapPaint {
-            opacity: 1.0,
+            opacity: tele_opacity.clamp(0.0, 1.0),
             blend_mode: BlendMode::SourceOver,
             quality: FilterQuality::Bilinear,
         };
@@ -922,10 +1091,11 @@ impl AvatarRenderer {
             }
         }
 
-        // 3c. Chromatic RGB cyberpunk glitch scanlines on WallSplat / glitch / thinking
+        // 3c. Chromatic RGB cyberpunk glitch scanlines on WallSplat / glitch / thinking / teleport
         if !visual.reduced_motion
             && (physics.state == PhysicsState::WallSplat
                 || visual.glitch_active
+                || visual.is_teleporting()
                 || visual.state == "thinking")
         {
             let phase = visual.tick_count % 7;
@@ -1354,5 +1524,169 @@ mod tests {
         visual.power_saver_active = true;
         renderer.render(&mut pm, &visual, &physics, &mut sprites);
         assert!(pm.pixels().iter().all(|p| p.alpha() == 0));
+    }
+
+    #[test]
+    fn teleport_transitions_through_dissolve_jump_and_materialize() {
+        let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("capri")
+            .join("assets")
+            .join("sprites_v2");
+        let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
+        let mut visual = AvatarVisualState::default();
+        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+
+        visual.start_teleport(640.0, 320.0, None, &mut physics, &mut sprites);
+        assert_eq!(visual.teleport_phase, TeleportPhase::Dissolve);
+        assert!(!visual.teleport_just_landed);
+        assert!((physics.x - 100.0).abs() < 0.01);
+
+        // Advance through Dissolve (~0.14s)
+        for _ in 0..10 {
+            visual.tick(0.02, &mut sprites, &mut physics);
+        }
+        assert_eq!(visual.teleport_phase, TeleportPhase::Materialize);
+        assert!(visual.teleport_just_landed);
+        assert!((physics.x - 640.0).abs() < 0.01);
+        assert!((physics.y - 320.0).abs() < 0.01);
+        assert_eq!(physics.state, PhysicsState::Landing);
+
+        // Advance through Materialize (~0.18s)
+        for _ in 0..12 {
+            visual.tick(0.02, &mut sprites, &mut physics);
+        }
+        assert_eq!(visual.teleport_phase, TeleportPhase::None);
+
+        // Reduced motion jumps immediately
+        visual.teleport_just_landed = false;
+        visual.reduced_motion = true;
+        visual.start_teleport(250.0, 180.0, None, &mut physics, &mut sprites);
+        assert_eq!(visual.teleport_phase, TeleportPhase::None);
+        assert!(visual.teleport_just_landed);
+        assert!((physics.x - 250.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn auto_pose_respects_manual_override_and_clears_on_unperch() {
+        let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("capri")
+            .join("assets")
+            .join("sprites_v2");
+        let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
+        let mut visual = AvatarVisualState::default();
+        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+
+        // 1. Auto perch_music sets pose without manual_pose_override
+        physics.perched = true;
+        visual.auto_poses_enabled = true;
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: None,
+                text: None,
+                pose: Some("perch_music".to_string()),
+                pose_auto: true,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert_eq!(visual.pose, "perch_music");
+        assert!(visual.manual_pose_override.is_none());
+
+        // 2. Unperching clears auto perch_music on tick
+        physics.perched = false;
+        visual.tick(0.02, &mut sprites, &mut physics);
+        assert_eq!(visual.pose, "normal");
+
+        // 3. Re-engaging auto perch_music while perched, then turning off auto_poses_enabled clears it
+        physics.perched = true;
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: None,
+                text: None,
+                pose: Some("perch_music".to_string()),
+                pose_auto: true,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert_eq!(visual.pose, "perch_music");
+        visual.auto_poses_enabled = false;
+        visual.tick(0.02, &mut sprites, &mut physics);
+        assert_eq!(visual.pose, "normal");
+
+        // 4. Manual pose override protects against subsequent auto pose updates
+        visual.auto_poses_enabled = true;
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: None,
+                text: None,
+                pose: Some("dance".to_string()),
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert_eq!(visual.pose, "dance");
+        assert_eq!(visual.manual_pose_override.as_deref(), Some("dance"));
+
+        for auto_pose in ["perch_music", "normal"] {
+            visual.apply_ipc(
+                IpcCommand::StateUpdate {
+                    state: None,
+                    text: None,
+                    pose: Some(auto_pose.to_string()),
+                    pose_auto: true,
+                    mood: None,
+                    mouth_envelope: None,
+                },
+                &mut sprites,
+                &mut physics,
+            );
+            assert_eq!(visual.pose, "dance");
+            assert_eq!(visual.manual_pose_override.as_deref(), Some("dance"));
+        }
+    }
+
+    #[test]
+    fn autonomous_life_stays_calm_in_place_without_random_locomotion() {
+        let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("capri")
+            .join("assets")
+            .join("sprites_v2");
+        let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
+        let mut visual = AvatarVisualState::default();
+        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+        visual.autonomous_life_enabled = true;
+
+        let mut saw_micro_life = false;
+        // Simulate 65 seconds at 30Hz
+        for _ in 0..(65 * 30) {
+            visual.tick(1.0 / 30.0, &mut sprites, &mut physics);
+            assert!(
+                visual.pending_locomotion.is_none(),
+                "Autonomous life must never trigger unsolicited locomotion"
+            );
+            assert_eq!(
+                physics.state,
+                PhysicsState::Idle,
+                "Autonomous life must never launch random floor hops"
+            );
+            if visual.glitch_active || visual.blink_active || physics.impact_ripple > 0.05 {
+                saw_micro_life = true;
+            }
+        }
+        assert!(saw_micro_life, "Calm micro-life (blinks/glitches/aura pulse) should run");
     }
 }

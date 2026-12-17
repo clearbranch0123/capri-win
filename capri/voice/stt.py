@@ -79,7 +79,15 @@ else:
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(ROOT_DIR / ".env")
+try:
+    from ..core.config import get_user_config_dir
+
+    _user_env = get_user_config_dir() / ".env"
+    if _user_env.exists():
+        load_dotenv(_user_env, override=False)
+except Exception:
+    pass
+load_dotenv(ROOT_DIR / ".env", override=False)
 
 if TYPE_CHECKING:
     from ..core.config import VoiceConfig
@@ -155,6 +163,9 @@ class PushToTalkRecorder:
         return np.concatenate(self.frames, axis=0).flatten()
 
 
+_WHISPER_MODEL_CACHE: dict[tuple[str, str, str], object] = {}
+
+
 class SpeechRecognizer:
     def __init__(self, config: VoiceConfig):
         self.config = config
@@ -178,22 +189,36 @@ class SpeechRecognizer:
                 pass
         return kwargs
 
-    def _get_model(self):
+    def _get_model(self, *, local_files_only: bool = False):
         if self._model is None:
+            cache_key = (
+                str(self.config.stt_model_size),
+                str(self.config.stt_device),
+                str(self.config.stt_compute_type),
+            )
+            cached = _WHISPER_MODEL_CACHE.get(cache_key)
+            if cached is not None:
+                self._model = cached
+                return self._model
             from faster_whisper import WhisperModel
             try:
                 self._model = WhisperModel(
                     self.config.stt_model_size,
                     device=self.config.stt_device,
                     compute_type=self.config.stt_compute_type,
+                    local_files_only=local_files_only,
                 )
             except Exception as e:
+                if local_files_only:
+                    raise
                 print(f"[STT Warning] Ошибка инициализации на {self.config.stt_device}: {e}. Переключаюсь на CPU.")
                 self._model = WhisperModel(
                     self.config.stt_model_size,
                     device="cpu",
                     compute_type="int8",
+                    local_files_only=local_files_only,
                 )
+            _WHISPER_MODEL_CACHE[cache_key] = self._model
         return self._model
 
     def record_audio(
@@ -275,11 +300,11 @@ class SpeechRecognizer:
         if max_amp < 0.008:
             return ""
 
-        groq_api_key = os.getenv("GROQ_API_KEY", "")
-        if not groq_api_key and hasattr(self.config, "groq_api_key"):
-            groq_api_key = getattr(self.config, "groq_api_key", "")
+        stt_mode = str(getattr(self.config, "stt_mode", "groq") or "groq").strip().lower()
+        groq_api_key = (os.getenv("GROQ_API_KEY", "") or getattr(self.config, "groq_api_key", "") or "").strip()
+        groq_err: Optional[str] = None
 
-        if groq_api_key:
+        if stt_mode != "local" and groq_api_key:
             try:
                 from openai import AsyncOpenAI
 
@@ -316,12 +341,34 @@ class SpeechRecognizer:
                     return ""
                 if text:
                     return text
-            except Exception:
-                pass
+            except Exception as exc:
+                groq_err = str(exc)
 
-        # Резервный локальный faster-whisper
+        if stt_mode != "local":
+            # Fast cached local check only — never stall 30s downloading HuggingFace weights
+            try:
+                model = self._get_model(local_files_only=True)
+                segments, _ = await asyncio.to_thread(
+                    model.transcribe,
+                    audio,
+                    language=self.config.stt_language,
+                    beam_size=5,
+                    vad_filter=True,
+                    initial_prompt="Капри",
+                )
+                return " ".join([seg.text.strip() for seg in segments]).strip()
+            except Exception:
+                if groq_err:
+                    raise RuntimeError(
+                        f"Groq STT не ответил ({groq_err}), а локальная модель Whisper не скачана."
+                    )
+                raise RuntimeError(
+                    "Для голосового ввода добавь GROQ_API_KEY в Настройках или переключи STT Mode на local."
+                )
+
+        # Резервный локальный faster-whisper (explicit local mode)
         try:
-            model = self._get_model()
+            model = self._get_model(local_files_only=False)
             segments, _ = await asyncio.to_thread(
                 model.transcribe,
                 audio,
@@ -332,8 +379,8 @@ class SpeechRecognizer:
             )
             text = " ".join([seg.text.strip() for seg in segments]).strip()
             return text
-        except Exception:
-            return ""
+        except Exception as exc:
+            raise RuntimeError(f"Ошибка локального STT (faster-whisper): {exc}") from exc
 
     async def transcribe_file(self, file_path: str) -> str:
         with open(file_path, "rb") as f:

@@ -19,7 +19,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP,
     HDC, HGDIOBJ,
 };
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::System::Threading::{
     CreateWaitableTimerExW, SetWaitableTimer, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
     TIMER_ALL_ACCESS,
@@ -44,14 +44,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE,
 };
 
-use crate::physics::{AvatarPhysics2D, LandingSurface, MonitorWorkArea, PhysicsState};
+use crate::physics::{AvatarPhysics2D, LandingSurface, MonitorWorkArea, PhysicsState, SurfaceKind};
 use crate::protocol::{AvatarLayer, IpcCommand};
 use crate::renderer::{rgba_to_bgra_into, AvatarRenderer, AvatarVisualState, LocomotionRequest, CANVAS_H, CANVAS_W};
 use crate::sprites::SpriteStore;
-use crate::win32_ipc::send_cyberdeck_command;
+use crate::win32_ipc::{send_cyberdeck_command, DesktopEventSender};
 use crate::win32_shelves::{
-    enumerate_monitors, enumerate_window_shelves, get_primary_work_area, is_parent_alive,
-    query_single_window_shelf, query_windows_game_mode, work_area_for_point,
+    dpi_scale_for_point, enumerate_monitors, enumerate_window_shelves, get_primary_work_area,
+    is_parent_alive, query_single_window_shelf, query_windows_game_mode, work_area_for_point,
 };
 
 pub const WM_APP_IPC: u32 = WM_APP + 1;
@@ -75,6 +75,9 @@ const CMD_QUICK_ASK: u32 = 1002;
 const CMD_OPEN_RELIC: u32 = 1003;
 const CMD_VOICE: u32 = 1004;
 const CMD_REGION: u32 = 1005;
+const CMD_TELEPORT_WINDOW: u32 = 1006;
+const CMD_TOGGLE_PEEK: u32 = 1007;
+const CMD_OPEN_SETTINGS: u32 = 1008;
 const CMD_POSE_NORMAL: u32 = 1010;
 const CMD_POSE_PERCH: u32 = 1011;
 const CMD_POSE_PERCH_MUSIC: u32 = 1012;
@@ -94,6 +97,31 @@ fn to_wide_null(s: &str) -> Vec<u16> {
     let mut v: Vec<u16> = s.encode_utf16().collect();
     v.push(0);
     v
+}
+
+unsafe fn enable_win32_dark_menus(hwnd: HWND) {
+    let lib_name = to_wide_null("uxtheme.dll");
+    let uxtheme = LoadLibraryW(lib_name.as_ptr());
+    if uxtheme.is_null() {
+        return;
+    }
+    type SetPreferredAppModeFn = unsafe extern "system" fn(i32) -> i32;
+    type AllowDarkModeForWindowFn = unsafe extern "system" fn(HWND, i32) -> i32;
+    type FlushMenuThemesFn = unsafe extern "system" fn();
+
+    if let Some(proc_addr) = GetProcAddress(uxtheme, 135usize as *const u8) {
+        let f: SetPreferredAppModeFn = std::mem::transmute::<_, SetPreferredAppModeFn>(proc_addr);
+        f(2);
+    }
+    if let Some(proc_addr) = GetProcAddress(uxtheme, 133usize as *const u8) {
+        let f: AllowDarkModeForWindowFn =
+            std::mem::transmute::<_, AllowDarkModeForWindowFn>(proc_addr);
+        f(hwnd, 1);
+    }
+    if let Some(proc_addr) = GetProcAddress(uxtheme, 136usize as *const u8) {
+        let f: FlushMenuThemesFn = std::mem::transmute::<_, FlushMenuThemesFn>(proc_addr);
+        f();
+    }
 }
 
 struct DibSurface {
@@ -187,6 +215,9 @@ struct OverlayApp {
     probe_rx: Receiver<ProbeEvent>,
     perched_hwnd_shared: Arc<AtomicIsize>,
     cyberdeck_pipe: String,
+    desktop_tx: DesktopEventSender,
+    last_bounds_sent_at: Instant,
+    last_bounds_sig: (i32, i32, i32, i32, i32, i32, i32, bool, u8),
 
     epoch: Instant,
     dragging: bool,
@@ -275,9 +306,289 @@ impl OverlayApp {
         self.work_area = work_area_for_point(cx, cy);
     }
 
+    fn avatar_state_code_and_wire(&self) -> (u8, &'static str) {
+        if self.visual.is_teleporting() {
+            (7, "teleporting")
+        } else if self.visual.peeking {
+            (8, "peeking")
+        } else {
+            match self.physics.state {
+                PhysicsState::Idle => (1, "idle"),
+                PhysicsState::Grabbed => (2, "grabbed"),
+                PhysicsState::Falling => (3, "falling"),
+                PhysicsState::Landing => (4, "landing"),
+                PhysicsState::WallSplat => (5, "wall_splat"),
+                PhysicsState::Gliding => (6, "gliding"),
+            }
+        }
+    }
+
+    fn emit_interaction(&self, kind: &str, intensity: Option<f64>) {
+        let line = match intensity {
+            Some(v) if v.is_finite() => format!(
+                r#"{{"v":1,"cmd":"avatar_interaction","interaction":"{kind}","intensity":{:.3}}}"#,
+                v.max(0.0)
+            ),
+            _ => format!(r#"{{"v":1,"cmd":"avatar_interaction","interaction":"{kind}"}}"#),
+        };
+        self.desktop_tx.try_send_line(line);
+    }
+
+    fn maybe_emit_bounds(&mut self, force: bool) {
+        let (code, state_wire) = self.avatar_state_code_and_wire();
+        let x = self.physics.x.round() as i32;
+        let y = self.physics.y.round() as i32;
+        let wl = self.work_area.left.round() as i32;
+        let wt = self.work_area.top.round() as i32;
+        let ww = (self.work_area.width.round() as i32).max(1);
+        let wh = (self.work_area.height.round() as i32).max(1);
+        let cx = self.physics.x + CANVAS_W as f64 * 0.5;
+        let cy = self.physics.y + CANVAS_H as f64 * 0.5;
+        let dpi_scale = dpi_scale_for_point(cx, cy);
+        let dpi_pct = (dpi_scale * 100.0).round() as i32;
+        let sig = (x, y, wl, wt, ww, wh, dpi_pct, self.physics.perched, code);
+        if !force && (sig == self.last_bounds_sig || self.last_bounds_sent_at.elapsed() < Duration::from_millis(80)) {
+            return;
+        }
+        self.last_bounds_sig = sig;
+        self.last_bounds_sent_at = Instant::now();
+        let perched_str = if self.physics.perched { "true" } else { "false" };
+        let line = format!(
+            r#"{{"v":1,"cmd":"avatar_bounds","x":{x},"y":{y},"width":{w},"height":{h},"work_left":{wl},"work_top":{wt},"work_width":{ww},"work_height":{wh},"avatar_state":"{state_wire}","perched":{perched_str},"dpi_scale":{dpi_scale:.3}}}"#,
+            w = CANVAS_W,
+            h = CANVAS_H,
+        );
+        self.desktop_tx.try_send_line(line);
+    }
+
+    fn emit_open_avatar_menu(&self) {
+        let mut pt = POINT { x: 0, y: 0 };
+        unsafe {
+            GetCursorPos(&mut pt);
+        }
+        let area = work_area_for_point(pt.x as f64, pt.y as f64);
+        let dpi_scale = dpi_scale_for_point(pt.x as f64, pt.y as f64);
+        let wl = area.left.round() as i32;
+        let wt = area.top.round() as i32;
+        let ww = (area.width.round() as i32).max(1);
+        let wh = (area.height.round() as i32).max(1);
+        let pose = match self.visual.pose.as_str() {
+            "normal" | "perch" | "perch_music" | "dance" | "sleep" => self.visual.pose.as_str(),
+            _ => "normal",
+        };
+        let layer = self.visual.avatar_layer.as_str();
+        let b = |v: bool| if v { "true" } else { "false" };
+        let line = format!(
+            r#"{{"v":1,"cmd":"open_avatar_menu","x":{x},"y":{y},"work_left":{wl},"work_top":{wt},"work_width":{ww},"work_height":{wh},"dpi_scale":{dpi_scale:.3},"pinned":{pin},"physics_enabled":{phys},"autonomous_life":{auto_l},"game_mode":{gm},"peeking":{pk},"pose":"{pose}","avatar_layer":"{layer}"}}"#,
+            x = pt.x,
+            y = pt.y,
+            pin = b(self.physics.pinned),
+            phys = b(self.physics.physics_enabled),
+            auto_l = b(self.visual.autonomous_life_enabled),
+            gm = b(self.visual.power_saver_active),
+            pk = b(self.visual.peeking),
+        );
+        self.desktop_tx.try_send_line(line);
+    }
+
+    fn clear_peek_if_active(&mut self) {
+        if self.visual.peeking {
+            self.visual.peeking = false;
+            self.visual.pre_peek_pos = None;
+            self.physics.peeking_edge_clamp = false;
+            self.emit_interaction("peek_out", Some(1.0));
+            self.maybe_emit_bounds(true);
+        } else {
+            self.visual.pre_peek_pos = None;
+            self.physics.peeking_edge_clamp = false;
+        }
+    }
+
+    fn execute_teleport_window(&mut self) {
+        self.clear_peek_if_active();
+        self.visual.follow_cursor = false;
+        let cur_hwnd = self
+            .physics
+            .active_surface
+            .as_ref()
+            .filter(|s| s.kind == SurfaceKind::WindowTop)
+            .map(|s| s.hwnd)
+            .unwrap_or(0);
+        let cur_x = self.physics.x;
+        let cur_y = self.physics.y;
+
+        let candidates: Vec<&LandingSurface> = self
+            .shelves
+            .iter()
+            .filter(|s| {
+                if s.kind != SurfaceKind::WindowTop || (cur_hwnd != 0 && s.hwnd == cur_hwnd) {
+                    return false;
+                }
+                if (s.x_max - s.x_min) < 180.0 {
+                    return false;
+                }
+                let cand_x = s.clamp_avatar_x(
+                    s.x_min + (s.x_max - s.x_min - CANVAS_W as f64) * 0.5,
+                    CANVAS_W as f64,
+                );
+                let cand_area = work_area_for_point(s.x_min + (s.x_max - s.x_min) * 0.5, s.y);
+                if s.y < cand_area.top + 48.0 || s.y > cand_area.bottom() - 120.0 {
+                    return false;
+                }
+                let cand_y = self.physics.y_for_surface(s, cand_area);
+                let dist = ((cand_x - cur_x).powi(2) + (cand_y - cur_y).powi(2)).sqrt();
+                dist >= 120.0
+            })
+            .collect();
+
+        if !candidates.is_empty() {
+            let pick = ((self.visual.next_rand_f32() * candidates.len() as f32) as usize)
+                .min(candidates.len() - 1);
+            let shelf = candidates[pick].clone();
+            let target_area = work_area_for_point(
+                shelf.x_min + (shelf.x_max - shelf.x_min) * 0.5,
+                shelf.y,
+            );
+            let tx = shelf.clamp_avatar_x(
+                shelf.x_min + (shelf.x_max - shelf.x_min - CANVAS_W as f64) * 0.5,
+                CANVAS_W as f64,
+            );
+            let ty = self.physics.y_for_surface(&shelf, target_area);
+            self.work_area = target_area;
+            self.visual.start_teleport(
+                tx,
+                ty,
+                Some(shelf),
+                &mut self.physics,
+                &mut self.sprites,
+            );
+            return;
+        }
+
+        // No real open windows available: never teleport into empty mid-air.
+        if cur_hwnd != 0 {
+            let (hx, hy) = self.physics.home_position(self.work_area);
+            self.visual.start_teleport(
+                hx,
+                hy,
+                None,
+                &mut self.physics,
+                &mut self.sprites,
+            );
+        } else {
+            self.visual.trigger_glitch(&mut self.sprites);
+            self.physics.impact_ripple = 0.75;
+            self.physics.scale_x = 1.08;
+            self.physics.scale_y = 0.92;
+        }
+    }
+
+    fn execute_peek(&mut self, desired: Option<bool>) {
+        let target_peek = desired.unwrap_or(!self.visual.peeking);
+        if target_peek == self.visual.peeking {
+            return;
+        }
+        if target_peek {
+            self.visual.wake_up(&mut self.sprites);
+            self.visual.follow_cursor = false;
+            self.visual.pre_peek_pos = Some((self.physics.x, self.physics.y));
+            let center_x = self.physics.x + CANVAS_W as f64 * 0.5;
+            let dist_left = (center_x - self.work_area.left).abs();
+            let dist_right = (self.work_area.right() - center_x).abs();
+            self.visual.peek_side_right = dist_right <= dist_left;
+
+            let tx = if self.visual.peek_side_right {
+                self.work_area.right() - (CANVAS_W as f64) * 0.55
+            } else {
+                self.work_area.left - (CANVAS_W as f64) * 0.45
+            };
+            let min_y = self.work_area.top + 24.0;
+            let max_y = (self.work_area.bottom() - CANVAS_H as f64 + 10.0).max(min_y);
+            let ty = self.physics.y.clamp(min_y, max_y);
+
+            self.visual.peeking = true;
+            self.physics.glide_to(tx, ty);
+            self.physics.peeking_edge_clamp = true;
+            self.physics.pinned = true;
+            self.emit_interaction("peek_in", Some(1.0));
+            self.maybe_emit_bounds(true);
+        } else {
+            self.visual.peeking = false;
+            self.visual.follow_cursor = false;
+            self.physics.peeking_edge_clamp = false;
+            self.physics.pinned = false;
+            let (tx, ty) = self
+                .visual
+                .pre_peek_pos
+                .take()
+                .unwrap_or_else(|| self.physics.home_position(self.work_area));
+            self.physics.glide_to(tx, ty);
+            self.emit_interaction("peek_out", Some(1.0));
+            self.maybe_emit_bounds(true);
+        }
+    }
+
+    fn process_pending_locomotion(&mut self) {
+        while let Some(req) = self.visual.pending_locomotion.take() {
+            match req {
+                LocomotionRequest::Home => {
+                    self.clear_peek_if_active();
+                    let (hx, hy) = self.physics.home_position(self.work_area);
+                    self.physics.glide_to(hx, hy);
+                }
+                LocomotionRequest::Come { target_x, target_y } => {
+                    self.clear_peek_if_active();
+                    let mut pt = POINT { x: 0, y: 0 };
+                    unsafe {
+                        GetCursorPos(&mut pt);
+                    }
+                    let tx = target_x.unwrap_or(pt.x as f64 - CANVAS_W as f64 * 0.5);
+                    let ty = target_y.unwrap_or(pt.y as f64 - CANVAS_H as f64 * 0.5);
+                    self.work_area = work_area_for_point(
+                        tx + CANVAS_W as f64 * 0.5,
+                        ty + CANVAS_H as f64 * 0.5,
+                    );
+                    self.physics.glide_to(tx, ty);
+                }
+                LocomotionRequest::Teleport { target_x, target_y } => {
+                    self.clear_peek_if_active();
+                    let mut pt = POINT { x: 0, y: 0 };
+                    unsafe {
+                        GetCursorPos(&mut pt);
+                    }
+                    let raw_x = target_x.unwrap_or(pt.x as f64 - CANVAS_W as f64 * 0.5);
+                    let raw_y = target_y.unwrap_or(pt.y as f64 - CANVAS_H as f64 * 0.5);
+                    let area = work_area_for_point(
+                        raw_x + CANVAS_W as f64 * 0.5,
+                        raw_y + CANVAS_H as f64 * 0.5,
+                    );
+                    self.work_area = area;
+                    let min_x = area.left - self.physics.cfg.edge_pad_x;
+                    let max_x = (area.right() - CANVAS_W as f64 + self.physics.cfg.edge_pad_x).max(min_x);
+                    let min_y = area.top - self.physics.cfg.edge_pad_top;
+                    let max_y = (area.bottom() - CANVAS_H as f64 + 14.0).max(min_y);
+                    self.visual.start_teleport(
+                        raw_x.clamp(min_x, max_x),
+                        raw_y.clamp(min_y, max_y),
+                        None,
+                        &mut self.physics,
+                        &mut self.sprites,
+                    );
+                }
+                LocomotionRequest::TeleportWindow => {
+                    self.execute_teleport_window();
+                }
+                LocomotionRequest::Peek { enabled } => {
+                    self.execute_peek(enabled);
+                }
+            }
+        }
+    }
+
     fn drain_ipc(&mut self) -> bool {
         let mut should_quit = false;
         while let Ok(cmd) = self.ipc_rx.try_recv() {
+            let was_peeking = self.visual.peeking;
             let (q, layer_changed) =
                 self.visual
                     .apply_ipc(cmd, &mut self.sprites, &mut self.physics);
@@ -287,23 +598,11 @@ impl OverlayApp {
             if layer_changed {
                 self.apply_layer(self.visual.avatar_layer);
             }
-            if let Some(req) = self.visual.pending_locomotion.take() {
-                match req {
-                    LocomotionRequest::Home => {
-                        let (hx, hy) = self.physics.home_position(self.work_area);
-                        self.physics.glide_to(hx, hy);
-                    }
-                    LocomotionRequest::Come { target_x, target_y } => {
-                        let mut pt = POINT { x: 0, y: 0 };
-                        unsafe {
-                            GetCursorPos(&mut pt);
-                        }
-                        let tx = target_x.unwrap_or(pt.x as f64 - CANVAS_W as f64 * 0.5);
-                        let ty = target_y.unwrap_or(pt.y as f64 - CANVAS_H as f64 * 0.5);
-                        self.physics.glide_to(tx, ty);
-                    }
-                }
+            if was_peeking && !self.visual.peeking && self.visual.pending_locomotion.is_none() {
+                self.emit_interaction("peek_out", Some(1.0));
+                self.maybe_emit_bounds(true);
             }
+            self.process_pending_locomotion();
         }
         self.sync_click_through(self.visual.power_saver_active);
         should_quit
@@ -388,11 +687,24 @@ impl OverlayApp {
         }
 
         let ev = self.physics.step(dt, self.work_area, &self.shelves);
-        if ev.wall_hit && !self.visual.reduced_motion {
-            self.visual.trigger_glitch(&mut self.sprites);
+        if ev.wall_hit {
+            if !self.visual.reduced_motion {
+                self.visual.trigger_glitch(&mut self.sprites);
+            }
+            let intensity = (self.physics.vx.abs() / self.physics.cfg.max_throw_speed).clamp(0.1, 1.0);
+            self.emit_interaction("wall_hit", Some(intensity));
         }
         self.sync_perched_hwnd_atomic();
         self.visual.tick(dt, &mut self.sprites, &mut self.physics);
+        self.process_pending_locomotion();
+        if self.visual.teleport_just_landed {
+            self.visual.teleport_just_landed = false;
+            self.sync_perched_hwnd_atomic();
+            self.emit_interaction("teleport", Some(1.0));
+            self.maybe_emit_bounds(true);
+        } else {
+            self.maybe_emit_bounds(false);
+        }
         self.present_frame();
         false
     }
@@ -450,12 +762,15 @@ impl OverlayApp {
                 AppendMenuW(m, MF_SEPARATOR, 0, null());
             };
 
-            add_item(menu, CMD_OPEN_CHAT, tr("Открыть чат", "Open Chat"), false);
-            add_item(menu, CMD_QUICK_ASK, tr("Вопрос (Quick Ask)", "Quick Ask"), false);
-            add_item(menu, CMD_OPEN_RELIC, tr("Релик HUD", "Relic HUD"), false);
-            add_sep(menu);
+            add_item(menu, CMD_QUICK_ASK, tr("Написать Капри", "Quick Chat"), false);
+            add_item(menu, CMD_OPEN_CHAT, tr("Открыть Cyberdeck", "Open Cyberdeck"), false);
             add_item(menu, CMD_VOICE, tr("Голос", "Voice"), false);
-            add_item(menu, CMD_REGION, tr("Область экрана", "Screen Region"), false);
+            add_item(menu, CMD_REGION, tr("Область экрана (Snip)", "Screen Snip"), false);
+            add_sep(menu);
+            add_item(menu, CMD_TELEPORT_WINDOW, tr("Телепорт на окно", "Teleport to Window"), false);
+            add_item(menu, CMD_TOGGLE_PEEK, tr("Спрятаться у края (Peek)", "Peek at Edge"), self.visual.peeking);
+            add_item(menu, CMD_GO_HOME, tr("На базу", "Go Home"), false);
+            add_item(menu, CMD_TOGGLE_PIN, tr("Закрепить тут", "Pin Here"), self.physics.pinned);
             add_sep(menu);
 
             // Poses submenu
@@ -514,10 +829,10 @@ impl OverlayApp {
                 tr("Игровой режим (Game Mode)", "Game Mode"),
                 self.visual.power_saver_active,
             );
-            add_item(menu, CMD_TOGGLE_PIN, tr("Закрепить тут", "Pin Here"), self.physics.pinned);
-            add_item(menu, CMD_GO_HOME, tr("На базу", "Go Home"), false);
             add_sep(menu);
-            add_item(menu, CMD_QUIT, tr("Выключить аватар", "Quit Avatar"), false);
+            add_item(menu, CMD_OPEN_SETTINGS, tr("Настройки", "Settings"), false);
+            add_item(menu, CMD_OPEN_RELIC, tr("Dashboard", "Dashboard"), false);
+            add_item(menu, CMD_QUIT, tr("Выход", "Quit Capri"), false);
 
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&mut pt);
@@ -563,6 +878,16 @@ impl OverlayApp {
                 std::thread::spawn(move || {
                     send_cyberdeck_command(&pipe, "look_region", None);
                 });
+            }
+            CMD_TELEPORT_WINDOW => {
+                self.execute_teleport_window();
+            }
+            CMD_TOGGLE_PEEK => {
+                self.execute_peek(None);
+            }
+            CMD_OPEN_SETTINGS => {
+                self.desktop_tx
+                    .try_send_line(r#"{"v":1,"cmd":"open_settings"}"#.to_string());
             }
             CMD_POSE_NORMAL => {
                 self.visual.pose = "normal".to_string();
@@ -618,12 +943,14 @@ impl OverlayApp {
                 }
             }
             CMD_GO_HOME => {
+                self.visual.follow_cursor = false;
+                self.clear_peek_if_active();
                 let (hx, hy) = self.physics.home_position(self.work_area);
                 self.physics.glide_to(hx, hy);
             }
-            CMD_QUIT => unsafe {
+            CMD_QUIT if !send_cyberdeck_command(&pipe, "quit", None) => unsafe {
                 DestroyWindow(self.hwnd);
-            },
+            }
             _ => {}
         }
         self.present_frame();
@@ -672,6 +999,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 GetCursorPos(&mut pt);
                 if (pt.x - app.drag_start_pt.0).abs() > 5 || (pt.y - app.drag_start_pt.1).abs() > 5 {
                     app.drag_moved = true;
+                    app.clear_peek_if_active();
                 }
                 let nx = pt.x as f64 - app.drag_offset_x;
                 let ny = pt.y as f64 - app.drag_offset_y;
@@ -708,15 +1036,29 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 app.refresh_active_monitor();
                 let shift_down = (GetAsyncKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
                 if !app.drag_moved && !shift_down {
-                    // Quick tap without drag: playful bounce & micro-glitch
-                    app.physics.state = PhysicsState::Idle;
-                    app.visual.trigger_tap_reaction(&mut app.sprites, &mut app.physics);
+                    // Quick tap without drag: exit peek quietly, or playful bounce & notify host
+                    if app.visual.peeking {
+                        app.execute_peek(Some(false));
+                    } else {
+                        app.physics.state = PhysicsState::Idle;
+                        app.visual.trigger_tap_reaction(&mut app.sprites, &mut app.physics);
+                        app.emit_interaction("tap", Some(1.0));
+                    }
                 } else {
                     let now_s = app.now_secs();
+                    app.clear_peek_if_active();
                     app.physics
                         .release_grab(shift_down, now_s, app.work_area, &app.shelves);
+                    if app.physics.state == PhysicsState::Falling {
+                        let spd = (app.physics.vx * app.physics.vx + app.physics.vy * app.physics.vy).sqrt();
+                        if spd >= app.physics.cfg.min_throw_speed {
+                            let intensity = (spd / app.physics.cfg.max_throw_speed).clamp(0.1, 1.0);
+                            app.emit_interaction("throw", Some(intensity));
+                        }
+                    }
                 }
                 app.sync_perched_hwnd_atomic();
+                app.maybe_emit_bounds(true);
                 app.last_frame_at = Instant::now();
                 app.present_frame();
             }
@@ -725,10 +1067,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             if app.dragging {
                 app.dragging = false;
+                app.clear_peek_if_active();
                 let now_s = app.now_secs();
                 app.physics
                     .release_grab(false, now_s, app.work_area, &app.shelves);
                 app.sync_perched_hwnd_atomic();
+                app.maybe_emit_bounds(true);
                 app.last_frame_at = Instant::now();
                 app.present_frame();
             }
@@ -736,7 +1080,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_RBUTTONUP => {
             if !app.visual.power_saver_active {
-                app.show_context_menu();
+                if app.desktop_tx.is_connected() {
+                    app.emit_open_avatar_menu();
+                } else {
+                    app.show_context_menu();
+                }
             }
             0
         }
@@ -765,7 +1113,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
 }
 
 pub fn run_win32_overlay(
-    sprites: SpriteStore,
+    mut sprites: SpriteStore,
     ipc_rx: Receiver<IpcCommand>,
     opts: OverlayRunOptions,
     on_hwnd_ready: impl FnOnce(usize),
@@ -816,6 +1164,7 @@ pub fn run_win32_overlay(
         if hwnd.is_null() {
             return Err("CreateWindowExW failed".to_string());
         }
+        enable_win32_dark_menus(hwnd);
 
         let dib = DibSurface::new(CANVAS_W, CANVAS_H)
             .ok_or_else(|| "CreateDIBSection failed".to_string())?;
@@ -825,6 +1174,7 @@ pub fn run_win32_overlay(
         let mut visual = AvatarVisualState::default();
         visual.avatar_layer = opts.initial_layer;
         visual.ui_language = opts.initial_lang;
+        visual.start_spawn_materialize(&mut sprites);
 
         let mut physics = AvatarPhysics2D::new(
             CANVAS_W as f64,
@@ -835,7 +1185,8 @@ pub fn run_win32_overlay(
         physics.clamp_to_area(work_area);
 
         let monitors = enumerate_monitors();
-        let initial_shelves = enumerate_window_shelves(hwnd, &monitors);
+        let parent_pid = opts.parent_pid;
+        let initial_shelves = enumerate_window_shelves(hwnd, parent_pid, &monitors);
         let (probe_tx, probe_rx) = mpsc::channel::<ProbeEvent>();
         let probe_stop = Arc::new(AtomicBool::new(false));
         let probe_stop_bg = Arc::clone(&probe_stop);
@@ -843,7 +1194,6 @@ pub fn run_win32_overlay(
         let perched_hwnd_bg = Arc::clone(&perched_hwnd_shared);
         let initial_mons_bg = monitors.clone();
         let hwnd_raw = hwnd as usize;
-        let parent_pid = opts.parent_pid;
         let probe_thread = std::thread::Builder::new()
             .name("CapriAvatarProbe".to_string())
             .spawn(move || {
@@ -876,7 +1226,7 @@ pub fn run_win32_overlay(
                         let shelves = if parent_dead {
                             Vec::new()
                         } else {
-                            enumerate_window_shelves(hwnd_raw as HWND, &mons)
+                            enumerate_window_shelves(hwnd_raw as HWND, parent_pid, &mons)
                         };
                         let game_mode = if parent_dead {
                             false
@@ -916,6 +1266,7 @@ pub fn run_win32_overlay(
         }
 
         let now = Instant::now();
+        let desktop_tx = DesktopEventSender::new(opts.cyberdeck_pipe.clone());
         let app = Box::new(OverlayApp {
             hwnd,
             dib,
@@ -931,6 +1282,9 @@ pub fn run_win32_overlay(
             probe_rx,
             perched_hwnd_shared,
             cyberdeck_pipe: opts.cyberdeck_pipe,
+            desktop_tx,
+            last_bounds_sent_at: now,
+            last_bounds_sig: (i32::MIN, i32::MIN, 0, 0, 0, 0, 100, false, 0),
             epoch: now,
             dragging: false,
             drag_start_pt: (0, 0),
@@ -948,6 +1302,7 @@ pub fn run_win32_overlay(
             let a = &mut *app_ptr;
             a.apply_layer(a.visual.avatar_layer);
             a.present_frame();
+            a.maybe_emit_bounds(true);
         }
 
         on_hwnd_ready(hwnd as usize);

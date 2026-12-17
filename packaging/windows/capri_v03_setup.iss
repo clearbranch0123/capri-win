@@ -1,15 +1,15 @@
-; CAPRI-WIN v0.3 // Inno Setup 6 Windows 11 Installer Script
+; CAPRI-WIN // Inno Setup 6 Windows 11 Installer Script
 ; Installs C#/.NET 10 WPF Desktop Host (Capri.Desktop.exe) + Zero-Qt Headless Brain + Native Rust Avatar
 
 #define MyAppName "Capri"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.0"
+  #define MyAppVersion "0.4.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\dist\Capri-v0.3-fd"
+  #define SourceDir "..\..\dist\Capri-v0.4.0-fd"
 #endif
 #ifndef OutputName
-  #define OutputName "Capri-Win-v0.3.0-fd-Setup"
+  #define OutputName "Capri-Win-v0.4.0-fd-Setup"
 #endif
 #ifndef RequireDotNetDesktop10
   #define RequireDotNetDesktop10 "0"

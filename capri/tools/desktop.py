@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import shlex
 import shutil
@@ -512,8 +513,20 @@ async def capri_self_control(action: str, value: str = "") -> str:
             )
             return "Плавающий аватар запущен."
 
-        ok = notify_avatar(act, f"Действие: {act}")
-        return f"Аватар переключен в анимацию '{act}'." if ok else f"Команда аватару '{act}' отправлена."
+        if act in ("dance", "sleep", "perch", "perch_music", "normal"):
+            ok = notify_avatar(None, text=None, metadata={"pose": act})
+            return f"Поза аватара переключена на '{act}'." if ok else "Плавающий аватар не запущен."
+        if act == "glitch":
+            ok = notify_avatar("thinking", text=None)
+            notify_avatar("idle", text=None)
+            return "Глитч-эффект аватара запущен." if ok else "Плавающий аватар не запущен."
+        if act in ("playful", "warm", "sarcastic", "annoyed", "neutral"):
+            ok = notify_avatar(None, text=None, metadata={"mood": act})
+            return f"Настроение аватара обновлено на '{act}'." if ok else "Плавающий аватар не запущен."
+        return (
+            "Неизвестное действие аватара. Доступно: 'dance', 'sleep', 'perch', 'perch_music', "
+            "'normal', 'glitch', 'toggle', либо настроение ('playful'|'warm'|'sarcastic'|'annoyed'|'neutral')."
+        )
 
     if action_clean in ("set_mode", "mode", "режим"):
         valid_modes = ("focus", "normal", "quiet", "playful")
@@ -535,17 +548,52 @@ async def capri_self_control(action: str, value: str = "") -> str:
         eng = EmotionEngine()
         return f"Текущее состояние Капри: Настроение={eng.mood}, Доверие к {u_name}={eng.trust}/100, Раздражение={eng.irritation}%."
 
-    if action_clean in ("come", "ко мне", "подойди", "иди сюда", "сюда", "stay", "стой", "стой тут", "follow", "следуй", "home", "на базу", "домой", "в угол"):
+    if action_clean in (
+        "come", "ко мне", "подойди", "иди сюда", "сюда",
+        "stay", "стой", "стой тут",
+        "follow", "следуй",
+        "home", "на базу", "домой", "в угол",
+        "teleport", "teleport_window", "телепорт", "прыгни",
+        "peek", "выгляни", "спрячься",
+    ):
         return await capri_locomotion(action_clean, val_clean)
 
     return f"Неизвестное действие самоуправления: '{action}'."
 
 
-@tool(description="Перемещение аватара на экране. action: 'come' (ко мне/к окну), 'stay' (стой на месте), 'home' (на базу в угол), 'follow' (value: 'on'|'off').")
+@tool(description="Перемещение аватара на экране. action: 'teleport' (прыгнуть на окно или в 'x,y'), 'peek' (выглянуть у края: 'on'|'off' или toggle), 'come' (ко мне/к окну), 'stay' (стой на месте), 'home' (на базу в угол), 'follow' (value: 'on'|'off').")
 async def capri_locomotion(action: str, value: str = "") -> str:
     from ..ui.client import notify_avatar_locomotion
     act_clean = (action or "").strip().lower()
     val_clean = (value or "").strip().lower()
+
+    if act_clean in ("teleport", "teleport_window", "телепорт", "прыгни", "окно"):
+        coords = [p.strip() for p in val_clean.split(",") if p.strip()]
+        if len(coords) == 2:
+            try:
+                tx = float(coords[0])
+                ty = float(coords[1])
+                if math.isfinite(tx) and math.isfinite(ty) and -10000.0 <= tx <= 20000.0 and -10000.0 <= ty <= 20000.0:
+                    ok = notify_avatar_locomotion("teleport", target_x=tx, target_y=ty)
+                    return (
+                        f"Аватар телепортируется в точку ({int(tx)}, {int(ty)})."
+                        if ok
+                        else "Плавающий аватар не запущен."
+                    )
+            except ValueError:
+                pass
+        ok = notify_avatar_locomotion("teleport_window")
+        return "Аватар телепортируется на край открытого окна." if ok else "Плавающий аватар не запущен."
+
+    if act_clean in ("peek", "выгляни", "спрячься", "край"):
+        if val_clean in ("off", "0", "false", "нет", "выключи", "выйди", "out"):
+            ok = notify_avatar_locomotion("peek", enabled=False)
+            return "Аватар вышел из режима выглядывания (Peek Off)." if ok else "Плавающий аватар не запущен."
+        if val_clean in ("on", "1", "true", "да", "включи", "in"):
+            ok = notify_avatar_locomotion("peek", enabled=True)
+            return "Аватар выглядывает с края экрана (Peek On)." if ok else "Плавающий аватар не запущен."
+        ok = notify_avatar_locomotion("peek")
+        return "Переключён режим выглядывания с края экрана (Peek)." if ok else "Плавающий аватар не запущен."
 
     if act_clean in ("come", "ко мне", "подойди", "иди сюда", "сюда", "быстро сюда"):
         ok = notify_avatar_locomotion("come")
@@ -565,4 +613,4 @@ async def capri_locomotion(action: str, value: str = "") -> str:
         ok = notify_avatar_locomotion("home")
         return "Аватар возвращается на базу (Home Base)." if ok else "Плавающий аватар не запущен."
 
-    return f"Неизвестное действие перемещения: '{action}'. Доступно: 'come', 'stay', 'follow', 'home'."
+    return f"Неизвестное действие перемещения: '{action}'. Доступно: 'teleport', 'peek', 'come', 'stay', 'follow', 'home'."

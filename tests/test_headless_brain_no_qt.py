@@ -32,6 +32,7 @@ HEADLESS_BRAIN_MODULES = [
     "capri.brain.service",
     "capri.brain.client",
     "capri.brain.server",
+    "capri.brain.living_loop",
     "capri.tools.registry",
     "capri.tools.screen",
     "capri.tools.shell",

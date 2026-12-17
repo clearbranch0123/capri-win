@@ -22,7 +22,7 @@ public partial class App : System.Windows.Application
                 .FirstOrDefault()?.InformationalVersion;
             var ver = !string.IsNullOrWhiteSpace(info)
                 ? info.Split('+')[0]
-                : (asm.GetName().Version?.ToString(3) ?? "0.3.0");
+                : (asm.GetName().Version?.ToString(3) ?? "0.4.0");
             return $"capri-desktop {ver}";
         }
     }
@@ -39,7 +39,10 @@ public partial class App : System.Windows.Application
     private Win32Hotkeys? _hotkeys;
     private MainWindow? _mainWindow;
     private QuickAskWindow? _quickAskWindow;
-    private DashboardWindow? _dashboardWindow;
+    private AvatarContextMenuWindow? _avatarMenuWindow;
+    private readonly object _boundsLock = new();
+    private AvatarBoundsSnapshot? _lastAvatarBounds;
+    private int _reconnectingBrain;
     private volatile bool _isExiting;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -55,6 +58,7 @@ public partial class App : System.Windows.Application
 
         bool noAvatar = e.Args.Any(a => a == "--no-avatar");
         bool startMinimized = e.Args.Any(a => a == "--minimized");
+        bool forceShowDeck = e.Args.Any(a => a == "--show-deck");
 
         var slug = Win32PipeNames.SafeUserSlug();
         _singleInstanceMutex = new Mutex(initiallyOwned: true, $"Local\\CapriDesktopHost-{slug}", out bool createdNew);
@@ -79,6 +83,7 @@ public partial class App : System.Windows.Application
 
         _avatarClient = new AvatarIpcClient(avatarPipe);
         _brainClient = new BrainIpcClient(brainPipe);
+        _brainClient.UnsolicitedEventReceived += HandleBrainUnsolicitedEvent;
 
         _supervisor = new ChildProcessSupervisor(new SupervisorOptions(
             BrainPipeName: brainPipe,
@@ -88,26 +93,77 @@ public partial class App : System.Windows.Application
             HeartbeatMs: _sidecar.HeartbeatMs,
             MaxRestartsPerMinute: _sidecar.MaxRestartsPerMinute));
 
-        _mainWindow = new MainWindow(_sidecar, _brainClient, _avatarClient, _tempTracker);
+        _mainWindow = new MainWindow(_sidecar, _brainClient, _avatarClient, _supervisor, _tempTracker);
         _quickAskWindow = new QuickAskWindow(_tempTracker);
-        _dashboardWindow = new DashboardWindow(_brainClient, _avatarClient, _supervisor);
-        _dashboardWindow.DoctorReportReady += md => Dispatcher.InvokeAsync(() =>
-        {
-            ShowMainWindow();
-            _mainWindow.AppendSystemNotice(md);
-        });
+        _avatarMenuWindow = new AvatarContextMenuWindow();
 
-        _quickAskWindow.OpenCyberdeckRequested += ShowMainWindow;
+        _avatarMenuWindow.WriteClicked += () => _quickAskWindow.FocusInput(GetLastAvatarBounds());
+        _avatarMenuWindow.VoiceClicked += () =>
+        {
+            _quickAskWindow.FocusInput(GetLastAvatarBounds());
+            _quickAskWindow.TriggerVoiceToggle();
+        };
+        _avatarMenuWindow.SnipClicked += () => RunRegionCapture(attachToQuickAsk: true);
+        _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(CyberdeckSection.Chat);
+        _avatarMenuWindow.TeleportWindowClicked += () => _ = _avatarClient.SendLocomotionAsync("teleport_window");
+        _avatarMenuWindow.PeekToggleClicked += enable => _ = _avatarClient.SendLocomotionAsync("peek", enabled: enable);
+        _avatarMenuWindow.HomeClicked += () => _ = _avatarClient.SendLocomotionAsync("home");
+        _avatarMenuWindow.PinToggleClicked += pin => _ = _avatarClient.SendLocomotionAsync("stay", enabled: pin);
+        _avatarMenuWindow.LayerSelected += layer => _ = _avatarClient.SendConfigSyncAsync(avatarLayer: layer);
+        _avatarMenuWindow.PhysicsToggled += enabled => _ = _avatarClient.SendConfigSyncAsync(physicsEnabled: enabled);
+        _avatarMenuWindow.AutonomousToggled += enabled => _ = _avatarClient.SendConfigSyncAsync(autonomousLifeEnabled: enabled);
+        _avatarMenuWindow.GameModeToggled += SetManualGameMode;
+        _avatarMenuWindow.SettingsClicked += OpenSettings;
+        _avatarMenuWindow.DashboardClicked += OpenDashboard;
+        _avatarMenuWindow.QuitClicked += () => _ = QuitHostAsync();
+
+        _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Chat);
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
-        _quickAskWindow.VoiceCaptureRequested += () => _mainWindow.CaptureVoiceOnceAsync();
+        _quickAskWindow.VoiceCaptureRequested += onState => _mainWindow.CaptureVoiceWithStatusAsync(onState);
+        _quickAskWindow.VoiceStopRequested += () => _ = _mainWindow.StopVoiceCaptureAsync();
         _quickAskWindow.QuickAskSubmitted += (text, atts, previewCb) =>
             _mainWindow.RunQuickAskAsync(text, atts, previewCb);
 
-        _mainWindow.RestartRequested += () => _ = _supervisor.RestartChildAsync(ManagedChildKind.Brain);
-        _mainWindow.OpenDashboardRequested += OpenDashboard;
-        _mainWindow.OpenSettingsRequested += OpenSettings;
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
+        _mainWindow.SettingsSaved += SyncHotkeys;
+        _mainWindow.GameModeOverrideChanged += ov => _trayService?.UpdateGameModeState(ov == true);
+        _mainWindow.ActiveChatPreviewSynced += preview =>
+        {
+            Dispatcher.InvokeAsync(() => _quickAskWindow?.SyncChatPreview(preview));
+        };
+        _mainWindow.CyberdeckHiddenOrMinimized += () =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_mainWindow is null || _quickAskWindow is null) return;
+                if (_quickAskWindow.IsVisible && !_quickAskWindow.IsPassiveMode) return;
+                var snap = _mainWindow.GetActiveSpeechSnapshot();
+                if ((snap.IsStreaming || snap.IsSpeaking) && !string.IsNullOrEmpty(snap.TurnId))
+                {
+                    var display = string.IsNullOrWhiteSpace(snap.Text) ? "Думаю..." : snap.Text;
+                    _quickAskWindow.ShowOrUpdateStreamingSpeech(
+                        snap.TurnId,
+                        display,
+                        GetLastAvatarBounds(),
+                        isFinal: !snap.IsStreaming);
+                }
+            });
+        };
+        _mainWindow.ReplySpeechPreviewAvailable += (turnId, text, isFinal) =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_mainWindow is null || _quickAskWindow is null) return;
+                if (_mainWindow.IsChatVisibleOnScreen) return;
+                if (_quickAskWindow.IsVisible && !_quickAskWindow.IsPassiveMode) return;
+                _quickAskWindow.ShowOrUpdateStreamingSpeech(turnId, text, GetLastAvatarBounds(), isFinal);
+            });
+        };
+        _mainWindow.StreamingTurnEnded += () =>
+        {
+            Dispatcher.InvokeAsync(() => _quickAskWindow?.CompletePassiveStreaming());
+        };
 
         _commandRouter = new DesktopCommandRouter(new AppHostActions(this), _avatarClient, _brainClient);
         _desktopServer = new DesktopIpcServer(desktopPipe);
@@ -115,22 +171,22 @@ public partial class App : System.Windows.Application
         _desktopServer.Start();
 
         _trayService = new TrayService();
-        _trayService.OpenCyberdeckRequested += () => Dispatcher.Invoke(ShowMainWindow);
-        _trayService.QuickAskRequested += () => Dispatcher.Invoke(() => _quickAskWindow.FocusInput());
+        _trayService.OpenCyberdeckRequested += () => Dispatcher.Invoke(() => ShowMainWindow(CyberdeckSection.Chat));
+        _trayService.QuickAskRequested += () => Dispatcher.Invoke(() => _quickAskWindow.FocusInput(GetLastAvatarBounds()));
         _trayService.DashboardRequested += () => Dispatcher.Invoke(OpenDashboard);
         _trayService.RegionCaptureRequested += () => Dispatcher.Invoke(() => RunRegionCapture(attachToQuickAsk: false));
         _trayService.SettingsRequested += () => Dispatcher.Invoke(OpenSettings);
         _trayService.AvatarLayerRequested += layer => _ = _avatarClient.SendConfigSyncAsync(avatarLayer: layer);
+        _trayService.GameModeToggleRequested += active => Dispatcher.Invoke(() => SetManualGameMode(active));
         _trayService.RunDoctorRequested += () => Dispatcher.Invoke(() =>
         {
-            ShowMainWindow();
+            ShowMainWindow(CyberdeckSection.Chat);
             _ = _mainWindow.RunDoctorFromHostAsync();
         });
-        _trayService.RestartBrainRequested += () => _ = _supervisor.RestartChildAsync(ManagedChildKind.Brain);
+        _trayService.RestartBrainRequested += () => _ = RestartBrainFromHostAsync();
         _trayService.QuitRequested += () => Dispatcher.Invoke(() => _ = QuitHostAsync());
 
         _hotkeys = new Win32Hotkeys();
-        _hotkeys.AttachAndRegister(_mainWindow);
         _hotkeys.HotkeyPressed += id => Dispatcher.Invoke(() =>
         {
             switch (id)
@@ -139,22 +195,25 @@ public partial class App : System.Windows.Application
                     ToggleMainWindow();
                     break;
                 case Win32Hotkeys.HotkeyQuickAskId:
-                    _quickAskWindow.FocusInput();
+                    _quickAskWindow.FocusInput(GetLastAvatarBounds());
                     break;
                 case Win32Hotkeys.HotkeyLookRegionId:
                     RunRegionCapture(attachToQuickAsk: _quickAskWindow.IsVisible);
                     break;
             }
         });
+        SyncHotkeys();
 
         _supervisor.ChildStateChanged += (kind, state, detail) =>
             Dispatcher.InvokeAsync(() => _mainWindow?.UpdateChildStatus(kind, state, detail));
         _supervisor.ChildFaulted += (kind, msg) =>
             Dispatcher.InvokeAsync(() => _mainWindow?.AppendSystemNotice($"[Fault] {kind}: {msg}"));
 
-        if (!startMinimized)
+        bool avatarWillStart = !noAvatar && _sidecar.AutoStartAvatar;
+        bool showMainOnStartup = forceShowDeck || (!startMinimized && (!avatarWillStart || _sidecar.OpenCyberdeckOnStartup));
+        if (showMainOnStartup)
         {
-            ShowMainWindow();
+            ShowMainWindow(CyberdeckSection.Chat);
         }
 
         try
@@ -170,42 +229,22 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void OpenDashboard()
+    private void OpenDashboard() => ShowMainWindow(CyberdeckSection.Hub);
+
+    private void SetManualGameMode(bool active)
     {
-        if (_dashboardWindow is null) return;
-        _dashboardWindow.Owner = _mainWindow is { IsVisible: true } ? _mainWindow : null;
-        if (!_dashboardWindow.IsVisible)
+        _ = _avatarClient?.SendPowerSaverAsync(overrideValue: active, reason: "user");
+        _trayService?.UpdateGameModeState(active);
+        _mainWindow?.UpdateGameModeVisual(active ? true : null);
+        if (active)
         {
-            _dashboardWindow.Show();
+            _trayService?.ShowBalloon(
+                "Капри скрыта (Игровой режим)",
+                "Чтобы вернуть Капри, нажми ПКМ по её иконке в трее -> «Вернуть Капри» или открой Cyberdeck -> Пульт.");
         }
-        _dashboardWindow.Activate();
     }
 
-    private async void OpenSettings()
-    {
-        if (_brainClient is null || _avatarClient is null || _mainWindow is null) return;
-        try
-        {
-            var cfgResp = await _brainClient.GetConfigAsync().ConfigureAwait(true);
-            var snap = cfgResp.Result.TryGetProperty("config", out var cfgObj)
-                ? ConfigPatchBuilder.FromBrainConfig(cfgObj)
-                : new SharedSettingsSnapshot();
-
-            var dlg = new SettingsWindow(_brainClient, _avatarClient, _sidecar, snap)
-            {
-                Owner = _mainWindow.IsVisible ? _mainWindow : null,
-            };
-            if (dlg.ShowDialog() == true)
-            {
-                Win32Backdrop.ApplyDarkMica(_mainWindow, _sidecar.ThemeBackdrop);
-                await _mainWindow.InitializeAfterBrainReadyAsync().ConfigureAwait(true);
-            }
-        }
-        catch (Exception ex)
-        {
-            _mainWindow.AppendSystemNotice($"Failed to open settings: {ex.Message}");
-        }
-    }
+    private void OpenSettings() => ShowMainWindow(CyberdeckSection.Settings);
 
     private void RunRegionCapture(bool attachToQuickAsk)
     {
@@ -215,17 +254,17 @@ public partial class App : System.Windows.Application
             if (attachToQuickAsk && _quickAskWindow is not null)
             {
                 _quickAskWindow.AttachImage(snip.CapturedFilePath, isTemp: true);
-                _quickAskWindow.FocusInput();
+                _quickAskWindow.FocusInput(GetLastAvatarBounds());
             }
             else if (_mainWindow is not null)
             {
                 _mainWindow.AttachFilePath(snip.CapturedFilePath, "image", isTemp: true);
-                ShowMainWindow();
+                ShowMainWindow(CyberdeckSection.Chat);
             }
         }
         else if (attachToQuickAsk)
         {
-            _quickAskWindow?.FocusInput();
+            _quickAskWindow?.FocusInput(GetLastAvatarBounds());
         }
     }
 
@@ -246,52 +285,270 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private async Task RestartBrainFromHostAsync()
+    {
+        if (_isExiting || _supervisor is null || _brainClient is null) return;
+        try
+        {
+            await _supervisor.RestartChildAsync(ManagedChildKind.Brain).ConfigureAwait(false);
+            await _brainClient.ReconnectAsync(1000).ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_mainWindow is not null)
+                {
+                    _ = _mainWindow.InitializeAfterBrainReadyAsync();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            await Dispatcher.InvokeAsync(() => _mainWindow?.AppendSystemNotice($"Ошибка перезапуска Brain: {ex.Message}"));
+        }
+    }
+
     private async Task ReconnectBrainLoopAsync()
     {
         if (_isExiting || _brainClient is null) return;
-        for (int i = 0; i < 20 && !_isExiting; i++)
+        if (Interlocked.CompareExchange(ref _reconnectingBrain, 1, 0) != 0)
         {
-            await Task.Delay(500).ConfigureAwait(false);
-            if (_isExiting) return;
-            try
+            return;
+        }
+        try
+        {
+            for (int i = 0; i < 30 && !_isExiting; i++)
             {
-                await _brainClient.ConnectAsync(500).ConfigureAwait(false);
-                await Dispatcher.InvokeAsync(() =>
+                await Task.Delay(500).ConfigureAwait(false);
+                if (_isExiting) return;
+                try
                 {
-                    if (_mainWindow is not null)
+                    await _brainClient.ReconnectAsync(700).ConfigureAwait(false);
+                    await _brainClient.PingAsync(1200).ConfigureAwait(false);
+                    await Dispatcher.InvokeAsync(() =>
                     {
-                        _ = _mainWindow.InitializeAfterBrainReadyAsync();
-                    }
-                });
-                return;
+                        if (_mainWindow is not null)
+                        {
+                            _ = _mainWindow.InitializeAfterBrainReadyAsync();
+                        }
+                    });
+                    return;
+                }
+                catch
+                {
+                }
             }
-            catch
-            {
-            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reconnectingBrain, 0);
         }
     }
 
     private sealed class AppHostActions(App owner) : IDesktopHostActions
     {
-        public void ShowMainWindow() => owner.Dispatcher.Invoke(owner.ShowMainWindow);
+        public void ShowMainWindow() => owner.Dispatcher.Invoke(() => owner.ShowMainWindow(CyberdeckSection.Chat));
         public void HideMainWindow() => owner.Dispatcher.Invoke(() => owner._mainWindow?.Hide());
         public void ToggleMainWindow() => owner.Dispatcher.Invoke(owner.ToggleMainWindow);
-        public void OpenQuickAsk() => owner.Dispatcher.Invoke(() => owner._quickAskWindow?.FocusInput());
+        public void OpenQuickAsk() => owner.Dispatcher.Invoke(() => owner._quickAskWindow?.FocusInput(owner.GetLastAvatarBounds()));
         public void RequestQuit() => owner.Dispatcher.Invoke(() => { _ = owner.QuitHostAsync(); });
         public void TriggerLookRegion() => owner.Dispatcher.Invoke(() =>
             owner.RunRegionCapture(attachToQuickAsk: owner._quickAskWindow is { IsVisible: true }));
         public void ToggleVoice() => owner.Dispatcher.Invoke(() =>
         {
-            if (owner._mainWindow is not null)
+            if (owner._mainWindow is { IsVisible: true })
             {
                 _ = owner._mainWindow.ToggleVoiceAsync();
             }
+            else if (owner._quickAskWindow is not null)
+            {
+                owner._quickAskWindow.FocusInput(owner.GetLastAvatarBounds());
+                owner._quickAskWindow.TriggerVoiceToggle();
+            }
         });
+        public void OpenSettings() => owner.Dispatcher.Invoke(owner.OpenSettings);
+        public void OpenAvatarMenu(AvatarMenuSnapshot menu) => owner.Dispatcher.Invoke(() => owner._avatarMenuWindow?.ShowAt(menu));
+        public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => owner.UpdateAvatarBounds(bounds);
+        public void OnAvatarInteraction(AvatarInteractionEvent interaction) => owner.HandleAvatarInteraction(interaction);
     }
 
-    private void ShowMainWindow()
+    private void SyncHotkeys()
+    {
+        if (_hotkeys is not null && _mainWindow is not null)
+        {
+            _hotkeys.SetEnabled(_mainWindow, _sidecar.GlobalHotkeysEnabled);
+        }
+    }
+
+    private static bool IsAvatarInMotion(string? state) =>
+        state is "grabbed" or "falling" or "gliding" or "teleporting" or "wall_splat";
+
+    private void UpdateAvatarBounds(AvatarBoundsSnapshot bounds)
+    {
+        bool moved;
+        bool stateChanged;
+        bool wasInMotion;
+        bool nowInMotion = IsAvatarInMotion(bounds.AvatarState);
+        lock (_boundsLock)
+        {
+            wasInMotion = IsAvatarInMotion(_lastAvatarBounds?.AvatarState);
+            moved = _lastAvatarBounds is null
+                || Math.Abs(bounds.X - _lastAvatarBounds.X) > 12.0
+                || Math.Abs(bounds.Y - _lastAvatarBounds.Y) > 12.0
+                || Math.Abs(bounds.Width - _lastAvatarBounds.Width) > 1.0
+                || Math.Abs(bounds.Height - _lastAvatarBounds.Height) > 1.0
+                || Math.Abs(bounds.WorkLeft - _lastAvatarBounds.WorkLeft) > 1.0
+                || Math.Abs(bounds.WorkTop - _lastAvatarBounds.WorkTop) > 1.0
+                || Math.Abs(bounds.WorkWidth - _lastAvatarBounds.WorkWidth) > 1.0
+                || Math.Abs(bounds.WorkHeight - _lastAvatarBounds.WorkHeight) > 1.0
+                || Math.Abs((bounds.DpiScale ?? 1.0) - (_lastAvatarBounds.DpiScale ?? 1.0)) > 0.01
+                || !string.Equals(bounds.AvatarState, _lastAvatarBounds.AvatarState, StringComparison.Ordinal);
+            stateChanged = _lastAvatarBounds is null
+                || !string.Equals(bounds.AvatarState, _lastAvatarBounds.AvatarState, StringComparison.Ordinal)
+                || bounds.Perched != _lastAvatarBounds.Perched;
+            _lastAvatarBounds = bounds;
+        }
+
+        if (_quickAskWindow is not null && (nowInMotion ? !wasInMotion : (moved || wasInMotion)))
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_quickAskWindow is null)
+                {
+                    return;
+                }
+                if (nowInMotion)
+                {
+                    // Avoid choppy mid-flight chasing: park bubble cleanly during motion without dismissing the turn.
+                    _quickAskWindow.HideForAvatarMotion();
+                }
+                else
+                {
+                    // Smoothly restore & re-anchor once Capri settles at her new position.
+                    _quickAskWindow.RestoreAfterAvatarMotion(bounds);
+                }
+            });
+        }
+
+        if (stateChanged)
+        {
+            _ = ForwardCompanionEventAsync(
+                "avatar_state",
+                avatarState: bounds.AvatarState,
+                perched: bounds.Perched);
+        }
+    }
+
+    public AvatarBoundsSnapshot? GetLastAvatarBounds()
+    {
+        lock (_boundsLock)
+        {
+            return _lastAvatarBounds;
+        }
+    }
+
+    private void HandleAvatarInteraction(AvatarInteractionEvent interaction)
+    {
+        if (string.Equals(interaction.Interaction, "tap", StringComparison.Ordinal))
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_quickAskWindow is null) return;
+                if (_quickAskWindow.IsVisible && _quickAskWindow.IsActive)
+                {
+                    _quickAskWindow.HideBubble();
+                }
+                else
+                {
+                    _quickAskWindow.FocusInput(GetLastAvatarBounds());
+                }
+            });
+        }
+
+        if (interaction.Interaction is "throw" or "wall_hit" or "teleport" or "peek_in" or "peek_out")
+        {
+            _ = ForwardCompanionEventAsync(
+                "avatar_interaction",
+                interaction: interaction.Interaction,
+                intensity: interaction.Intensity);
+        }
+    }
+
+    private void HandleBrainUnsolicitedEvent(BrainEvent ev)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+        if (string.Equals(ev.EventType, "voice.state", StringComparison.Ordinal))
+        {
+            if (ev.Data.ValueKind == JsonValueKind.Object
+                && ev.Data.TryGetProperty("source", out var srcProp)
+                && string.Equals(srcProp.GetString(), "tts", StringComparison.Ordinal)
+                && ev.Data.TryGetProperty("speaking", out var spProp)
+                && (spProp.ValueKind == JsonValueKind.True || spProp.ValueKind == JsonValueKind.False))
+            {
+                bool speaking = spProp.GetBoolean();
+                Dispatcher.InvokeAsync(() =>
+                {
+                    _mainWindow?.SetBackgroundSpeechActive(speaking);
+                    _quickAskWindow?.SetBackgroundSpeechActive(speaking);
+                });
+            }
+            return;
+        }
+        if (!string.Equals(ev.EventType, "companion.proactive", StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (ev.Data.ValueKind != JsonValueKind.Object
+            || !ev.Data.TryGetProperty("text", out var textProp)
+            || textProp.ValueKind != JsonValueKind.String)
+        {
+            return;
+        }
+        var text = textProp.GetString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+        int autoHideMs = 8500;
+        if (ev.Data.TryGetProperty("auto_hide_ms", out var hideProp)
+            && hideProp.ValueKind == JsonValueKind.Number
+            && hideProp.TryGetInt32(out var ms))
+        {
+            autoHideMs = Math.Clamp(ms, 2000, 30_000);
+        }
+        Dispatcher.InvokeAsync(() => _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs));
+    }
+
+    private async Task ForwardCompanionEventAsync(
+        string eventType,
+        string? interaction = null,
+        double? intensity = null,
+        string? avatarState = null,
+        bool? perched = null)
+    {
+        if (_isExiting || _brainClient is not { IsConnected: true })
+        {
+            return;
+        }
+        try
+        {
+            await _brainClient.SendCompanionEventAsync(
+                eventType,
+                interaction: interaction,
+                intensity: intensity,
+                avatarState: avatarState,
+                perched: perched).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    private void ShowMainWindow(CyberdeckSection section = CyberdeckSection.Chat)
     {
         if (_mainWindow is null) return;
+        _mainWindow.SelectSection(section, reloadIfSettings: false);
         if (!_mainWindow.IsVisible)
         {
             _mainWindow.Show();
@@ -301,6 +558,7 @@ public partial class App : System.Windows.Application
             _mainWindow.WindowState = WindowState.Normal;
         }
         _mainWindow.Activate();
+        _ = _mainWindow.RefreshOnShowAsync();
     }
 
     private void ToggleMainWindow()
@@ -312,7 +570,7 @@ public partial class App : System.Windows.Application
         }
         else
         {
-            ShowMainWindow();
+            ShowMainWindow(CyberdeckSection.Chat);
         }
     }
 
@@ -340,9 +598,8 @@ public partial class App : System.Windows.Application
         _isExiting = true;
 
         _mainWindow?.PrepareForRealClose();
-        _dashboardWindow?.PrepareForRealClose();
-        _dashboardWindow?.Close();
         _quickAskWindow?.Close();
+        _avatarMenuWindow?.Close();
         _hotkeys?.Dispose();
         _trayService?.Dispose();
 

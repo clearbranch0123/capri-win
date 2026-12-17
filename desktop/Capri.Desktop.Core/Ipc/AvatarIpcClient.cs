@@ -93,6 +93,8 @@ public sealed class AvatarIpcClient
         bool? physicsEnabled = null,
         bool? gameModeEnabled = null,
         bool? reducedMotion = null,
+        bool? autoAvatarPoses = null,
+        bool? autonomousLifeEnabled = null,
         CancellationToken ct = default)
     {
         var payload = new Dictionary<string, object?>
@@ -106,6 +108,8 @@ public sealed class AvatarIpcClient
         if (physicsEnabled is not null) payload["physics_enabled"] = physicsEnabled;
         if (gameModeEnabled is not null) payload["game_mode_enabled"] = gameModeEnabled;
         if (reducedMotion is not null) payload["reduced_motion"] = reducedMotion;
+        if (autoAvatarPoses is not null) payload["auto_avatar_poses"] = autoAvatarPoses;
+        if (autonomousLifeEnabled is not null) payload["autonomous_life_enabled"] = autonomousLifeEnabled;
         return SendRawObjectAsync(payload, ct: ct);
     }
 
