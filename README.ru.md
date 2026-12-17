@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.4.0)
+# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.4.1)
 
 🇬🇧 **[English](README.md)** · 🇷🇺 **Русский** · 🐧 **[Версия для Linux](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.4.0-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.4.0)
+[![Version](https://img.shields.io/badge/version-v0.4.1-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.4.1)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-171%20Py%20%7C%2021%20C%23%20%7C%2015%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-171%20Py%20%7C%2025%20C%23%20%7C%2015%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-.NET%2010%20WPF%20%7C%20Rust%20Win32-e45c84.svg?style=for-the-badge)](desktop/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -18,7 +18,9 @@
 
 ---
 
-## ✨ Главное в v0.4.0
+## ✨ Главное в v0.4.1
+
+- **🌐 Полный RU/EN паритет интерфейса и установщика:** все окна .NET 10 WPF (Cyberdeck, Quick Ask, облако речи, ПКМ-меню аватара, трей, диалог подтверждения `ASK` и захват области экрана) и установщик Inno Setup поддерживают русский и английский с мгновенным переключением без перезапуска (`Опции → Интерфейс и Хост` или `/lang en` / `/lang ru`) и автоопределением английской Windows 11 при чистой установке.
 
 - **✨ Avatar-First запуск и спокойное живое присутствие:** при старте на рабочем столе сразу появляется Капри без навязчивого главного окна. Вместо хаотичных прыжков по экрану — органичная микро-жизнь на месте (дыхание, моргание, редкие глитчи, мягкое свечение ауры под настроение), фирменное киберпанк-меню по ПКМ и точная посадка на реальные окна без «фантомных полок».
 - **💬 Динамическое облако речи и синхронизированный Quick Ask:** плавающее окно **Quick Ask** аккуратно привязывается рядом с Капри и полностью синхронизируется с активным чатом Cyberdeck (включая переключение, удаление и сброс чатов). Если закрыть Quick Ask или свернуть Cyberdeck во время ответа/озвучки, рядом с Капри автоматически появляется компактное облако речи с кнопкой **Стоп** и паузой автоскрытия при наведении мыши.
@@ -37,12 +39,12 @@
 Скачайте файлы релиза со страницы **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
 ### Вариант A — Полный установщик (рекомендуется, ничего доставлять не нужно)
-1. Скачайте **`Capri-Win-v0.4.0-sc-Setup.exe`** (уже включает `.NET 10 Desktop Runtime`).
+1. Скачайте **`Capri-Win-v0.4.1-sc-Setup.exe`** (уже включает `.NET 10 Desktop Runtime`).
 2. Запустите установщик (ставится в `%LOCALAPPDATA%\Programs\Capri`, **права администратора не требуются**).
-3. Запустите **Capri** из меню «Пуск» или с рабочего стола (для распаковки без установки доступен **`Capri-Win-v0.4.0-sc-Portable.zip`**).
+3. Запустите **Capri** из меню «Пуск» или с рабочего стола (для распаковки без установки доступен **`Capri-Win-v0.4.1-sc-Portable.zip`**).
 
 ### Вариант B — Лёгкий установщик (требуется `.NET 10 Desktop Runtime x64`)
-1. Скачайте **`Capri-Win-v0.4.0-fd-Setup.exe`** или **`Capri-Win-v0.4.0-fd-Portable.zip`**.
+1. Скачайте **`Capri-Win-v0.4.1-fd-Setup.exe`** или **`Capri-Win-v0.4.1-fd-Portable.zip`**.
 2. Установщик автоматически проверит наличие **Microsoft .NET 10 Desktop Runtime (`x64`)** и при отсутствии предложит установить его через `winget`.
 
 > **Обновление с v0.3.x / v0.2.x:** ваши чаты, память, эмоции, `config.yaml`, `desktop_v03.json` и ключи `.env` в `%APPDATA%\Capri` сохраняются полностью.
@@ -54,10 +56,10 @@
 2. Ключи сохраняются строго в `%APPDATA%\Capri\.env` и никогда не записываются в `config.yaml`.
 
 ### Проверка контрольных сумм и Windows SmartScreen
-Сборка `v0.4.0` пока не подписана коммерческим CA-сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе. Перед запуском сверьте хэш файла с `SHA256SUMS-v0.4.0.txt`:
+Сборка `v0.4.1` пока не подписана коммерческим CA-сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе. Перед запуском сверьте хэш файла с `SHA256SUMS-v0.4.1.txt`:
 
 ```powershell
-Get-FileHash .\Capri-Win-v0.4.0-sc-Setup.exe -Algorithm SHA256
+Get-FileHash .\Capri-Win-v0.4.1-sc-Setup.exe -Algorithm SHA256
 ```
 
 ---
@@ -99,7 +101,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Сборка Capri-Win-v0.4.0-sc-Setup.exe, fd-Setup.exe, Portable.zip и SHA256SUMS-v0.4.0.txt
+# Сборка Capri-Win-v0.4.1-sc-Setup.exe, fd-Setup.exe, Portable.zip и SHA256SUMS-v0.4.1.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -107,7 +109,7 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## ⚠️ Известные ограничения
 
-- **Подпись бинарников:** до получения публичного CA-сертификата Windows SmartScreen может требовать нажатия *Подробнее → Выполнить в любом случае* (сверьте `SHA256SUMS-v0.4.0.txt`).
+- **Подпись бинарников:** до получения публичного CA-сертификата Windows SmartScreen может требовать нажатия *Подробнее → Выполнить в любом случае* (сверьте `SHA256SUMS-v0.4.1.txt`).
 - **Голосовые функции:** поддерживается Push-to-Talk ввод (`Mic`); режим непрерывного прослушивания (`voice.start` с `mode="continuous"`) и встроенный загрузчик офлайн-модели Vosk запланированы в следующих обновлениях.
 - **Платформа:** собрано и протестировано для **Windows 11 x64**. Версия для Linux — [`clearbranch0123/capri`](https://github.com/clearbranch0123/capri).
 
@@ -119,4 +121,4 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 - **Уязвимости безопасности:** сообщайте **приватно** через **GitHub Security Advisories** — см. [`SECURITY.md`](SECURITY.md).
 - **Исходный код:** **MIT License** ([`LICENSE`](LICENSE)).
 - **Визуальные и аудио-ассеты (`capri/assets/`):** только **некоммерческое личное использование** с атрибуцией [`lachydotmcg/capri-desktop`](https://github.com/lachydotmcg/capri-desktop) (**PolyForm Noncommercial 1.0.0**) — см. [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md).
-- **История изменений и заметки о релизе:** [`CHANGELOG.md`](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.4.0.md`](docs/RELEASE_NOTES_v0.4.0.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).
+- **История изменений и заметки о релизе:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`CHANGELOG.md` (EN)](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.4.1.md`](docs/RELEASE_NOTES_v0.4.1.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).

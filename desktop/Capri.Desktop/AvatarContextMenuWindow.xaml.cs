@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Localization;
 
 namespace Capri.Desktop;
 
@@ -78,7 +79,7 @@ public partial class AvatarContextMenuWindow : Window
         _openedAtTicks = Environment.TickCount64;
 
         StateBadgeText.Text = menu.Pinned ? "PINNED" : (menu.Peeking ? "PEEK" : string.Empty);
-        PeekLabel.Text = menu.Peeking ? "Выйти из Peek" : "Спрятаться у края (Peek)";
+        PeekLabel.Text = menu.Peeking ? UiStrings.T("Menu.PeekExit") : UiStrings.T("Menu.PeekEnter");
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PhysicsDot.Visibility = menu.PhysicsEnabled ? Visibility.Visible : Visibility.Collapsed;
         AutoDot.Visibility = menu.AutonomousLife ? Visibility.Visible : Visibility.Collapsed;

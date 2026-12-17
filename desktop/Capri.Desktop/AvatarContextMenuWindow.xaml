@@ -1,8 +1,8 @@
 <Window x:Class="Capri.Desktop.AvatarContextMenuWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Capri Menu"
-        Width="256"
+        Title="{DynamicResource Str.Title.AvatarMenu}"
+        Width="268"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -122,26 +122,26 @@
                 </Grid>
 
                 <!-- Primary Actions -->
-                <Button Content="Написать Капри" Style="{StaticResource MenuRowBtn}" Click="OnWriteClick" />
-                <Button Content="Голос (Микрофон)" Style="{StaticResource MenuRowBtn}" Click="OnVoiceClick" />
-                <Button Content="Область экрана (Snip)" Style="{StaticResource MenuRowBtn}" Click="OnSnipClick" />
-                <Button Content="Открыть Cyberdeck" Style="{StaticResource MenuRowBtn}" Click="OnOpenDeckClick" />
+                <Button Content="{DynamicResource Str.Menu.Write}" Style="{StaticResource MenuRowBtn}" Click="OnWriteClick" />
+                <Button Content="{DynamicResource Str.Menu.Voice}" Style="{StaticResource MenuRowBtn}" Click="OnVoiceClick" />
+                <Button Content="{DynamicResource Str.Menu.Snip}" Style="{StaticResource MenuRowBtn}" Click="OnSnipClick" />
+                <Button Content="{DynamicResource Str.Menu.OpenDeck}" Style="{StaticResource MenuRowBtn}" Click="OnOpenDeckClick" />
 
                 <Separator Background="#20FFFFFF" Margin="4,4" />
 
                 <!-- Locomotion -->
-                <Button Content="Телепорт на окно" Style="{StaticResource MenuRowBtn}" Click="OnTeleportWindowClick" />
+                <Button Content="{DynamicResource Str.Menu.TeleportWindow}" Style="{StaticResource MenuRowBtn}" Click="OnTeleportWindowClick" />
                 <Button Style="{StaticResource MenuRowBtn}" Click="OnPeekToggleClick">
-                    <TextBlock x:Name="PeekLabel" Text="Спрятаться у края (Peek)" />
+                    <TextBlock x:Name="PeekLabel" Text="{DynamicResource Str.Menu.PeekEnter}" />
                 </Button>
-                <Button Content="На базу" Style="{StaticResource MenuRowBtn}" Click="OnHomeClick" />
+                <Button Content="{DynamicResource Str.Menu.Home}" Style="{StaticResource MenuRowBtn}" Click="OnHomeClick" />
                 <Button Style="{StaticResource MenuRowBtn}" Click="OnPinToggleClick">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Закрепить тут" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.Pin}" VerticalAlignment="Center" />
                         <Ellipse x:Name="PinDot" Grid.Column="1" Width="7" Height="7" Fill="#00F5A0" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Button>
@@ -149,11 +149,11 @@
                 <Separator Background="#20FFFFFF" Margin="4,4" />
 
                 <!-- Layer Pill Row -->
-                <TextBlock Text="СЛОЙ ОКОН" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B" Margin="7,2,0,4" />
+                <TextBlock Text="{DynamicResource Str.Menu.LayerHeader}" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B" Margin="7,2,0,4" />
                 <UniformGrid Columns="3" Margin="4,0,0,6">
-                    <Button x:Name="LayerTopBtn" Content="Поверх" Tag="topmost" Style="{StaticResource MiniChipBtn}" Click="OnLayerClick" />
-                    <Button x:Name="LayerNormBtn" Content="Обычный" Tag="normal" Style="{StaticResource MiniChipBtn}" Click="OnLayerClick" />
-                    <Button x:Name="LayerDeskBtn" Content="Стол" Tag="desktop" Style="{StaticResource MiniChipBtn}" Margin="0" Click="OnLayerClick" />
+                    <Button x:Name="LayerTopBtn" Content="{DynamicResource Str.Menu.LayerTop}" Tag="topmost" Style="{StaticResource MiniChipBtn}" Click="OnLayerClick" />
+                    <Button x:Name="LayerNormBtn" Content="{DynamicResource Str.Menu.LayerNormal}" Tag="normal" Style="{StaticResource MiniChipBtn}" Click="OnLayerClick" />
+                    <Button x:Name="LayerDeskBtn" Content="{DynamicResource Str.Menu.LayerDesk}" Tag="desktop" Style="{StaticResource MiniChipBtn}" Margin="0" Click="OnLayerClick" />
                 </UniformGrid>
 
                 <!-- Toggles -->
@@ -163,7 +163,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Физика и гравитация" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.Physics}" VerticalAlignment="Center" />
                         <Ellipse x:Name="PhysicsDot" Grid.Column="1" Width="7" Height="7" Fill="#00F5A0" Margin="8,0,2,0" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
@@ -173,7 +173,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Живое присутствие" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.LivingPresence}" VerticalAlignment="Center" />
                         <Ellipse x:Name="AutoDot" Grid.Column="1" Width="7" Height="7" Fill="#00F5A0" Margin="8,0,2,0" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
@@ -183,16 +183,16 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Скрыть (Игровой режим)" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.GameMode}" VerticalAlignment="Center" />
                         <Ellipse x:Name="GameModeDot" Grid.Column="1" Width="7" Height="7" Fill="#FF2A6D" Margin="8,0,2,0" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
 
                 <Separator Background="#20FFFFFF" Margin="4,4" />
 
-                <Button Content="Пульт управления" Style="{StaticResource MenuRowBtn}" Click="OnDashboardClick" />
-                <Button Content="Настройки" Style="{StaticResource MenuRowBtn}" Click="OnSettingsClick" />
-                <Button Content="Выход" Foreground="#FDA4AF" Style="{StaticResource MenuRowBtn}" Click="OnQuitClick" />
+                <Button Content="{DynamicResource Str.Menu.Hub}" Style="{StaticResource MenuRowBtn}" Click="OnDashboardClick" />
+                <Button Content="{DynamicResource Str.Menu.Settings}" Style="{StaticResource MenuRowBtn}" Click="OnSettingsClick" />
+                <Button Content="{DynamicResource Str.Menu.Quit}" Foreground="#FDA4AF" Style="{StaticResource MenuRowBtn}" Click="OnQuitClick" />
             </StackPanel>
         </Border>
     </Grid>

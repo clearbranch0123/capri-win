@@ -19,8 +19,8 @@ To report a suspected vulnerability privately, use **GitHub Private Vulnerabilit
 When reporting, please include:
 - A clear description of the vulnerability and potential impact;
 - Minimal reproduction steps (commands, tool calls, or crafted inputs);
-- Your Capri version (`capri --version`), Windows 11 build, and tool policy mode (`SAFE` / `ASK` / `TRUSTED`);
-- **Never include real API keys, `.env` contents, or personal chat logs.** If diagnostic context helps, attach the redacted output of `capri --bugreport`.
+- Your Capri version (`Capri.Desktop.exe --version`), Windows 11 build, and tool policy mode (`SAFE` / `ASK` / `TRUSTED`);
+- **Never include real API keys, `.env` contents, or personal chat logs.** If diagnostic context helps, attach the redacted output of **Copy Bug Report** (Cyberdeck → Hub) or `/bugreport`.
 
 We aim to acknowledge reports within **72 hours** and release a fix + regression test before public disclosure.
 
@@ -54,5 +54,5 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 - Official Windows release artifacts (`Capri.Desktop.exe`, `capri-brain.exe`, `capri-avatar-win.exe`, `Capri-Win-*-Setup.exe`, and `Capri-Win-*-Portable.zip`) are built via `.github/workflows/release.yml` (running `packaging/windows/build_v03_release.ps1 -LockedSync`) from commits that pass the automated test suite (`.github/workflows/ci.yml`).
 - Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and manage code-signing configuration.
-- Current release artifacts (`v0.4.0`) are **unsigned** builds distributed with SHA-256 checksum verification (`SHA256SUMS-v0.4.0.txt`). Trusted CA code signing via GitHub Actions is planned for future releases once a commercial/OSS CA certificate is available.
+- Current release artifacts (`v0.4.1`) are **unsigned** builds distributed with SHA-256 checksum verification (`SHA256SUMS-v0.4.1.txt`). Trusted CA code signing via GitHub Actions is planned for future releases once a commercial/OSS CA certificate is available.
 - **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.

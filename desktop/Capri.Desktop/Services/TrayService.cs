@@ -1,4 +1,5 @@
 using System.IO;
+using Capri.Desktop.Core.Localization;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -8,7 +9,19 @@ public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly Drawing.Icon? _ownedIcon;
+    private readonly Forms.ToolStripMenuItem _openDeckItem;
+    private readonly Forms.ToolStripMenuItem _quickAskItem;
+    private readonly Forms.ToolStripMenuItem _snipItem;
+    private readonly Forms.ToolStripMenuItem _hubItem;
+    private readonly Forms.ToolStripMenuItem _settingsItem;
     private readonly Forms.ToolStripMenuItem _gameModeItem;
+    private readonly Forms.ToolStripMenuItem _layerMenu;
+    private readonly Forms.ToolStripMenuItem _layerTopItem;
+    private readonly Forms.ToolStripMenuItem _layerNormItem;
+    private readonly Forms.ToolStripMenuItem _layerDeskItem;
+    private readonly Forms.ToolStripMenuItem _doctorItem;
+    private readonly Forms.ToolStripMenuItem _restartBrainItem;
+    private readonly Forms.ToolStripMenuItem _quitItem;
     private bool _gameModeActive;
     private bool _disposed;
 
@@ -38,27 +51,55 @@ public sealed class TrayService : IDisposable
         }
 
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Открыть Cyberdeck", null, (_, _) => OpenCyberdeckRequested?.Invoke());
-        menu.Items.Add("Написать Капри (Quick Ask)", null, (_, _) => QuickAskRequested?.Invoke());
-        menu.Items.Add("Область экрана (Snip)", null, (_, _) => RegionCaptureRequested?.Invoke());
-        menu.Items.Add("Пульт управления", null, (_, _) => DashboardRequested?.Invoke());
-        menu.Items.Add("Настройки", null, (_, _) => SettingsRequested?.Invoke());
+        _openDeckItem = new Forms.ToolStripMenuItem();
+        _openDeckItem.Click += (_, _) => OpenCyberdeckRequested?.Invoke();
+        menu.Items.Add(_openDeckItem);
 
-        _gameModeItem = new Forms.ToolStripMenuItem("Скрыть Капри (Игровой режим)");
+        _quickAskItem = new Forms.ToolStripMenuItem();
+        _quickAskItem.Click += (_, _) => QuickAskRequested?.Invoke();
+        menu.Items.Add(_quickAskItem);
+
+        _snipItem = new Forms.ToolStripMenuItem();
+        _snipItem.Click += (_, _) => RegionCaptureRequested?.Invoke();
+        menu.Items.Add(_snipItem);
+
+        _hubItem = new Forms.ToolStripMenuItem();
+        _hubItem.Click += (_, _) => DashboardRequested?.Invoke();
+        menu.Items.Add(_hubItem);
+
+        _settingsItem = new Forms.ToolStripMenuItem();
+        _settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+        menu.Items.Add(_settingsItem);
+
+        _gameModeItem = new Forms.ToolStripMenuItem();
         _gameModeItem.Click += (_, _) => GameModeToggleRequested?.Invoke(!_gameModeActive);
         menu.Items.Add(_gameModeItem);
 
-        var layerMenu = new Forms.ToolStripMenuItem("Слой окон");
-        layerMenu.DropDownItems.Add("Поверх всех окон", null, (_, _) => AvatarLayerRequested?.Invoke("topmost"));
-        layerMenu.DropDownItems.Add("Обычный", null, (_, _) => AvatarLayerRequested?.Invoke("normal"));
-        layerMenu.DropDownItems.Add("На рабочем столе", null, (_, _) => AvatarLayerRequested?.Invoke("desktop"));
-        menu.Items.Add(layerMenu);
+        _layerMenu = new Forms.ToolStripMenuItem();
+        _layerTopItem = new Forms.ToolStripMenuItem();
+        _layerTopItem.Click += (_, _) => AvatarLayerRequested?.Invoke("topmost");
+        _layerNormItem = new Forms.ToolStripMenuItem();
+        _layerNormItem.Click += (_, _) => AvatarLayerRequested?.Invoke("normal");
+        _layerDeskItem = new Forms.ToolStripMenuItem();
+        _layerDeskItem.Click += (_, _) => AvatarLayerRequested?.Invoke("desktop");
+        _layerMenu.DropDownItems.Add(_layerTopItem);
+        _layerMenu.DropDownItems.Add(_layerNormItem);
+        _layerMenu.DropDownItems.Add(_layerDeskItem);
+        menu.Items.Add(_layerMenu);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Диагностика Doctor", null, (_, _) => RunDoctorRequested?.Invoke());
-        menu.Items.Add("Перезапустить Brain", null, (_, _) => RestartBrainRequested?.Invoke());
+        _doctorItem = new Forms.ToolStripMenuItem();
+        _doctorItem.Click += (_, _) => RunDoctorRequested?.Invoke();
+        menu.Items.Add(_doctorItem);
+
+        _restartBrainItem = new Forms.ToolStripMenuItem();
+        _restartBrainItem.Click += (_, _) => RestartBrainRequested?.Invoke();
+        menu.Items.Add(_restartBrainItem);
+
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => QuitRequested?.Invoke());
+        _quitItem = new Forms.ToolStripMenuItem();
+        _quitItem.Click += (_, _) => QuitRequested?.Invoke();
+        menu.Items.Add(_quitItem);
 
         _notifyIcon = new Forms.NotifyIcon
         {
@@ -68,6 +109,28 @@ public sealed class TrayService : IDisposable
             Visible = true,
         };
         _notifyIcon.DoubleClick += (_, _) => OpenCyberdeckRequested?.Invoke();
+
+        ApplyLocalization();
+    }
+
+    public void ApplyLocalization()
+    {
+        if (_disposed) return;
+        _openDeckItem.Text = UiStrings.T("Tray.OpenDeck");
+        _quickAskItem.Text = UiStrings.T("Tray.QuickAsk");
+        _snipItem.Text = UiStrings.T("Tray.Snip");
+        _hubItem.Text = UiStrings.T("Tray.Hub");
+        _settingsItem.Text = UiStrings.T("Tray.Settings");
+        _gameModeItem.Text = _gameModeActive
+            ? UiStrings.T("Tray.GameModeShow")
+            : UiStrings.T("Tray.GameModeHide");
+        _layerMenu.Text = UiStrings.T("Tray.LayerMenu");
+        _layerTopItem.Text = UiStrings.T("Tray.LayerTopmost");
+        _layerNormItem.Text = UiStrings.T("Tray.LayerNormal");
+        _layerDeskItem.Text = UiStrings.T("Tray.LayerDesktop");
+        _doctorItem.Text = UiStrings.T("Tray.Doctor");
+        _restartBrainItem.Text = UiStrings.T("Tray.RestartBrain");
+        _quitItem.Text = UiStrings.T("Tray.Quit");
     }
 
     public void UpdateGameModeState(bool active)
@@ -76,8 +139,8 @@ public sealed class TrayService : IDisposable
         _gameModeActive = active;
         _gameModeItem.Checked = active;
         _gameModeItem.Text = active
-            ? "Вернуть Капри (Выйти из Игрового режима)"
-            : "Скрыть Капри (Игровой режим)";
+            ? UiStrings.T("Tray.GameModeShow")
+            : UiStrings.T("Tray.GameModeHide");
     }
 
     public void ShowBalloon(string title, string message, int timeoutMs = 4000)

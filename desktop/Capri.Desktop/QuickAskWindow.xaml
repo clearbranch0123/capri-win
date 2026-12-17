@@ -1,7 +1,7 @@
 <Window x:Class="Capri.Desktop.QuickAskWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Capri Companion"
+        Title="{DynamicResource Str.Title.QuickAsk}"
         Width="416"
         SizeToContent="Height"
         MaxHeight="380"
@@ -249,7 +249,7 @@
                                 <Button x:Name="MicButton" Content="Mic" Margin="0,0,4,0" Style="{StaticResource GhostPillButton}" Click="OnMicClick" />
                                 <Button Content="Deck" Margin="0,0,4,0" Style="{StaticResource GhostPillButton}" Click="OnOpenDeckClick" />
                             </StackPanel>
-                            <Button x:Name="PassiveStopButton" Content="Стоп" Margin="0,0,4,0" Visibility="Collapsed" Style="{StaticResource CrimsonStopButton}" Padding="8,2" Click="OnCancelClick" />
+                            <Button x:Name="PassiveStopButton" Content="{DynamicResource Str.QuickAsk.StopBtn}" Margin="0,0,4,0" Visibility="Collapsed" Style="{StaticResource CrimsonStopButton}" Padding="8,2" Click="OnCancelClick" />
                             <Button Content="×" Padding="7,1.5" Style="{StaticResource GhostPillButton}" Click="OnHideClick" />
                         </StackPanel>
                     </Grid>
@@ -268,7 +268,7 @@
                                    FontSize="13"
                                    LineHeight="20"
                                    TextWrapping="Wrap"
-                                   Text="Напиши или скажи что-нибудь..." />
+                                   Text="{DynamicResource Str.QuickAsk.DefaultPrompt}" />
                     </ScrollViewer>
 
                     <!-- Modern Pill Input Bar -->
@@ -304,7 +304,7 @@
                                          PreviewKeyDown="OnQueryKeyDown"
                                          TextChanged="OnQueryTextChanged" />
                                 <TextBlock x:Name="InputPlaceholderText"
-                                           Text="Напиши Капри..."
+                                           Text="{DynamicResource Str.QuickAsk.InputPlaceholder}"
                                            Foreground="#64748B"
                                            FontFamily="Segoe UI Variable Text, Segoe UI"
                                            FontSize="13"
@@ -314,7 +314,7 @@
                             </Grid>
                             <Button x:Name="SendButton"
                                     Grid.Column="1"
-                                    Content="Отпр."
+                                    Content="{DynamicResource Str.QuickAsk.SendBtn}"
                                     MinWidth="56"
                                     Height="30"
                                     Padding="10,0"
@@ -323,7 +323,7 @@
                                     Click="OnSendClick" />
                             <Button x:Name="CancelButton"
                                     Grid.Column="2"
-                                    Content="Стоп"
+                                    Content="{DynamicResource Str.QuickAsk.StopBtn}"
                                     MinWidth="48"
                                     Height="30"
                                     Padding="8,0"

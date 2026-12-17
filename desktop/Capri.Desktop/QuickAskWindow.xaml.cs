@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Capri.Desktop.Core.Ipc;
 using Capri.Desktop.Core.Layout;
+using Capri.Desktop.Core.Localization;
 
 namespace Capri.Desktop;
 
@@ -24,7 +25,7 @@ public partial class QuickAskWindow : Window
     private readonly List<ChatAttachment> _attachments = new();
     private readonly DispatcherTimer _autoHideTimer;
     private AvatarBoundsSnapshot? _lastBounds;
-    private const string DefaultEmptyPromptText = "Напиши или скажи что-нибудь...";
+    private bool _showingDefaultPrompt = true;
 
     private bool _busy;
     private bool _bgSpeechActive;
@@ -131,7 +132,8 @@ public partial class QuickAskWindow : Window
             _currentPassiveTurnId = null;
             _dismissedPassiveTurnId = null;
             _hiddenForAvatarMotion = false;
-            ReplyPreviewText.Text = DefaultEmptyPromptText;
+            _showingDefaultPrompt = true;
+            ReplyPreviewText.Text = UiStrings.T("QuickAsk.DefaultPrompt");
             if (_passiveMode && IsVisible)
             {
                 HideBubble(userDismissed: false);
@@ -141,8 +143,29 @@ public partial class QuickAskWindow : Window
 
         if (!_busy && !_voiceActive && !_passiveStreaming)
         {
+            _showingDefaultPrompt = false;
             ReplyPreviewText.Text = latestCapriReply.Trim();
             ReplyScroll.ScrollToEnd();
+        }
+    }
+
+    public void RefreshLocalization()
+    {
+        if (_showingDefaultPrompt && !_busy && !_voiceActive && !_passiveStreaming)
+        {
+            ReplyPreviewText.Text = UiStrings.T("QuickAsk.DefaultPrompt");
+        }
+        if (_attachments.Count > 1)
+        {
+            AttachBadgeText.Text = UiStrings.FormatCount(
+                _attachments.Count,
+                "QuickAsk.FilesCountOne",
+                "QuickAsk.FilesCountFew",
+                "QuickAsk.FilesCount");
+        }
+        if (_voiceActive)
+        {
+            MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
         }
     }
 
@@ -316,6 +339,7 @@ public partial class QuickAskWindow : Window
         _currentPassiveTurnId = null;
         SetCompactPassiveVisuals(true);
         StatusDot.Fill = ReadyStatusBrush;
+        _showingDefaultPrompt = false;
         ReplyPreviewText.Text = text.Trim();
         ReplyScroll.ScrollToTop();
         ShowActivated = false;
@@ -366,6 +390,7 @@ public partial class QuickAskWindow : Window
         _currentPassiveTurnId = turnId;
         SetCompactPassiveVisuals(true);
         StatusDot.Fill = isFinal ? ReadyStatusBrush : BusyStatusBrush;
+        _showingDefaultPrompt = false;
         ReplyPreviewText.Text = text.Trim();
         ReplyScroll.ScrollToEnd();
 
@@ -461,7 +486,11 @@ public partial class QuickAskWindow : Window
         _attachments.Add(new ChatAttachment(filePath, kind));
         AttachBadgeText.Text = _attachments.Count == 1
             ? $"[{Path.GetFileName(filePath)}]"
-            : $"[{_attachments.Count} files]";
+            : UiStrings.FormatCount(
+                _attachments.Count,
+                "QuickAsk.FilesCountOne",
+                "QuickAsk.FilesCountFew",
+                "QuickAsk.FilesCount");
     }
 
     private void OnAutoHideTick(object? sender, EventArgs e)
@@ -622,10 +651,11 @@ public partial class QuickAskWindow : Window
         _autoHideTimer.Stop();
         SetCompactPassiveVisuals(false);
         _voiceActive = true;
-        MicButton.Content = "Стоп";
+        MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
         MicButton.BorderBrush = BusyStatusBrush;
         StatusDot.Fill = BusyStatusBrush;
-        ReplyPreviewText.Text = "Слушаю... говори";
+        _showingDefaultPrompt = false;
+        ReplyPreviewText.Text = UiStrings.T("QuickAsk.Listening");
         try
         {
             var text = await VoiceCaptureRequested.Invoke(st =>
@@ -635,8 +665,8 @@ public partial class QuickAskWindow : Window
                     if (!_voiceActive) return;
                     ReplyPreviewText.Text = st switch
                     {
-                        "transcribing" => "Распознаю речь...",
-                        "listening" => "Слушаю... говори",
+                        "transcribing" => UiStrings.T("QuickAsk.Transcribing"),
+                        "listening" => UiStrings.T("QuickAsk.Listening"),
                         _ => ReplyPreviewText.Text,
                     };
                 });
@@ -646,11 +676,11 @@ public partial class QuickAskWindow : Window
                 QueryBox.Text = string.IsNullOrWhiteSpace(QueryBox.Text) ? text : $"{QueryBox.Text} {text}";
                 QueryBox.CaretIndex = QueryBox.Text.Length;
                 QueryBox.Focus();
-                ReplyPreviewText.Text = "Текст распознан. Нажми Enter или Отпр.";
+                ReplyPreviewText.Text = UiStrings.T("QuickAsk.VoiceRecognized");
             }
             else
             {
-                ReplyPreviewText.Text = "Ничего не расслышала — попробуй ещё раз.";
+                ReplyPreviewText.Text = UiStrings.T("QuickAsk.VoiceEmpty");
             }
         }
         catch (Exception ex)
@@ -688,7 +718,7 @@ public partial class QuickAskWindow : Window
         _currentPassiveTurnId = null;
         _autoHideTimer.Stop();
 
-        var prompt = string.IsNullOrEmpty(text) ? "Проанализируй прикреплённые материалы." : text;
+        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
         var atts = _attachments.ToArray();
         _attachments.Clear();
         AttachBadgeText.Text = string.Empty;
@@ -698,13 +728,15 @@ public partial class QuickAskWindow : Window
         StatusDot.Fill = BusyStatusBrush;
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
-        ReplyPreviewText.Text = "Думаю...";
+        _showingDefaultPrompt = false;
+        ReplyPreviewText.Text = UiStrings.T("QuickAsk.Thinking");
         try
         {
             await QuickAskSubmitted.Invoke(prompt, atts, preview =>
             {
                 Dispatcher.InvokeAsync(() =>
                 {
+                    _showingDefaultPrompt = false;
                     ReplyPreviewText.Text = preview;
                     ReplyScroll.ScrollToEnd();
                 });
@@ -712,7 +744,7 @@ public partial class QuickAskWindow : Window
         }
         catch (Exception ex)
         {
-            ReplyPreviewText.Text = $"Error: {ex.Message}";
+            ReplyPreviewText.Text = UiStrings.F("Chat.ErrorTag", ex.Message);
         }
         finally
         {

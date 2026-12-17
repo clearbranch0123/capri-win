@@ -41,6 +41,9 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("global_hotkeys_enabled")]
     public bool GlobalHotkeysEnabled { get; set; }
+
+    [JsonPropertyName("ui_language")]
+    public string? UiLanguage { get; set; }
 }
 
 /// <summary>

@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using Capri.Desktop.Core.Config;
 using Capri.Desktop.Core.Formatting;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Supervision;
 using Capri.Desktop.Native;
 
@@ -80,12 +81,14 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
 
     public string DisplayRole => Role switch
     {
-        "You" => "ВЫ",
-        "Capri" => "CAPRI",
-        "Tool" => "ИНСТРУМЕНТ",
-        "System" => "СИСТЕМА",
+        "You" => UiStrings.T("Chat.RoleYou"),
+        "Capri" => UiStrings.T("Chat.RoleCapri"),
+        "Tool" => UiStrings.T("Chat.RoleTool"),
+        "System" => UiStrings.T("Chat.RoleSystem"),
         _ => Role.ToUpperInvariant(),
     };
+
+    public void RefreshDisplayRole() => OnPropertyChanged(nameof(DisplayRole));
 
     public System.Windows.Media.Brush BubbleBackground => Role switch
     {
@@ -197,8 +200,14 @@ public partial class MainWindow : Window
     private bool _realClose;
     private bool _initialized;
     private bool _loadingSettings;
+    private bool _savingSettings;
     private bool _loadingMemory;
     private bool _suppressSessionSelection;
+
+    private readonly bool _autoDetectFirstRunEnglish;
+    private bool _firstRunLangChecked;
+    private int _lastMemoryTurns;
+    private string _lastRelationshipLabel = string.Empty;
 
     public bool IsChatVisibleOnScreen =>
         IsVisible && WindowState != WindowState.Minimized && _activeSection == CyberdeckSection.Chat;
@@ -208,6 +217,7 @@ public partial class MainWindow : Window
 
     public event Action? SnipRequested;
     public event Action? SettingsSaved;
+    public event Action<string>? UiLanguageApplied;
     public event Action<bool?>? GameModeOverrideChanged;
     public event Action<string, string, bool>? ReplySpeechPreviewAvailable;
     public event Action<string?>? ActiveChatPreviewSynced;
@@ -219,13 +229,15 @@ public partial class MainWindow : Window
         BrainIpcClient brain,
         AvatarIpcClient avatar,
         ChildProcessSupervisor? supervisor = null,
-        TempAttachmentTracker? tempTracker = null)
+        TempAttachmentTracker? tempTracker = null,
+        bool autoDetectFirstRunEnglish = false)
     {
         _sidecar = sidecar;
         _brain = brain;
         _avatar = avatar;
         _supervisor = supervisor;
         _tempTracker = tempTracker ?? new TempAttachmentTracker();
+        _autoDetectFirstRunEnglish = autoDetectFirstRunEnglish;
 
         InitializeComponent();
 
@@ -244,6 +256,8 @@ public partial class MainWindow : Window
         MemoryEntriesList.ItemsSource = _memoryEntries;
         PendingMemoryList.ItemsSource = _pendingMemories;
         _messages.CollectionChanged += (_, _) => UpdateEmptyChatVisibility();
+        MemTurnsText.Text = UiStrings.F("Memory.Interactions", 0);
+        MemCountText.Text = FormatFactCount(0);
         UpdateEmptyChatVisibility();
         SelectSection(CyberdeckSection.Chat);
     }
@@ -270,8 +284,35 @@ public partial class MainWindow : Window
         bool maximized = WindowState == WindowState.Maximized;
         RootShellGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
         MaxGlyph.Data = Geometry.Parse(maximized ? "M 2 0 H 9 V 7 M 0 2 H 7 V 9 H 0 Z" : "M 0 0 H 9 V 9 H 0 Z");
-        MaximizeBtn.ToolTip = maximized ? "Восстановить" : "Развернуть";
+        MaximizeBtn.ToolTip = maximized ? UiStrings.T("Header.RestoreTip") : UiStrings.T("Header.MaximizeTip");
     }
+
+    public void RefreshLocalizedRuntimeStrings()
+    {
+        foreach (var msg in _messages)
+        {
+            msg.RefreshDisplayRole();
+        }
+        UpdateMaximizedLayout();
+        ApplySnapshotToUi(_settingsSnap);
+        if (!_voiceActive)
+        {
+            MicButton.Content = UiStrings.T("Chat.VoiceBtn");
+        }
+        MemTurnsText.Text = UiStrings.F("Memory.Interactions", _lastMemoryTurns);
+        MemCountText.Text = FormatFactCount(_memoryEntries.Count);
+        if (string.IsNullOrWhiteSpace(_lastRelationshipLabel))
+        {
+            MemStageText.Text = UiStrings.T("Memory.DefaultStage");
+        }
+        else if (_activeSection == CyberdeckSection.Memory && _brain.IsConnected)
+        {
+            _ = LoadMemorySnapshotAsync();
+        }
+    }
+
+    private static string FormatFactCount(int count) =>
+        UiStrings.FormatCount(count, "Memory.FactCountOne", "Memory.FactCountFew", "Memory.FactCount");
 
     public void SetBackgroundSpeechActive(bool speaking)
     {
@@ -303,7 +344,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Не удалось переключить TTS: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.TtsToggleError", ex.Message));
         }
     }
 
@@ -365,7 +406,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            SettingsStatusText.Text = $"Ошибка загрузки настроек: {ex.Message}";
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusLoadError", ex.Message);
         }
     }
 
@@ -492,13 +533,13 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Не удалось загрузить состояние Brain: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.LoadBrainError", ex.Message));
         }
     }
 
     private async Task LoadSettingsFromBrainAsync(bool syncAvatar = false)
     {
-        if (_loadingSettings) return;
+        if (_loadingSettings || _savingSettings) return;
         _loadingSettings = true;
         try
         {
@@ -506,6 +547,40 @@ public partial class MainWindow : Window
             if (!cfgResp.Result.TryGetProperty("config", out var cfgObj)) return;
 
             _settingsSnap = ConfigPatchBuilder.FromBrainConfig(cfgObj);
+
+            bool firstRunFallbackKeepEn = false;
+            if (_autoDetectFirstRunEnglish && !_firstRunLangChecked)
+            {
+                if (string.Equals(UiStrings.NormalizeLanguage(_settingsSnap.UiLanguage), "ru", StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        await _brain.UpdateConfigAsync(new Dictionary<string, object?>
+                        {
+                            ["ui"] = new Dictionary<string, object?> { ["language"] = "en" },
+                            ["voice"] = new Dictionary<string, object?> { ["stt_language"] = "en" },
+                        }).ConfigureAwait(true);
+                        _settingsSnap.UiLanguage = "en";
+                        _settingsSnap.SttLanguage = "en";
+                        _firstRunLangChecked = true;
+                    }
+                    catch
+                    {
+                        // Do not flip first-run EN user back to RU or persist "ru" in sidecar on transient RPC error.
+                        _settingsSnap.UiLanguage = "en";
+                        firstRunFallbackKeepEn = true;
+                    }
+                }
+                else
+                {
+                    _firstRunLangChecked = true;
+                }
+            }
+
+            if (!firstRunFallbackKeepEn)
+            {
+                UiLanguageApplied?.Invoke(_settingsSnap.UiLanguage);
+            }
             ApplySnapshotToUi(_settingsSnap);
 
             if (syncAvatar)
@@ -537,13 +612,13 @@ public partial class MainWindow : Window
     {
         var policyUpper = snap.ToolPolicy.ToUpperInvariant();
         PolicyBadgeText.Text = policyUpper;
-        PolicyBadgePill.ToolTip = $"Политика инструментов: {policyUpper}";
+        PolicyBadgePill.ToolTip = UiStrings.F("Header.PolicyTipValue", policyUpper);
         ModelBadgeText.Text = string.IsNullOrWhiteSpace(snap.LlmModel) ? snap.LlmProvider : snap.LlmModel;
-        var voiceSummary = $"{(snap.TtsEnabled ? snap.TtsEngine : "TTS выкл")} · STT {snap.SttMode}";
+        var voiceSummary = $"{(snap.TtsEnabled ? snap.TtsEngine : UiStrings.T("Chat.TtsDisabledShort"))} · STT {snap.SttMode}";
         HubVoiceSummary.Text = voiceSummary;
         SidebarVoiceText.Text = voiceSummary;
         SidebarModeText.Text = snap.CompanionMode.ToUpperInvariant();
-        HeaderTtsToggleBtn.Content = snap.TtsEnabled ? "TTS ВКЛ" : "TTS ВЫКЛ";
+        HeaderTtsToggleBtn.Content = snap.TtsEnabled ? UiStrings.T("Header.TtsOn") : UiStrings.T("Header.TtsOff");
         HeaderTtsToggleBtn.Foreground = snap.TtsEnabled
             ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
             : NavIdleFg;
@@ -628,7 +703,9 @@ public partial class MainWindow : Window
                 foreach (var item in arr.EnumerateArray())
                 {
                     var id = item.TryGetProperty("id", out var idP) ? idP.GetString() ?? "" : "";
-                    var title = item.TryGetProperty("title", out var tP) ? tP.GetString() ?? "Диалог" : "Диалог";
+                    var title = item.TryGetProperty("title", out var tP)
+                        ? tP.GetString() ?? UiStrings.T("Chat.DefaultSessionTitle")
+                        : UiStrings.T("Chat.DefaultSessionTitle");
                     if (!string.IsNullOrEmpty(id))
                     {
                         _sessions.Add(new SessionSummaryItem(id, title));
@@ -690,7 +767,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Ошибка загрузки диалога: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.LoadSessionError", ex.Message));
         }
     }
 
@@ -734,7 +811,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Ошибка удаления диалога: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.DeleteSessionError", ex.Message));
         }
     }
 
@@ -744,7 +821,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var resp = await _brain.CreateSessionAsync("Новый чат").ConfigureAwait(true);
+            var resp = await _brain.CreateSessionAsync(UiStrings.T("Chat.NewSessionTitle")).ConfigureAwait(true);
             if (resp.Result.TryGetProperty("session", out var sObj) &&
                 sObj.TryGetProperty("id", out var idP))
             {
@@ -758,17 +835,24 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Не удалось создать чат: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.CreateSessionError", ex.Message));
         }
     }
 
     private void OnStarterPromptClick(object sender, RoutedEventArgs e)
     {
-        if (sender is System.Windows.Controls.Button { Tag: string prompt } && !string.IsNullOrWhiteSpace(prompt))
+        if (sender is not System.Windows.Controls.Button { Tag: string tag } || string.IsNullOrWhiteSpace(tag))
         {
-            InputBox.Text = prompt;
-            _ = SendCurrentInputAsync();
+            return;
         }
+        var prompt = tag switch
+        {
+            "starter1" => UiStrings.T("Chat.Starter1Prompt"),
+            "starter2" => UiStrings.T("Chat.Starter2Prompt"),
+            _ => tag,
+        };
+        InputBox.Text = prompt;
+        _ = SendCurrentInputAsync();
     }
 
     private async void OnLayerChanged(object sender, SelectionChangedEventArgs e)
@@ -794,7 +878,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Doctor ошибка: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.DoctorError", ex.Message));
         }
     }
 
@@ -816,11 +900,11 @@ public partial class MainWindow : Window
             HighlightHubMode(mode);
             SidebarModeText.Text = mode.ToUpperInvariant();
             SelectComboValue(CompanionModeCombo, mode);
-            HubStatusText.Text = $"Режим компаньона переключён на «{mode}».";
+            HubStatusText.Text = UiStrings.F("Hub.StatusModeSwitched", mode);
         }
         catch (Exception ex)
         {
-            HubStatusText.Text = $"Ошибка смены режима: {ex.Message}";
+            HubStatusText.Text = UiStrings.F("Hub.StatusModeError", ex.Message);
         }
     }
 
@@ -835,8 +919,10 @@ public partial class MainWindow : Window
             seconds > 0 ? "start" : "stop",
             seconds: seconds > 0 ? seconds : null).ConfigureAwait(true);
         HubStatusText.Text = ok
-            ? (seconds > 0 ? $"Фокус-таймер запущен на {seconds / 60:F0} мин." : "Фокус-таймер остановлен.")
-            : "Аватар сейчас не запущен.";
+            ? (seconds > 0
+                ? UiStrings.F("Hub.StatusFocusStarted", Math.Round(seconds / 60.0))
+                : UiStrings.T("Hub.StatusFocusStopped"))
+            : UiStrings.T("Hub.StatusAvatarOffline");
     }
 
     private async void OnHubGameModeClick(object sender, RoutedEventArgs e)
@@ -852,20 +938,20 @@ public partial class MainWindow : Window
         UpdateGameModeVisual(ov);
         GameModeOverrideChanged?.Invoke(ov);
         HubStatusText.Text = ok
-            ? $"Игровой режим: {tag}."
-            : "Аватар сейчас не запущен.";
+            ? UiStrings.F("Hub.StatusGameMode", tag)
+            : UiStrings.T("Hub.StatusAvatarOffline");
     }
 
     private async void OnHubTeleportWindowClick(object sender, RoutedEventArgs e)
     {
         bool ok = await _avatar.SendLocomotionAsync("teleport_window").ConfigureAwait(true);
-        HubStatusText.Text = ok ? "Команда телепортации на окно отправлена." : "Аватар не отвечает.";
+        HubStatusText.Text = ok ? UiStrings.T("Hub.StatusTeleportSent") : UiStrings.T("Hub.StatusAvatarNoResponse");
     }
 
     private async void OnHubHomeClick(object sender, RoutedEventArgs e)
     {
         bool ok = await _avatar.SendLocomotionAsync("home").ConfigureAwait(true);
-        HubStatusText.Text = ok ? "Капри возвращается на базу." : "Аватар не отвечает.";
+        HubStatusText.Text = ok ? UiStrings.T("Hub.StatusReturningHome") : UiStrings.T("Hub.StatusAvatarNoResponse");
     }
 
     private async void OnHubRestartBrainClick(object sender, RoutedEventArgs e)
@@ -873,17 +959,17 @@ public partial class MainWindow : Window
         if (_supervisor is null) return;
         var btn = sender as System.Windows.Controls.Button;
         if (btn is not null) btn.IsEnabled = false;
-        HubStatusText.Text = "Перезапускаю Brain и восстанавливаю соединение...";
+        HubStatusText.Text = UiStrings.T("Hub.StatusRestartingBrain");
         try
         {
             await _supervisor.RestartChildAsync(ManagedChildKind.Brain).ConfigureAwait(true);
             await _brain.ReconnectAsync(1200).ConfigureAwait(true);
             await InitializeAfterBrainReadyAsync().ConfigureAwait(true);
-            HubStatusText.Text = "Brain перезапущен и подключён.";
+            HubStatusText.Text = UiStrings.T("Hub.StatusBrainRestarted");
         }
         catch (Exception ex)
         {
-            HubStatusText.Text = $"Ошибка перезапуска Brain: {ex.Message}";
+            HubStatusText.Text = UiStrings.F("Hub.StatusBrainRestartError", ex.Message);
         }
         finally
         {
@@ -895,13 +981,13 @@ public partial class MainWindow : Window
     {
         if (_supervisor is null) return;
         await _supervisor.RestartChildAsync(ManagedChildKind.Avatar).ConfigureAwait(true);
-        HubStatusText.Text = "Перезапуск Rust-аватара запрошен.";
+        HubStatusText.Text = UiStrings.T("Hub.StatusAvatarRestartRequested");
     }
 
     private async void OnHubDoctorClick(object sender, RoutedEventArgs e)
     {
         await RunDoctorFromHostAsync().ConfigureAwait(true);
-        HubStatusText.Text = "Диагностика завершена (отчёт открыт в чате).";
+        HubStatusText.Text = UiStrings.T("Hub.StatusDoctorDone");
     }
 
     private async void OnHubBugReportClick(object sender, RoutedEventArgs e)
@@ -916,12 +1002,12 @@ public partial class MainWindow : Window
                 System.Windows.Clipboard.SetText(report);
             }
             HubStatusText.Text = string.IsNullOrEmpty(path)
-                ? "Bug report скопирован в буфер обмена."
-                : $"Bug report скопирован и сохранён в {path}";
+                ? UiStrings.T("Hub.StatusBugCopied")
+                : UiStrings.F("Hub.StatusBugCopiedSaved", path);
         }
         catch (Exception ex)
         {
-            HubStatusText.Text = $"Ошибка Bug Report: {ex.Message}";
+            HubStatusText.Text = UiStrings.F("Hub.StatusBugError", ex.Message);
         }
     }
 
@@ -944,10 +1030,13 @@ public partial class MainWindow : Window
                 int turns = emo.TryGetProperty("interaction_counter", out var cP) && cP.TryGetInt32(out var cv) ? cv : 0;
                 var label = emo.TryGetProperty("relationship_label", out var lP) ? (lP.GetString() ?? "") : "";
 
+                _lastMemoryTurns = turns;
+                _lastRelationshipLabel = label;
+
                 MemMoodText.Text = mood.ToUpperInvariant();
-                MemTurnsText.Text = $"Взаимодействий: {turns}";
+                MemTurnsText.Text = UiStrings.F("Memory.Interactions", turns);
                 MemTrustValueText.Text = trust.ToString(CultureInfo.InvariantCulture);
-                MemStageText.Text = string.IsNullOrWhiteSpace(label) ? "Партнёр" : label;
+                MemStageText.Text = string.IsNullOrWhiteSpace(label) ? UiStrings.T("Memory.DefaultStage") : label;
                 double trustFrac = Math.Clamp((trust + 100.0) / 200.0, 0.02, 1.0);
                 MemTrustBar.Width = Math.Round(trustFrac * 210.0);
 
@@ -970,7 +1059,7 @@ public partial class MainWindow : Window
                     }
                 }
             }
-            MemCountText.Text = $"{_memoryEntries.Count} фактов";
+            MemCountText.Text = FormatFactCount(_memoryEntries.Count);
             EmptyMemoryText.Visibility = _memoryEntries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             _pendingMemories.Clear();
@@ -992,7 +1081,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Не удалось загрузить память: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusLoadError", ex.Message);
         }
         finally
         {
@@ -1018,12 +1107,12 @@ public partial class MainWindow : Window
         {
             await _brain.UpsertMemoryAsync(fact, category: cat, importance: 3).ConfigureAwait(true);
             NewMemoryFactBox.Clear();
-            MemoryStatusText.Text = "Факт сохранён в долговременную память.";
+            MemoryStatusText.Text = UiStrings.T("Memory.StatusFactSaved");
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Ошибка сохранения факта: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusFactSaveError", ex.Message);
         }
     }
 
@@ -1033,12 +1122,12 @@ public partial class MainWindow : Window
         try
         {
             await _brain.DeleteMemoryAsync(key).ConfigureAwait(true);
-            MemoryStatusText.Text = "Факт удалён.";
+            MemoryStatusText.Text = UiStrings.T("Memory.StatusFactDeleted");
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Ошибка удаления факта: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusFactDeleteError", ex.Message);
         }
     }
 
@@ -1048,12 +1137,12 @@ public partial class MainWindow : Window
         try
         {
             await _brain.DecidePendingMemoryAsync(cid, approve: true).ConfigureAwait(true);
-            MemoryStatusText.Text = "Факт принят в память.";
+            MemoryStatusText.Text = UiStrings.T("Memory.StatusApproved");
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Ошибка подтверждения: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusApproveError", ex.Message);
         }
     }
 
@@ -1063,12 +1152,12 @@ public partial class MainWindow : Window
         try
         {
             await _brain.DecidePendingMemoryAsync(cid, approve: false).ConfigureAwait(true);
-            MemoryStatusText.Text = "Кандидат отклонён.";
+            MemoryStatusText.Text = UiStrings.T("Memory.StatusRejected");
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Ошибка отклонения: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusRejectError", ex.Message);
         }
     }
 
@@ -1077,10 +1166,10 @@ public partial class MainWindow : Window
         if (sender is not System.Windows.Controls.Button { Tag: string scope }) return;
         var (title, prompt) = scope switch
         {
-            "emotions" => ("Сброс эмоций", "Сбросить настроение и шкалу отношений Капри к стартовым? Память и чаты останутся."),
-            "memory" => ("Очистка памяти", "Удалить все сохранённые факты и рабочий контекст Капри? Чаты и настройки останутся."),
-            "sessions" => ("Удаление всех чатов", "Удалить всю историю диалогов? Память и настройки останутся."),
-            _ => ("Полный сброс Капри", "Сбросить память, эмоции, контекст и все диалоги Капри? Настройки и API-ключи в .env сохранятся."),
+            "emotions" => (UiStrings.T("Memory.ResetEmotionsTitle"), UiStrings.T("Memory.ResetEmotionsPrompt")),
+            "memory" => (UiStrings.T("Memory.ResetMemoryTitle"), UiStrings.T("Memory.ResetMemoryPrompt")),
+            "sessions" => (UiStrings.T("Memory.ResetSessionsTitle"), UiStrings.T("Memory.ResetSessionsPrompt")),
+            _ => (UiStrings.T("Memory.ResetFullTitle"), UiStrings.T("Memory.ResetFullPrompt")),
         };
 
         var confirm = System.Windows.MessageBox.Show(
@@ -1109,15 +1198,15 @@ public partial class MainWindow : Window
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
             MemoryStatusText.Text = scope switch
             {
-                "emotions" => "Эмоции и отношения сброшены.",
-                "memory" => "Долговременная память и контекст очищены.",
-                "sessions" => "Все диалоги удалены.",
-                _ => "Полный сброс Капри выполнен (настройки сохранены).",
+                "emotions" => UiStrings.T("Memory.StatusResetEmotions"),
+                "memory" => UiStrings.T("Memory.StatusResetMemory"),
+                "sessions" => UiStrings.T("Memory.StatusResetSessions"),
+                _ => UiStrings.T("Memory.StatusResetFull"),
             };
         }
         catch (Exception ex)
         {
-            MemoryStatusText.Text = $"Ошибка сброса: {ex.Message}";
+            MemoryStatusText.Text = UiStrings.F("Memory.StatusResetError", ex.Message);
         }
     }
 
@@ -1127,22 +1216,24 @@ public partial class MainWindow : Window
 
     private async void OnReloadSettingsClick(object sender, RoutedEventArgs e)
     {
-        SettingsStatusText.Text = "Загрузка...";
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusLoading");
         try
         {
             await LoadSettingsFromBrainAsync(syncAvatar: false).ConfigureAwait(true);
-            SettingsStatusText.Text = "Настройки обновлены из конфига.";
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusReloaded");
         }
         catch (Exception ex)
         {
-            SettingsStatusText.Text = $"Ошибка загрузки: {ex.Message}";
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusLoadError", ex.Message);
         }
     }
 
     private async void OnSaveSettingsClick(object sender, RoutedEventArgs e)
     {
+        if (_savingSettings) return;
+        _savingSettings = true;
         SaveSettingsButton.IsEnabled = false;
-        SettingsStatusText.Text = "Сохраняю...";
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusSaving");
 
         try
         {
@@ -1223,6 +1314,7 @@ public partial class MainWindow : Window
             _sidecar.GlobalHotkeysEnabled = GlobalHotkeysCheck.IsChecked == true;
             _sidecar.StartMinimized = !_sidecar.OpenCyberdeckOnStartup;
             _sidecar.AutoStartAvatar = AutoAvatarCheck.IsChecked == true;
+            _sidecar.UiLanguage = UiStrings.NormalizeLanguage(_settingsSnap.UiLanguage);
             DesktopSidecarStore.Save(_sidecar);
 
             await _avatar.SendConfigSyncAsync(
@@ -1235,17 +1327,19 @@ public partial class MainWindow : Window
                 autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
                 autonomousLifeEnabled: _settingsSnap.AutonomousLife).ConfigureAwait(true);
 
+            UiLanguageApplied?.Invoke(_settingsSnap.UiLanguage);
             ApplySnapshotToUi(_settingsSnap);
             Win32Backdrop.ApplyDarkMica(this, _sidecar.ThemeBackdrop);
             SettingsSaved?.Invoke();
-            SettingsStatusText.Text = "Настройки сохранены и применены.";
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusSaved");
         }
         catch (Exception ex)
         {
-            SettingsStatusText.Text = $"Ошибка сохранения: {ex.Message}";
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusSaveError", ex.Message);
         }
         finally
         {
+            _savingSettings = false;
             SaveSettingsButton.IsEnabled = true;
         }
     }
@@ -1320,7 +1414,7 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Прикрепить файлы или изображения",
+            Title = UiStrings.T("Chat.AttachDialogTitle"),
             Multiselect = true,
         };
         if (dlg.ShowDialog(this) == true)
@@ -1351,7 +1445,7 @@ public partial class MainWindow : Window
         }
 
         _voiceActive = true;
-        MicButton.Content = "Слушаю...";
+        MicButton.Content = UiStrings.T("Chat.VoiceListening");
         try
         {
             var resp = await _brain.StartVoiceAsync(
@@ -1367,8 +1461,8 @@ public partial class MainWindow : Window
                             MicButton.Content = st switch
                             {
                                 "transcribing" => "STT...",
-                                "listening" => "Стоп",
-                                _ => "Голос",
+                                "listening" => UiStrings.T("Chat.VoiceStop"),
+                                _ => UiStrings.T("Chat.VoiceBtn"),
                             };
                         });
                     }
@@ -1384,12 +1478,12 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendSystemNotice($"Ошибка голоса: {ex.Message}");
+            AppendSystemNotice(UiStrings.F("Chat.VoiceError", ex.Message));
         }
         finally
         {
             _voiceActive = false;
-            MicButton.Content = "Голос";
+            MicButton.Content = UiStrings.T("Chat.VoiceBtn");
         }
     }
 
@@ -1515,12 +1609,12 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                AppendSystemNotice($"Команда не выполнена: {ex.Message}");
+                AppendSystemNotice(UiStrings.F("Chat.CommandError", ex.Message));
             }
             return;
         }
 
-        var prompt = string.IsNullOrEmpty(text) ? "Проанализируй прикреплённые материалы." : text;
+        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
         await StreamChatTurnAsync(prompt, source: "cyberdeck", attachments: atts, previewCallback: null).ConfigureAwait(true);
     }
 
@@ -1573,7 +1667,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            var errText = sb.Length > 0 ? $"{sb}\n[Ошибка: {ex.Message}]" : $"[Ошибка: {ex.Message}]";
+            var tag = UiStrings.F("Chat.ErrorTag", ex.Message);
+            var errText = sb.Length > 0 ? $"{sb}\n{tag}" : tag;
             replyItem.Text = errText;
             previewCallback?.Invoke(errText);
             if (!string.IsNullOrEmpty(_latestTurnId))
@@ -1632,7 +1727,8 @@ public partial class MainWindow : Window
                 break;
 
             case "chat.cancelled":
-                var cancelledText = sb.Length == 0 ? "[Отменено]" : $"{sb}\n[Отменено]";
+                var cancelTag = UiStrings.T("Chat.CancelledTag");
+                var cancelledText = sb.Length == 0 ? cancelTag : $"{sb}\n{cancelTag}";
                 _latestTurnText = cancelledText;
                 _isStreamingTurn = false;
                 previewCallback?.Invoke(cancelledText);

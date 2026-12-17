@@ -1,87 +1,53 @@
 # CAPRI-WIN // CHANGELOG
 
-## v0.4.0 (Живой компаньон, обновлённый Cyberdeck, Память и Облако речи)
+🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
-Крупное обновление интерфейса и поведения компаньона: Капри запускается сразу на рабочем столе в спокойном и органичном формате, Cyberdeck переработан в единое безрамочное окно с управлением памятью и эмоциями, а общение рядом с аватаром работает через плавающий Quick Ask и динамическое облако речи.
+## v0.4.1 (Full English & Russian UI Parity)
 
-### Живое присутствие и аватар
-- **Avatar-First запуск:** при старте сразу появляется Капри на рабочем столе без обязательного открытия главного окна; доступ ко всем функциям — через стильное киберпанк-меню по ПКМ или системный трей.
-- **Спокойная микро-жизнь вместо суетливых прыжков:** убраны внезапные беспричинные прыжки и телепортации по экрану; добавлены плавное дыхание, моргание, редкие глитчи и мягкое свечение ауры с реакцией на настроение и голос.
-- **Чистая детекция оконных полок:** системные оверлеи, прозрачные служебные окна и окна самого хоста исключены из списка полок — аватар садится только на реальные открытые окна.
-- **Прозрачный выход из Game Mode:** при скрытии аватара в игровом режиме управление остаётся доступным из системного трея и Пульта.
+- **Full RU/EN localization across the entire .NET 10 WPF Desktop Host:** unified localization catalog (`UiStrings`) powering live `DynamicResource` switching with zero restart across Cyberdeck (Chat, Hub, Memory & Reset, 4-tab Settings), Quick Ask & Speech Island, Avatar right-click menu, System Tray & balloons, `ASK` Tool Approval dialog, and Screen Region Capture.
+- **First-run Windows language auto-detection:** fresh installs on non-Russian Windows 11 automatically launch in English (syncing `ui.language = "en"` and `voice.stt_language = "en"` without overriding existing `%APPDATA%\Capri\config.yaml` profiles).
+- **Bilingual Inno Setup installer (`english` / `russian`):** localized all custom tasks, shortcuts, launch prompts, and `.NET 10 Desktop Runtime` preflight dialogs.
+- **Bilingual Changelog:** English [`CHANGELOG.md`](CHANGELOG.md) alongside Russian [`CHANGELOG.ru.md`](CHANGELOG.ru.md).
 
-### Обновлённый Cyberdeck, Память и Сброс
-- **Безрамочный Cyberdeck (.NET 10 WPF):** собственная тёмная строка заголовка (`— □ ×`), быстрый переключатель **TTS ВКЛ/ВЫКЛ** в шапке, карточка состояния компаньона в левой панели и объединённая 4-вкладочная навигация (**Чат · Пульт · Память · Опции**) без разрозненных всплывающих окон.
-- **Вкладка «Память и Личность»:** живые индикаторы эмоций, доверия и раздражения, очередь подтверждения или отклонения предложенных фактов (`pending_memory`), добавление и удаление долговременных фактов (с защитой от сохранения паролей и токенов) и безопасная зона сброса с подтверждением и выбором области (чаты, эмоции, память или полный сброс).
-- **Корректное удаление активного чата:** удаление текущей сессии автоматически переключает Cyberdeck и Quick Ask на соседний чат или чистый новый диалог.
-- **Опциональные глобальные хоткеи:** отключены по умолчанию, чтобы не конфликтовать с играми и приложениями; включаются в **Опции → Хост**.
+## v0.4.0 (Living Companion, Unified Cyberdeck, Memory & Speech Island)
 
-### Динамическое облако речи, Quick Ask и звук
-- **Плавающее облако речи рядом с аватаром:** при закрытии Quick Ask во время ответа/озвучки или при скрытии/сворачивании Cyberdeck рядом с Капри появляется компактное облако с текущим текстом, кнопкой **Стоп** и паузой автоскрытия при наведении мыши. Во время перетаскивания аватара облако аккуратно скрывается и возвращается на новую позицию после остановки.
-- **Полная синхронизация Quick Ask с активным чатом:** переключение, создание, удаление или сброс сессий в Cyberdeck мгновенно обновляют превью Quick Ask без затрагивания пользовательских вложений.
-- **Неблокирующий фоновый TTS и мгновенный «Стоп»:** озвучка больше не подвешивает Quick Ask после окончания реплики, а отмена запроса, кнопка **Стоп** или смена настроек мгновенно обрывают воспроизведение.
-- **Надёжный перезапуск Brain:** перезапуск Python Brain из Пульта автоматически переподключает Named Pipe IPC без перезапуска всего приложения.
+A major interface and companion behavior upgrade: Capri launches directly on your desktop with calm living presence, Cyberdeck is redesigned into a unified borderless 4-tab window with Memory & Reset management, and quick interaction beside the avatar works via a synced Quick Ask bubble and floating Speech Island.
 
-## v0.3.0-beta (Нативный .NET 10 WPF Desktop Host и Zero-Qt архитектура)
+### Living Presence & Avatar
+- **Avatar-First launch:** Capri appears directly on your desktop at startup without forcing the main window open; quick access lives in the custom cyberpunk right-click menu and system tray.
+- **Calm in-place micro-life:** removed distracting random jumps and mid-air teleports in favor of natural breathing, blinking, rare subtle glitches, and a mood/voice-reactive aura.
+- **Clean window-shelf detection:** system overlays, transparent helper windows, and Capri's own host windows are excluded so Capri perches only on real open windows.
+- **Clear Game Mode recovery:** tray menu and balloon guidance make returning from Game Mode effortless when the avatar is hidden.
 
-Крупное архитектурное обновление: пользовательский интерфейс перенесён с PySide6 на нативный **.NET 10 WPF**, а логика ИИ-агента выделена в отдельный процесс без зависимости от Qt.
+### Unified Cyberdeck, Memory & Reset
+- **Borderless Cyberdeck (.NET 10 WPF):** custom dark titlebar (`— □ ×`), header **TTS ON/OFF** toggle, sidebar companion status card, and unified 4-tab left-rail navigation (**Chat · Hub · Memory · Settings**).
+- **Memory & Personality tab:** live mood, trust, and irritation telemetry, approval/rejection queue for proposed memory facts (`pending_memory`), manual fact creation (with secret/credential guard) and deletion, and a scoped Reset Zone with confirmation (emotions, memory, chats, or full reset).
+- **Active chat deletion handling:** deleting the currently open chat automatically switches Cyberdeck and Quick Ask to the next session or a clean conversation.
+- **Opt-in global hotkeys:** disabled by default to avoid conflicts with games and desktop apps; enable anytime in **Settings → Interface & Host**.
 
-### Новая оболочка (.NET 10 WPF) и паритет функций
-- **Нативный Windows 11 интерфейс (`Capri.Desktop.exe`):** тёмная тема с поддержкой Mica, мгновенный холодный и тёплый старт хоста (~140 мс), иконка в системном трее и глобальные горячие клавиши (`Ctrl+Alt+C`, `Ctrl+Alt+Space`, `Ctrl+Alt+S`).
-- **Полноценный Cyberdeck и Quick Ask:** поиск по истории сессий (`Ctrl+K`), создание (`Ctrl+N`) и удаление чатов, отображение блоков кода с кнопкой копирования, slash-команды (`/setup`, `/policy`, `/doctor`, `/mode` и др.).
-- **Захват экрана и вложения:** встроенный мультимониторный сниппинг области экрана (`RegionCaptureWindow`), выбор файлов, Drag & Drop и вставка картинок через `Ctrl+V` с автоматической очисткой временных снимков после отправки, отмены или выхода.
-- **Настройки и панель управления (Dashboard):** 4-вкладочное окно настроек (LLM, голос, зрение/компаньон, безопасность и параметры хоста) и плавающий Dashboard (режимы компаньона, Focus Timer, Game Mode, перезапуск процессов, `Doctor` и копирование Bug Report).
-- **Безопасный диалог подтверждения `ASK`:** отображает точное имя инструмента, уровень риска, причину и отформатированные JSON-аргументы с отказоустойчивым отказом при закрытии окна.
+### Dynamic Speech Island, Quick Ask & Voice
+- **Floating Speech Island beside the avatar:** closing Quick Ask during a reply/TTS or hiding/minimizing Cyberdeck transitions smoothly into a compact speech island with a live **Stop** button and hover-pause auto-hide; hides cleanly while dragging the avatar and re-anchors once settled.
+- **Full Quick Ask synchronization:** switching, creating, deleting, or resetting chats in Cyberdeck updates Quick Ask immediately without touching user-attached drag-and-drop files.
+- **Non-blocking background TTS & instant Stop:** speech playback no longer stalls Quick Ask after finishing; **Stop**, cancel, or voice setting changes interrupt audio cleanly.
+- **Reliable Brain restart:** restarting Python Brain from Hub cleanly reconnects Named Pipe IPC without restarting the entire app.
 
-### Архитектура, безопасность и совместимость
-- **Безголовый Brain без Qt (`capri-brain.exe`):** Python-ядро полностью очищено от `PySide6`/`shiboken6`, поддерживает потоковый чат, вложения и Push-to-Talk голосовой ввод (`voice.start` / `voice.stop`).
-- **Единый владелец процессов (`Win32JobObject`):** `Capri.Desktop.exe` запускает и контролирует Brain и Rust-аватар с автоподъёмом при сбое и гарантированным завершением без процессов-сирот.
-- **Fail-closed каналы Named Pipe (`v1`):** строгий ACL (`OW`/`BA`/`SY`), блокировка удалённых SMB-клиентов и привязка отмены/одобрений к конкретному подключению.
-- **100% совместимость профиля `%APPDATA%\Capri`:** настройки нового WPF-хоста сохраняются отдельно в `desktop_v03.json`, не затрагивая `config.yaml` и позволяя без потерь откатиться на `v0.2.0-beta`.
-- **Два варианта дистрибуции:** автономный `Capri-Win-v0.3.0-sc-Setup.exe` (рекомендуется, всё включено) и облегчённый `Capri-Win-v0.3.0-fd-Setup.exe` (`~49.6 МиБ`, с проверкой и установкой `.NET 10 Desktop Runtime` через `winget`).
+## v0.3.0-beta (Native .NET 10 WPF Desktop Host & Zero-Qt Architecture)
 
-## v0.2.0-beta (Нативный Rust 2D-аватар под Windows 11)
+Major architectural release moving the desktop UI from PySide6 to native **.NET 10 WPF** and isolating the AI agent into a standalone Zero-Qt headless Brain process.
 
-- **Нативный Rust 2D-аватар (`rust/capri-avatar-win/`, бинарник ~1.0 МБ, ~27 МБ RAM):**
-  - Полностью нативное Win32 layered-окно (`WS_EX_LAYERED` + `UpdateLayeredWindow` BGRA32 DIBSection), рендер `tiny-skia` + кириллица `fontdue` (`segoeui.ttf`), без зависимости от Qt6/Python в процессе аватара.
-  - Встроен в `Capri.exe` / `Setup.exe` и выбран **по умолчанию** (`ui.avatar_backend: "rust"`), с мгновенным переключением на резервный Python Qt6 бэкенд в Настройках и автоматическим fallback, если бинарник не собран.
-  - Полная поддержка физики бросков, воздушного catch-хитбокса (`alpha=1/255`), реальных полок окон (`EnumWindows` + `DwmGetWindowAttribute`), 3 режимов слоя (`topmost` / `normal` / `desktop`), нативного Game Mode (`SHQueryUserNotificationState`), нативного RU/EN ПКМ-меню и versioned `v: 1` Windows Named Pipe IPC.
-- **CI и тестирование:** добавлена отдельная Windows CI джоба `rust-avatar-win` (`cargo test --locked`, `cargo clippy -- -D warnings`, релизная сборка и zero-Qt Python → Rust E2E Named Pipe тест).
+- **Native Windows 11 UI (`Capri.Desktop.exe`):** dark Mica interface with fast launch (~140 ms), tray integration, global hotkeys, session search/delete, copyable code cards, multi-monitor screen region snipping, drag-and-drop & `Ctrl+V` attachments with automatic temp cleanup, 4-tab Settings, Control Dashboard, Quick Ask, and fail-closed `ASK` approval modal.
+- **Zero-Qt Headless Brain (`capri-brain.exe`):** Python core stripped of `PySide6`/`shiboken6`, supporting streaming chat, attachments, Push-to-Talk voice input, SQLite sessions, memory, MCP tools, and `ToolPolicyEngine`.
+- **Single Process Supervisor (`Win32JobObject`) & Fail-Closed Named Pipes (`v1`):** owner-only SDDL ACLs (`OW`/`BA`/`SY`), `PIPE_REJECT_REMOTE_CLIENTS`, and zero orphan processes on exit.
+- **Two Windows 11 distribution modes:** all-in-one self-contained Setup/Portable (`sc`) and lightweight framework-dependent Setup/Portable (`fd`) with automatic `.NET 10 Desktop Runtime` preflight.
 
-## v0.1.1-beta (Быстрый старт и облегчённый установщик)
+## v0.2.0-beta (Native Rust 2D Avatar for Windows 11)
 
-- **Быстрый запуск Cyberdeck:** убраны тяжёлые синхронные импорты (`openai`, `PIL`, `vosk`) с пути старта и переведены на ленивую загрузку с фоновым прогревом после показа окна; инициализация Wake-Word вынесена из главного потока Qt.
-- **Облегчённый установщик:** офлайн-модель Wake-Word (`vosk-model-small-ru-0.22`, ~87 МиБ) вынесена из базовой сборки в опциональную докачку из **Настроек → Голос** (с прогресс-баром, кнопкой отмены, проверкой SHA-256 и защитой от Zip Slip). Сам движок `vosk` сохранён в поставке, поэтому Wake-Word включается в один клик без переустановки.
-- **Самодиагностика (`--doctor`):** проверка модели Wake-Word теперь учитывает `%APPDATA%\Capri\models\` и корректно подсказывает способ загрузки, если функция включена без модели.
+- **Native Rust 2D Avatar (`rust/capri-avatar-win/`, ~1.0 MB binary, ~27 MB RAM):** native Win32 `WS_EX_LAYERED` + `UpdateLayeredWindow` BGRA32 renderer (`tiny-skia` + `fontdue`), throw physics, mid-air catch hitbox, real window shelves, 3 window layers (`topmost` / `normal` / `desktop`), native Game Mode, and `v1` Named Pipe IPC.
+
+## v0.1.1-beta (Fast Startup & Lightweight Installer)
+
+- Lazy-loaded heavy imports (`openai`, `PIL`, `vosk`) off the startup path and moved the optional offline Vosk model (~87 MiB) into an on-demand download with SHA-256 verification.
 
 ## v0.1.0-beta (Windows 11 Native Edition)
 
-Первый публичный бета-релиз нативной версии **Capri** для Windows 11.
-
-### Интерфейс и голограмма
-- **Crimson Graphite UI**: безрамочное главное окно **Cyberdeck** с нативным управлением (свернуть / развернуть / 8-сторонний ресайз), векторными SVG-иконками, нативными шрифтами Windows 11 (`Segoe UI Variable`, `Cascadia Mono`) и поддержкой RU/EN.
-- **2D-аватар на рабочем столе**:
-  - Прозрачный Win32-оверлей с физикой бросков, удобным захватом в воздухе, посадкой на реальные открытые окна Windows 11 (с учётом Z-order, DPI и отслеживания перемещения окна при 60 Гц) и автономными прыжками/перемещениями (автопауза в режимах `FOCUS`/`QUIET`).
-  - **3 режима слоя окон** (в Настройках и по ПКМ на Капри): *Поверх всех окон*, *Можно закрыть окнами* и *На рабочем столе* (под окнами).
-  - Быстрое ПКМ-меню с управлением позами, слоем, режимами, фокусом и кнопками **«Открыть чат»** и **«Вопрос»** (Quick Ask).
-- **Relic Construct HUD**: отдельная панель телеметрии с синхронизацией энграммы, живыми показателями Windows 11 (**CPU / RAM / SMTC-трек**), переключением режимов (`Normal` / `Focus` / `Playful` / `Quiet`), Game Mode и политики безопасности.
-- **Quick Ask Bar**: компактная плавающая строка быстрого вопроса по глобальному хоткею `Ctrl+Alt+Space`, скриншоты области экрана (`Ctrl+Alt+S`) и вставка изображений из буфера (`Ctrl+V`).
-
-### Интеграция с Windows 11 и голос
-- **Windows SMTC и Core Audio**: определение текущего трека (Spotify, браузеры, Яндекс Музыка, VLC и др.), управление воспроизведением и громкостью.
-- **Игровой режим (Game Mode / Power Saver)**: автоматическое определение D3D-игр и процессов из игровых библиотек (Steam, Epic, Riot, Battle.net, Xbox и др.) с полным скрытием аватара и паузой фоновой активности, плюс ручной переключатель в шапке Cyberdeck, Релике и системном трее.
-- **Голос и стриминг**: неблокирующий токенный стриминг ответов с одновременной озвучкой по предложениям (Fish Audio / ElevenLabs / Edge TTS через `sounddevice` + `miniaudio`), мгновенное прерывание речи и голосовой ввод (Groq / локальный Whisper / Vosk).
-- **Память и сессии**: история диалогов в SQLite с полнотекстовым поиском (FTS5), банк памяти с редактированием и резервным копированием профиля (`%APPDATA%\Capri`).
-
-### Безопасность
-- **Политика инструментов (`SAFE` / `ASK` / `TRUSTED`)**: строгий allowlist read-only команд PowerShell и флагов, защита от обхода через сокращения параметров, wildcard, UNC/SMB-пути, DOS-устройства и NTFS ADS.
-- **Защита личных данных**: подтверждение при доступе к `.env`, SSH-ключам, хранилищам браузеров, профилям PowerShell, системным путям и удалению памяти; привязка временных одобрений строго к активному чату.
-- **Изолированный веб-просмотр и MCP**: SSRF-фильтрация и DNS pinning для HTTP-запросов, fail-closed контроль внешних MCP-инструментов.
-
-### Установка и дистрибуция
-- **Standalone-сборка**: автономный `Capri.exe` (PyInstaller), портативный архив `Portable.zip` и нативный установщик Windows 11 `Setup.exe` (Inno Setup 6, установка без прав администратора, опциональный автозапуск с Windows и чистая деинсталляция без потери профиля).
-- **Автозапуск с Windows**: встроенный тумблер в Настройках (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
-
-### Лицензии
-- Исходный код распространяется под **MIT License** ([LICENSE](LICENSE)).
-- Спрайты персонажа и визуальные ассеты в `capri/assets/` распространяются исключительно для некоммерческого использования с сохранением атрибуции [`lachydotmcg/capri-desktop`](https://github.com/lachydotmcg/capri-desktop) (**PolyForm Noncommercial License 1.0.0**, см. [ASSETS_NOTICE.md](ASSETS_NOTICE.md)).
+- Initial public beta of Capri for Windows 11 featuring desktop 2D hologram avatar, Windows SMTC & Core Audio integration, automatic Game Mode, streaming TTS/STT voice, SQLite FTS5 sessions, long-term memory, SSRF-guarded web browsing, MCP support, and fail-closed `ToolPolicyEngine` (`SAFE` / `ASK` / `TRUSTED`).

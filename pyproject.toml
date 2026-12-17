@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capri-win"
-version = "0.4.0"
+version = "0.4.1"
 description = "Cyberpunk AI Companion for Windows 11 (.NET 10 WPF Desktop Host, Zero-Qt Brain, Native Rust Win32 Avatar)"
 readme = "README.md"
 requires-python = ">=3.10"

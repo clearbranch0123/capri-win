@@ -5,4 +5,4 @@ contact_links:
     about: Please report security vulnerabilities privately via GitHub Security Advisories (see SECURITY.md).
   - name: Installation, Setup & Troubleshooting Guide
     url: https://github.com/clearbranch0123/capri-win#readme
-    about: Check Windows 11 installation steps, `Capri.exe --doctor`, and troubleshooting before opening a new issue.
+    about: Check Windows 11 installation steps, `/doctor` (or Copy Bug Report in Cyberdeck -> Hub), and troubleshooting before opening a new issue.

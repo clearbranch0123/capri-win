@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional existing Git tag to upload assets to (e.g. v0.4.0). Leave empty to build and upload workflow artifacts only."
+        description: "Optional existing Git tag to upload assets to (e.g. v0.4.1). Leave empty to build and upload workflow artifacts only."
         required: false
         default: ""
         type: string

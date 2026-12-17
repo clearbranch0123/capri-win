@@ -3,13 +3,13 @@
 
 #define MyAppName "Capri"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.0"
+  #define MyAppVersion "0.4.1"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\dist\Capri-v0.4.0-fd"
+  #define SourceDir "..\..\dist\Capri-v0.4.1-fd"
 #endif
 #ifndef OutputName
-  #define OutputName "Capri-Win-v0.4.0-fd-Setup"
+  #define OutputName "Capri-Win-v0.4.1-fd-Setup"
 #endif
 #ifndef RequireDotNetDesktop10
   #define RequireDotNetDesktop10 "0"
@@ -42,19 +42,33 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[CustomMessages]
+english.AutostartTask=Start {#MyAppName} automatically when signing in to Windows
+russian.AutostartTask=Запускать {#MyAppName} автоматически при входе в Windows
+english.AutostartGroup=Autostart:
+russian.AutostartGroup=Автозапуск:
+english.UninstallApp=Uninstall {#MyAppName}
+russian.UninstallApp=Удалить {#MyAppName}
+english.LaunchAppNow=Launch {#MyAppName} now
+russian.LaunchAppNow=Запустить {#MyAppName} сейчас
+english.DotNetPrompt=The lightweight (framework-dependent) edition of Capri requires Microsoft .NET 10 Desktop Runtime (x64), which was not found on this PC.%n%nInstall it automatically via winget now? (No = open the .NET 10 download page or cancel; an all-in-one self-contained Setup is also available.)
+russian.DotNetPrompt=Для лёгкой (framework-dependent) версии Capri требуется Microsoft .NET 10 Desktop Runtime (x64), который не найден на этом ПК.%n%nУстановить его автоматически через winget сейчас? (Нет = открыть страницу загрузки .NET 10 или отменить установку; также доступна автономная self-contained сборка без зависимостей.)
+english.DotNetStillMissing=Microsoft .NET 10 Desktop Runtime (x64) is still not installed. Please install it and re-run Setup, or use the Capri Self-Contained Setup.
+russian.DotNetStillMissing=Microsoft .NET 10 Desktop Runtime (x64) всё ещё не установлен. Установите его и повторите запуск Setup, либо используйте Capri Self-Contained Setup.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "Запускать {#MyAppName} автоматически при входе в Windows"; GroupDescription: "Автозапуск:"; Flags: unchecked
+Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AutostartGroup}"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{group}\Удалить {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallApp}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
@@ -62,7 +76,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Capri"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Запустить {#MyAppName} сейчас"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAppNow}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function HasDotNet10InRegKey(const RootKey: Integer; const SubKey: String): Boolean;
@@ -141,9 +155,7 @@ begin
     Exit;
   end;
 
-  PromptText :=
-    'Для лёгкой (framework-dependent) версии Capri требуется Microsoft .NET 10 Desktop Runtime (x64), который не найден на этом ПК.' + #13#10 + #13#10 +
-    'Установить его автоматически через winget сейчас? (Нет = открыть страницу загрузки .NET 10 или отменить установку; также доступна автономная self-contained сборка без зависимостей.)';
+  PromptText := CustomMessage('DotNetPrompt');
 
   if MsgBox(PromptText, mbConfirmation, MB_YESNO) = IDYES then
   begin
@@ -163,6 +175,6 @@ begin
   end;
 
   ShellExec('open', 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
-  MsgBox('Microsoft .NET 10 Desktop Runtime (x64) всё ещё не установлен. Установите его и повторите запуск Setup, либо используйте Capri Self-Contained Setup.', mbError, MB_OK);
+  MsgBox(CustomMessage('DotNetStillMissing'), mbError, MB_OK);
   Result := False;
 end;

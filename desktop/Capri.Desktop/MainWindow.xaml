@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Capri Cyberdeck"
+        Title="{DynamicResource Str.Title.Cyberdeck}"
         Width="1100" Height="740"
         MinWidth="880" MinHeight="580"
         WindowStyle="SingleBorderWindow"
@@ -182,7 +182,7 @@
                     <Border x:Name="ModelBadgePill" Background="#141928" BorderBrush="#26314A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="ModelBadgeText" Text="LLM" FontSize="11" Foreground="#CBD5E1" />
                     </Border>
-                    <Border x:Name="PolicyBadgePill" Background="#22171A" BorderBrush="#48F59E0B" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Политика инструментов">
+                    <Border x:Name="PolicyBadgePill" Background="#22171A" BorderBrush="#48F59E0B" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="{DynamicResource Str.Header.PolicyTip}">
                         <TextBlock x:Name="PolicyBadgeText" Text="ASK" FontSize="10.5" Foreground="#FBBF24" FontWeight="SemiBold" />
                     </Border>
                     <Button x:Name="HeaderTtsToggleBtn"
@@ -193,13 +193,13 @@
                             FontSize="10.5"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Style="{StaticResource CapriGhostButton}"
-                            ToolTip="Быстро включить или выключить озвучку Капри"
+                            ToolTip="{DynamicResource Str.Header.TtsTip}"
                             Click="OnHeaderTtsToggleClick" />
                 </StackPanel>
 
                 <!-- Right Controls + Custom Window Buttons -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Слой:" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="{DynamicResource Str.Header.LayerLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <ComboBox x:Name="LayerCombo"
                               Width="92" Height="26"
                               Margin="0,0,10,0"
@@ -213,13 +213,13 @@
 
                     <Border Width="1" Height="16" Background="#222C42" Margin="0,0,8,0" />
 
-                    <Button Style="{StaticResource CaptionWinBtn}" Click="OnMinimizeClick" ToolTip="Свернуть">
+                    <Button Style="{StaticResource CaptionWinBtn}" Click="OnMinimizeClick" ToolTip="{DynamicResource Str.Header.MinimizeTip}">
                         <Path Data="M 0 0 H 10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" VerticalAlignment="Center" />
                     </Button>
-                    <Button x:Name="MaximizeBtn" Style="{StaticResource CaptionWinBtn}" Click="OnMaximizeRestoreClick" ToolTip="Развернуть">
+                    <Button x:Name="MaximizeBtn" Style="{StaticResource CaptionWinBtn}" Click="OnMaximizeRestoreClick" ToolTip="{DynamicResource Str.Header.MaximizeTip}">
                         <Path x:Name="MaxGlyph" Data="M 0 0 H 9 V 9 H 0 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" />
                     </Button>
-                    <Button Style="{StaticResource CaptionCloseBtn}" Click="OnCloseWindowClick" ToolTip="Скрыть в трей">
+                    <Button Style="{StaticResource CaptionCloseBtn}" Click="OnCloseWindowClick" ToolTip="{DynamicResource Str.Header.CloseTip}">
                         <Path Data="M 0 0 L 9 9 M 9 0 L 0 9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" />
                     </Button>
                 </StackPanel>
@@ -238,13 +238,13 @@
                 <DockPanel>
                     <!-- Status Dots at Bottom of Rail -->
                     <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,12,0,0">
-                        <Border x:Name="BrainStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" Margin="0,0,0,6" ToolTip="Brain: Запуск...">
+                        <Border x:Name="BrainStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" Margin="0,0,0,6" ToolTip="{DynamicResource Str.Header.BrainStarting}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Ellipse x:Name="BrainStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
                                 <TextBlock x:Name="BrainStatusText" Text="AI" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
                             </StackPanel>
                         </Border>
-                        <Border x:Name="AvatarStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" ToolTip="Avatar: Запуск...">
+                        <Border x:Name="AvatarStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" ToolTip="{DynamicResource Str.Header.AvatarStarting}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Ellipse x:Name="AvatarStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
                                 <TextBlock x:Name="AvatarStatusText" Text="AV" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
@@ -254,43 +254,43 @@
 
                     <!-- Main Section Navigation -->
                     <StackPanel VerticalAlignment="Top">
-                        <Button x:Name="NavChatBtn" Style="{StaticResource CapriNavButton}" Click="OnNavChatClick" ToolTip="Чат с Капри">
+                        <Button x:Name="NavChatBtn" Style="{StaticResource CapriNavButton}" Click="OnNavChatClick" ToolTip="{DynamicResource Str.Nav.ChatTip}">
                             <StackPanel HorizontalAlignment="Center">
                                 <Path Data="M 2 3 H 18 V 14 H 9 L 4 18 V 14 H 2 Z"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.6" StrokeLineJoin="Round"
                                       Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="Чат" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Str.Nav.Chat}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <Button x:Name="NavHubBtn" Style="{StaticResource CapriNavButton}" Click="OnNavHubClick" ToolTip="Пульт управления">
+                        <Button x:Name="NavHubBtn" Style="{StaticResource CapriNavButton}" Click="OnNavHubClick" ToolTip="{DynamicResource Str.Nav.HubTip}">
                             <StackPanel HorizontalAlignment="Center">
                                 <Path Data="M 3 5 H 17 M 3 10 H 17 M 3 15 H 17 M 7 3 V 7 M 13 8 V 12 M 9 13 V 17"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="Пульт" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Str.Nav.Hub}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <Button x:Name="NavMemoryBtn" Style="{StaticResource CapriNavButton}" Click="OnNavMemoryClick" ToolTip="Память, эмоции и сброс">
+                        <Button x:Name="NavMemoryBtn" Style="{StaticResource CapriNavButton}" Click="OnNavMemoryClick" ToolTip="{DynamicResource Str.Nav.MemoryTip}">
                             <StackPanel HorizontalAlignment="Center">
                                 <Path Data="M 10 2.5 C 6 2.5 3.5 5 3.5 8.5 C 3.5 11.2 5.2 13.2 7 14.5 V 17 H 13 V 14.5 C 14.8 13.2 16.5 11.2 16.5 8.5 C 16.5 5 14 2.5 10 2.5 Z M 7.5 17 H 12.5 M 8 19 H 12"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="Память" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Str.Nav.Memory}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <Button x:Name="NavSettingsBtn" Style="{StaticResource CapriNavButton}" Click="OnNavSettingsClick" ToolTip="Настройки">
+                        <Button x:Name="NavSettingsBtn" Style="{StaticResource CapriNavButton}" Click="OnNavSettingsClick" ToolTip="{DynamicResource Str.Nav.SettingsTip}">
                             <StackPanel HorizontalAlignment="Center">
                                 <Path Data="M 10 6 A 4 4 0 1 0 10 14 A 4 4 0 1 0 10 6 M 10 1.5 V 4 M 10 16 V 18.5 M 1.5 10 H 4 M 16 10 H 18.5 M 4 4 L 5.8 5.8 M 14.2 14.2 L 16 16 M 16 4 L 14.2 5.8 M 5.8 14.2 L 4 16"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="Опции" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Str.Nav.Settings}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -313,13 +313,13 @@
                     <Border Grid.Column="0" Background="#B80A0D16" BorderBrush="#1D2538" BorderThickness="0,0,1,0" Padding="11,12">
                         <DockPanel>
                             <Grid DockPanel.Dock="Top" Margin="2,0,2,10">
-                                <TextBlock Text="ДИАЛОГИ"
+                                <TextBlock Text="{DynamicResource Str.Chat.DialogsHeader}"
                                            FontFamily="Segoe UI Variable Display, Segoe UI"
                                            FontSize="10.5"
                                            FontWeight="Bold"
                                            Foreground="#64748B"
                                            VerticalAlignment="Center" />
-                                <Button Content="+ Новый"
+                                <Button Content="{DynamicResource Str.Chat.NewBtn}"
                                         HorizontalAlignment="Right"
                                         Height="26"
                                         Padding="10,2"
@@ -335,7 +335,7 @@
                                          Style="{StaticResource CapriDarkTextBox}"
                                          TextChanged="OnSessionSearchChanged" />
                                 <TextBlock x:Name="SessionSearchPlaceholder"
-                                           Text="Поиск (Ctrl+K)..."
+                                           Text="{DynamicResource Str.Chat.SearchPlaceholder}"
                                            Foreground="#52607A"
                                            FontSize="12"
                                            Margin="11,0,0,0"
@@ -355,14 +355,14 @@
                                     <Grid Margin="0,0,0,6">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="6" Height="6" Fill="#00F5A0" Margin="0,0,6,0" />
-                                            <TextBlock Text="КОМПАНЬОН" FontSize="9.5" FontWeight="Bold" Foreground="#64748B" />
+                                            <TextBlock Text="{DynamicResource Str.Chat.CompanionHeader}" FontSize="9.5" FontWeight="Bold" Foreground="#64748B" />
                                         </StackPanel>
                                         <TextBlock x:Name="SidebarModeText" Text="NORMAL" HorizontalAlignment="Right" FontSize="9.5" FontWeight="Bold" Foreground="#FF759F" />
                                     </Grid>
                                     <TextBlock x:Name="SidebarVoiceText" Text="TTS / STT" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,8" TextTrimming="CharacterEllipsis" />
                                     <UniformGrid Columns="2">
-                                        <Button Content="На окно" Height="26" FontSize="11" Padding="4,0" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
-                                        <Button Content="На базу" Height="26" FontSize="11" Padding="4,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
+                                        <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="26" FontSize="11" Padding="4,0" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
+                                        <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="26" FontSize="11" Padding="4,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>
@@ -388,7 +388,7 @@
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1" Content="×" Width="22" Height="22" Padding="0"
                                                     Style="{StaticResource CapriGhostButton}"
-                                                    Tag="{Binding Id}" Click="OnDeleteSessionClick" ToolTip="Удалить диалог" />
+                                                    Tag="{Binding Id}" Click="OnDeleteSessionClick" ToolTip="{DynamicResource Str.Chat.DeleteSessionTip}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -446,7 +446,7 @@
                                                                         <StackPanel>
                                                                             <Grid Margin="0,0,0,4">
                                                                                 <TextBlock Text="{Binding LanguageLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" />
-                                                                                <Button Content="Копировать" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
+                                                                                <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
                                                                                         Style="{StaticResource CapriGhostButton}"
                                                                                         Tag="{Binding Content}" Click="OnCopyCodeClick" />
                                                                             </Grid>
@@ -488,7 +488,7 @@
                                                    FontWeight="Bold"
                                                    Foreground="#F8FAFC" />
                                     </StackPanel>
-                                    <TextBlock Text="Спроси что-нибудь, прикрепи скриншот экрана или используй голос. Также всегда можно кликнуть прямо по Капри на рабочем столе."
+                                    <TextBlock Text="{DynamicResource Str.Chat.EmptyDesc}"
                                                Foreground="#94A3B8"
                                                FontSize="12.5"
                                                LineHeight="19"
@@ -496,9 +496,9 @@
                                                TextWrapping="Wrap"
                                                Margin="0,0,0,16" />
                                     <WrapPanel HorizontalAlignment="Center">
-                                        <Button Content="Что у меня на экране?" Tag="Посмотри, что у меня сейчас на экране, и коротко прокомментируй." Style="{StaticResource StarterChipBtn}" Click="OnStarterPromptClick" />
-                                        <Button Content="Помоги разобрать задачу" Tag="Помоги структурировать задачу: я опишу её следующим сообщением." Style="{StaticResource StarterChipBtn}" Click="OnStarterPromptClick" />
-                                        <Button Content="Диагностика Doctor" Style="{StaticResource StarterChipBtn}" Click="OnDoctorClick" />
+                                        <Button Content="{DynamicResource Str.Chat.Starter1Label}" Tag="starter1" Style="{StaticResource StarterChipBtn}" Click="OnStarterPromptClick" />
+                                        <Button Content="{DynamicResource Str.Chat.Starter2Label}" Tag="starter2" Style="{StaticResource StarterChipBtn}" Click="OnStarterPromptClick" />
+                                        <Button Content="{DynamicResource Str.Chat.StarterDoctorLabel}" Style="{StaticResource StarterChipBtn}" Click="OnDoctorClick" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -535,9 +535,9 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Bottom">
-                                    <Button Content="Файл" Height="36" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnAttachClick" />
-                                    <Button Content="Snip" Height="36" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnSnipClick" />
-                                    <Button x:Name="MicButton" Content="Голос" Height="36" Style="{StaticResource CapriGhostButton}" Click="OnMicClick" />
+                                    <Button Content="{DynamicResource Str.Chat.FileBtn}" Height="36" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnAttachClick" />
+                                    <Button Content="{DynamicResource Str.Chat.SnipBtn}" Height="36" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnSnipClick" />
+                                    <Button x:Name="MicButton" Content="{DynamicResource Str.Chat.VoiceBtn}" Height="36" Style="{StaticResource CapriGhostButton}" Click="OnMicClick" />
                                 </StackPanel>
                                 <Grid Grid.Column="1">
                                     <TextBox x:Name="InputBox"
@@ -549,16 +549,16 @@
                                              PreviewKeyDown="OnInputKeyDown"
                                              TextChanged="OnInputTextChanged" />
                                     <TextBlock x:Name="InputPlaceholder"
-                                               Text="Напиши Капри... (Enter)"
+                                               Text="{DynamicResource Str.Chat.InputPlaceholder}"
                                                Foreground="#52607A"
                                                FontSize="13"
                                                Margin="12,0,0,0"
                                                VerticalAlignment="Center"
                                                IsHitTestVisible="False" />
                                 </Grid>
-                                <Button x:Name="SendButton" Grid.Column="2" Content="Отпр." MinWidth="74" Height="36" Margin="8,0,0,0"
+                                <Button x:Name="SendButton" Grid.Column="2" Content="{DynamicResource Str.Chat.SendBtn}" MinWidth="74" Height="36" Margin="8,0,0,0"
                                         VerticalAlignment="Bottom" Style="{StaticResource CapriPrimaryButton}" Click="OnSendClick" />
-                                <Button x:Name="CancelButton" Grid.Column="3" Content="Стоп" MinWidth="64" Height="36" Margin="6,0,0,0"
+                                <Button x:Name="CancelButton" Grid.Column="3" Content="{DynamicResource Str.Chat.StopBtn}" MinWidth="64" Height="36" Margin="6,0,0,0"
                                         VerticalAlignment="Bottom" Style="{StaticResource CapriDangerButton}" Visibility="Collapsed" Click="OnCancelClick" />
                             </Grid>
                         </Border>
@@ -572,13 +572,13 @@
                     <StackPanel MaxWidth="820">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <Ellipse Width="8" Height="8" Fill="#00F5A0" Margin="0,0,9,0" VerticalAlignment="Center" />
-                            <TextBlock Text="ПУЛЬТ УПРАВЛЕНИЯ"
+                            <TextBlock Text="{DynamicResource Str.Hub.Title}"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"
                                        FontSize="18"
                                        FontWeight="Bold"
                                        Foreground="#F8FAFC" />
                         </StackPanel>
-                        <TextBlock Text="Режим компаньона, фокус-таймер, игровой режим, управление телом и диагностика."
+                        <TextBlock Text="{DynamicResource Str.Hub.Subtitle}"
                                    Foreground="#64748B" FontSize="12.5" Margin="0,0,0,18" />
 
                         <!-- Live Telemetry Cards -->
@@ -586,18 +586,18 @@
                             <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,10,0">
                                 <StackPanel>
                                     <TextBlock Text="BRAIN ENGINE" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
-                                    <TextBlock x:Name="HubBrainDetail" Text="Запуск..." FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,5,0,0" />
+                                    <TextBlock x:Name="HubBrainDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,5,0,0" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,10,0">
                                 <StackPanel>
                                     <TextBlock Text="RUST AVATAR" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
-                                    <TextBlock x:Name="HubAvatarDetail" Text="Запуск..." FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,5,0,0" />
+                                    <TextBlock x:Name="HubAvatarDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="13.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,5,0,0" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CapriSurfaceCard}">
                                 <StackPanel>
-                                    <TextBlock Text="ГОЛОС И РЕЖИМ" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
+                                    <TextBlock Text="{DynamicResource Str.Hub.VoiceAndMode}" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
                                     <TextBlock x:Name="HubVoiceSummary" Text="TTS / STT" FontSize="13.5" FontWeight="SemiBold" Foreground="#00F5A0" Margin="0,5,0,0" />
                                 </StackPanel>
                             </Border>
@@ -606,7 +606,7 @@
                         <!-- Companion Mode Card -->
                         <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="РЕЖИМ КОМПАНЬОНА" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
+                                <TextBlock Text="{DynamicResource Str.Hub.CompanionMode}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
                                 <UniformGrid Columns="4">
                                     <Button x:Name="HubModeNormalBtn" Content="Normal" Tag="normal" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubModeClick" />
                                     <Button x:Name="HubModeFocusBtn" Content="Focus" Tag="focus" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubModeClick" />
@@ -626,23 +626,23 @@
 
                             <Border Grid.Column="0" Style="{StaticResource CapriSurfaceCard}">
                                 <StackPanel>
-                                    <TextBlock Text="ФОКУС-ТАЙМЕР (КОЛЬЦО НА АВАТАРЕ)" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource Str.Hub.FocusTimer}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
                                     <UniformGrid Columns="4">
-                                        <Button Content="15м" Tag="900" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                        <Button Content="25м" Tag="1500" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                        <Button Content="45м" Tag="2700" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                        <Button Content="Стоп" Tag="0" Height="34" Style="{StaticResource CapriDangerButton}" Click="OnHubFocusTimerClick" />
+                                        <Button Content="{DynamicResource Str.Hub.Min15}" Tag="900" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                        <Button Content="{DynamicResource Str.Hub.Min25}" Tag="1500" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                        <Button Content="{DynamicResource Str.Hub.Min45}" Tag="2700" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                        <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="34" Style="{StaticResource CapriDangerButton}" Click="OnHubFocusTimerClick" />
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="2" Style="{StaticResource CapriSurfaceCard}">
                                 <StackPanel>
-                                    <TextBlock Text="ИГРОВОЙ РЕЖИМ (СКРЫТИЕ АВАТАРА)" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource Str.Hub.GameMode}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
                                     <UniformGrid Columns="3">
-                                        <Button x:Name="HubGmAutoBtn" Content="Авто" Tag="auto" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
-                                        <Button x:Name="HubGmOnBtn" Content="Скрыть" Tag="on" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
-                                        <Button x:Name="HubGmOffBtn" Content="Показать" Tag="off" Height="34" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                        <Button x:Name="HubGmAutoBtn" Content="{DynamicResource Str.Hub.GmAuto}" Tag="auto" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                        <Button x:Name="HubGmOnBtn" Content="{DynamicResource Str.Hub.GmHide}" Tag="on" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                        <Button x:Name="HubGmOffBtn" Content="{DynamicResource Str.Hub.GmShow}" Tag="off" Height="34" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>
@@ -651,21 +651,21 @@
                         <!-- Avatar Quick Actions + Diagnostics -->
                         <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="ТЕЛО АВАТАРА И СИСТЕМА" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
+                                <TextBlock Text="{DynamicResource Str.Hub.AvatarAndSystem}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
                                 <UniformGrid Columns="4" Margin="0,0,0,10">
-                                    <Button Content="На окно" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
-                                    <Button Content="На базу" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
-                                    <Button Content="Рестарт Brain" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartBrainClick" />
-                                    <Button Content="Рестарт Avatar" Height="34" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartAvatarClick" />
+                                    <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
+                                    <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
+                                    <Button Content="{DynamicResource Str.Hub.RestartBrain}" Height="34" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartBrainClick" />
+                                    <Button Content="{DynamicResource Str.Hub.RestartAvatar}" Height="34" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartAvatarClick" />
                                 </UniformGrid>
                                 <UniformGrid Columns="2">
-                                    <Button Content="Запустить диагностику Doctor" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriPrimaryButton}" Click="OnHubDoctorClick" />
-                                    <Button Content="Скопировать Bug Report" Height="36" Style="{StaticResource CapriGhostButton}" Click="OnHubBugReportClick" />
+                                    <Button Content="{DynamicResource Str.Hub.RunDoctor}" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriPrimaryButton}" Click="OnHubDoctorClick" />
+                                    <Button Content="{DynamicResource Str.Hub.CopyBugReport}" Height="36" Style="{StaticResource CapriGhostButton}" Click="OnHubBugReportClick" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="HubStatusText" Text="Готово к управлению." Foreground="#94A3B8" FontSize="12" TextWrapping="Wrap" Margin="2,0" />
+                        <TextBlock x:Name="HubStatusText" Text="{DynamicResource Str.Hub.StatusReady}" Foreground="#94A3B8" FontSize="12" TextWrapping="Wrap" Margin="2,0" />
                     </StackPanel>
                 </ScrollViewer>
 
@@ -678,16 +678,16 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <Ellipse Width="8" Height="8" Fill="#00F5A0" Margin="0,0,9,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="ПАМЯТЬ И ЛИЧНОСТЬ"
+                                    <TextBlock Text="{DynamicResource Str.Memory.Title}"
                                                FontFamily="Segoe UI Variable Display, Segoe UI"
                                                FontSize="18"
                                                FontWeight="Bold"
                                                Foreground="#F8FAFC" />
                                 </StackPanel>
-                                <TextBlock Text="Эмоциональная связь, сохранённые факты, рабочий контекст и безопасный сброс Капри."
+                                <TextBlock Text="{DynamicResource Str.Memory.Subtitle}"
                                            Foreground="#64748B" FontSize="12.5" />
                             </StackPanel>
-                            <Button Content="Обновить" HorizontalAlignment="Right" VerticalAlignment="Center" Height="32"
+                            <Button Content="{DynamicResource Str.Memory.Refresh}" HorizontalAlignment="Right" VerticalAlignment="Center" Height="32"
                                     Style="{StaticResource CapriGhostButton}" Click="OnMemoryRefreshClick" />
                         </Grid>
 
@@ -695,18 +695,18 @@
                         <UniformGrid Columns="3" Margin="0,0,0,14">
                             <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,10,0">
                                 <StackPanel>
-                                    <TextBlock Text="НАСТРОЕНИЕ" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
+                                    <TextBlock Text="{DynamicResource Str.Memory.Mood}" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
                                     <TextBlock x:Name="MemMoodText" Text="PLAYFUL" FontSize="15" FontWeight="Bold" Foreground="#00F5A0" Margin="0,5,0,3" />
-                                    <TextBlock x:Name="MemTurnsText" Text="Диалогов: 0" FontSize="11" Foreground="#94A3B8" />
+                                    <TextBlock x:Name="MemTurnsText" Text="" FontSize="11" Foreground="#94A3B8" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,10,0">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="ДОВЕРИЕ" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
+                                        <TextBlock Text="{DynamicResource Str.Memory.Trust}" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
                                         <TextBlock x:Name="MemTrustValueText" Text="25" HorizontalAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
                                     </Grid>
-                                    <TextBlock x:Name="MemStageText" Text="Осторожный союзник" FontSize="12" Foreground="#CBD5E1" Margin="0,4,0,6" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="MemStageText" Text="{DynamicResource Str.Memory.DefaultStage}" FontSize="12" Foreground="#CBD5E1" Margin="0,4,0,6" TextTrimming="CharacterEllipsis" />
                                     <Border Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
                                         <Border x:Name="MemTrustBar" HorizontalAlignment="Left" Width="120" Background="#00F5A0" CornerRadius="3" />
                                     </Border>
@@ -715,10 +715,10 @@
                             <Border Style="{StaticResource CapriSurfaceCard}">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="РАЗДРАЖЕНИЕ" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
+                                        <TextBlock Text="{DynamicResource Str.Memory.Irritation}" FontSize="10" FontWeight="Bold" Foreground="#64748B" />
                                         <TextBlock x:Name="MemIrritationValueText" Text="0 / 100" HorizontalAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
                                     </Grid>
-                                    <TextBlock Text="Остывает со временем" FontSize="11.5" Foreground="#64748B" Margin="0,4,0,6" />
+                                    <TextBlock Text="{DynamicResource Str.Memory.IrritationHint}" FontSize="11.5" Foreground="#64748B" Margin="0,4,0,6" />
                                     <Border Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
                                         <Border x:Name="MemIrritationBar" HorizontalAlignment="Left" Width="4" Background="#FF2A6D" CornerRadius="3" />
                                     </Border>
@@ -729,7 +729,7 @@
                         <!-- Pending Memory Candidates (Auto-shown when non-empty) -->
                         <Border x:Name="PendingMemoryCard" Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,14" Visibility="Collapsed" BorderBrush="#55F59E0B">
                             <StackPanel>
-                                <TextBlock Text="ПРЕДЛОЖЕНО К ЗАПОМИНАНИЮ" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" Margin="0,0,0,8" />
+                                <TextBlock Text="{DynamicResource Str.Memory.PendingHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" Margin="0,0,0,8" />
                                 <ItemsControl x:Name="PendingMemoryList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -744,9 +744,9 @@
                                                         <TextBlock Text="{Binding Fact}" FontSize="12.5" Foreground="#F1F5F9" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Content="Принять" Height="26" Padding="9,0" Margin="0,0,6,0" FontSize="11"
+                                                        <Button Content="{DynamicResource Str.Memory.Approve}" Height="26" Padding="9,0" Margin="0,0,6,0" FontSize="11"
                                                                 Style="{StaticResource CapriPrimaryButton}" Tag="{Binding Id}" Click="OnApprovePendingMemoryClick" />
-                                                        <Button Content="Отклонить" Height="26" Padding="9,0" FontSize="11"
+                                                        <Button Content="{DynamicResource Str.Memory.Reject}" Height="26" Padding="9,0" FontSize="11"
                                                                 Style="{StaticResource CapriGhostButton}" Tag="{Binding Id}" Click="OnRejectPendingMemoryClick" />
                                                     </StackPanel>
                                                 </Grid>
@@ -761,8 +761,8 @@
                         <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,14">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
-                                    <TextBlock Text="ДОЛГОВРЕМЕННАЯ ПАМЯТЬ" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="MemCountText" Text="0 фактов" HorizontalAlignment="Right" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource Str.Memory.LongTermHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="MemCountText" Text="" HorizontalAlignment="Right" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" />
                                 </Grid>
 
                                 <!-- Quick Add Fact Row -->
@@ -774,7 +774,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Grid Grid.Column="0" Margin="0,0,8,0">
                                         <TextBox x:Name="NewMemoryFactBox" Style="{StaticResource CapriDarkTextBox}" TextChanged="OnNewMemoryTextChanged" />
-                                        <TextBlock x:Name="NewMemoryPlaceholder" Text="Запомнить факт о тебе..." Foreground="#52607A" FontSize="12.5"
+                                        <TextBlock x:Name="NewMemoryPlaceholder" Text="{DynamicResource Str.Memory.AddPlaceholder}" Foreground="#52607A" FontSize="12.5"
                                                    Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                                     </Grid>
                                     <ComboBox x:Name="NewMemoryCategoryCombo" Grid.Column="1" Height="34" Margin="0,0,8,0" SelectedIndex="0">
@@ -784,12 +784,12 @@
                                         <ComboBoxItem Content="rules" />
                                         <ComboBoxItem Content="people" />
                                     </ComboBox>
-                                    <Button Grid.Column="2" Content="+ Добавить" Height="34" Padding="12,0"
+                                    <Button Grid.Column="2" Content="{DynamicResource Str.Memory.AddBtn}" Height="34" Padding="12,0"
                                             Style="{StaticResource CapriPrimaryButton}" Click="OnAddMemoryClick" />
                                 </Grid>
 
                                 <TextBlock x:Name="EmptyMemoryText"
-                                           Text="Память пока пуста — добавь важный факт вручную или просто общайся с Капри."
+                                           Text="{DynamicResource Str.Memory.EmptyHint}"
                                            Foreground="#64748B" FontSize="12" Margin="2,4,0,4" />
 
                                 <ItemsControl x:Name="MemoryEntriesList">
@@ -811,7 +811,7 @@
                                                         <TextBlock Text="{Binding Fact}" FontSize="12.5" Foreground="#F1F5F9" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <Button Grid.Column="1" Content="×" Width="26" Height="26" Padding="0" VerticalAlignment="Center"
-                                                            Style="{StaticResource CapriGhostButton}" Tag="{Binding Key}" Click="OnDeleteMemoryClick" ToolTip="Удалить факт" />
+                                                            Style="{StaticResource CapriGhostButton}" Tag="{Binding Key}" Click="OnDeleteMemoryClick" ToolTip="{DynamicResource Str.Memory.DeleteFactTip}" />
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -823,12 +823,12 @@
                         <!-- Reset Zone -->
                         <Border Style="{StaticResource CapriSurfaceCard}" BorderBrush="#48FF2A6D" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="СБРОС КАПРИ (НАСТРОЙКИ И API-КЛЮЧИ НЕ ТРОГАЮТСЯ)" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" Margin="0,0,0,10" />
+                                <TextBlock Text="{DynamicResource Str.Memory.ResetHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" Margin="0,0,0,10" />
                                 <UniformGrid Columns="4">
-                                    <Button Content="Сбросить эмоции" Tag="emotions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="Очистить память" Tag="memory" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="Удалить чаты" Tag="sessions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="Полный сброс" Tag="full" Height="36" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetEmotionsBtn}" Tag="emotions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetMemoryBtn}" Tag="memory" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetSessionsBtn}" Tag="sessions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetFullBtn}" Tag="full" Height="36" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
@@ -850,18 +850,18 @@
                     <StackPanel Grid.Row="0" Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <Ellipse Width="8" Height="8" Fill="#FF2A6D" Margin="0,0,9,0" VerticalAlignment="Center" />
-                            <TextBlock Text="НАСТРОЙКИ CAPRI"
+                            <TextBlock Text="{DynamicResource Str.Settings.Title}"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"
                                        FontSize="18"
                                        FontWeight="Bold"
                                        Foreground="#F8FAFC" />
                         </StackPanel>
-                        <TextBlock Text="Модель, голос, зрение, поведение компаньона и параметры десктоп-хоста."
+                        <TextBlock Text="{DynamicResource Str.Settings.Subtitle}"
                                    Foreground="#64748B" FontSize="12.5" />
                     </StackPanel>
 
                     <TabControl Grid.Row="1">
-                        <TabItem Header="LLM Ядро">
+                        <TabItem Header="{DynamicResource Str.Settings.TabLlm}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
                                     <Grid Margin="0,0,0,12">
@@ -871,7 +871,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Провайдер" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Provider}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="LlmProviderCombo" Height="34">
                                                 <ComboBoxItem Content="groq" />
                                                 <ComboBoxItem Content="deepseek" />
@@ -884,12 +884,12 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Модель" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Model}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="LlmModelBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="Base URL" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.BaseUrl}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <TextBox x:Name="LlmBaseUrlBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,12" />
 
                                     <Grid Margin="0,0,0,12">
@@ -899,25 +899,25 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Temperature (0.0 - 2.0)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Temperature}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="LlmTempBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Max Tokens" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.MaxTokens}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="LlmMaxTokensBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="API-ключ провайдера (хранится в .env, оставь пустым чтобы не менять)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <PasswordBox x:Name="LlmApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
-                        <TabItem Header="Голос и Аудио">
+                        <TabItem Header="{DynamicResource Str.Settings.TabVoice}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="TtsEnabledCheck" Content="Включить озвучку ответов (TTS)" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="TtsEnabledCheck" Content="{DynamicResource Str.Settings.TtsEnabled}" Margin="0,0,0,12" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -928,7 +928,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Движок TTS" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.TtsEngine}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="TtsEngineCombo" Height="34">
                                                 <ComboBoxItem Content="fish" />
                                                 <ComboBoxItem Content="edge" />
@@ -938,14 +938,14 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Режим STT (микрофон)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.SttMode}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="SttModeCombo" Height="34">
                                                 <ComboBoxItem Content="groq" />
                                                 <ComboBoxItem Content="local" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="4">
-                                            <TextBlock Text="Язык STT" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.SttLang}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="SttLangCombo" Height="34">
                                                 <ComboBoxItem Content="ru" />
                                                 <ComboBoxItem Content="en" />
@@ -953,10 +953,10 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="WakeWordCheck" Content="Активация по ключевому слову (Wake-Word)" Margin="0,2,0,8" />
-                                    <CheckBox x:Name="BargeInCheck" Content="Перебивание голосом (Barge-In)" Margin="0,0,0,14" />
+                                    <CheckBox x:Name="WakeWordCheck" Content="{DynamicResource Str.Settings.WakeWord}" Margin="0,2,0,8" />
+                                    <CheckBox x:Name="BargeInCheck" Content="{DynamicResource Str.Settings.BargeIn}" Margin="0,0,0,14" />
 
-                                    <TextBlock Text="Groq API Key (.env — нужен для STT в режиме groq)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <PasswordBox x:Name="GroqApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,10" />
 
                                     <Grid>
@@ -966,11 +966,11 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Fish Audio API Key (.env)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <PasswordBox x:Name="FishApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="ElevenLabs API Key (.env)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <PasswordBox x:Name="ElevenApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
                                         </StackPanel>
                                     </Grid>
@@ -978,10 +978,10 @@
                             </ScrollViewer>
                         </TabItem>
 
-                        <TabItem Header="Зрение и Компаньон">
+                        <TabItem Header="{DynamicResource Str.Settings.TabVision}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="VisionEnabledCheck" Content="Включить анализ скриншотов и изображений (Vision)" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="VisionEnabledCheck" Content="{DynamicResource Str.Settings.VisionEnabled}" Margin="0,0,0,12" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -990,19 +990,19 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Vision провайдер" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.VisionProvider}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="VisionProviderCombo" Height="34">
                                                 <ComboBoxItem Content="gemini" />
                                                 <ComboBoxItem Content="ocr" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Vision модель" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.VisionModel}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="VisionModelBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="Gemini API Key (.env, опционально)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <PasswordBox x:Name="GeminiApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,14" />
 
                                     <Grid Margin="0,0,0,12">
@@ -1012,16 +1012,16 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Имя компаньона" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.CompanionName}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="CompanionNameBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Твоё имя" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.UserName}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="UserNameBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="Режим компаньона" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.CompanionMode}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CompanionModeCombo" Height="34" Margin="0,0,0,12">
                                         <ComboBoxItem Content="normal" />
                                         <ComboBoxItem Content="focus" />
@@ -1029,12 +1029,12 @@
                                         <ComboBoxItem Content="playful" />
                                     </ComboBox>
 
-                                    <CheckBox x:Name="ProactiveCheck" Content="Разрешить проактивные реплики Капри" />
+                                    <CheckBox x:Name="ProactiveCheck" Content="{DynamicResource Str.Settings.Proactive}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
-                        <TabItem Header="Интерфейс и Хост">
+                        <TabItem Header="{DynamicResource Str.Settings.TabHost}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
                                     <Grid Margin="0,0,0,14">
@@ -1046,14 +1046,14 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Язык интерфейса" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.UiLanguage}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="UiLangCombo" Height="34">
                                                 <ComboBoxItem Content="ru" />
                                                 <ComboBoxItem Content="en" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Политика инструментов" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.ToolPolicy}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="PolicyCombo" Height="34">
                                                 <ComboBoxItem Content="safe" />
                                                 <ComboBoxItem Content="ask" />
@@ -1061,7 +1061,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="4">
-                                            <TextBlock Text="Слой аватара" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.AvatarLayer}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="AvatarLayerCombo" Height="34">
                                                 <ComboBoxItem Content="topmost" />
                                                 <ComboBoxItem Content="normal" />
@@ -1071,16 +1071,16 @@
                                     </Grid>
 
                                     <UniformGrid Columns="2" Margin="0,0,0,12">
-                                        <CheckBox x:Name="AllowReadShellCheck" Content="Read-Only Shell в Safe-режиме" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="PhysicsCheck" Content="2D-физика аватара" Margin="0,0,0,8" />
-                                        <CheckBox x:Name="GameModeCheck" Content="Авто-скрытие в играх (Game Mode)" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="ReducedMotionCheck" Content="Уменьшенная анимация (Reduced Motion)" Margin="0,0,0,8" />
-                                        <CheckBox x:Name="AutoPosesCheck" Content="Авто-позы аватара" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="AutonomousCheck" Content="Живое присутствие (микро-глитчи и пульс)" Margin="0,0,0,8" />
+                                        <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Margin="0,0,8,8" />
+                                        <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Margin="0,0,0,8" />
+                                        <CheckBox x:Name="GameModeCheck" Content="{DynamicResource Str.Settings.GameMode}" Margin="0,0,8,8" />
+                                        <CheckBox x:Name="ReducedMotionCheck" Content="{DynamicResource Str.Settings.ReducedMotion}" Margin="0,0,0,8" />
+                                        <CheckBox x:Name="AutoPosesCheck" Content="{DynamicResource Str.Settings.AutoPoses}" Margin="0,0,8,8" />
+                                        <CheckBox x:Name="AutonomousCheck" Content="{DynamicResource Str.Settings.Autonomous}" Margin="0,0,0,8" />
                                     </UniformGrid>
 
                                     <Separator Background="#232D42" Margin="0,4,0,12" />
-                                    <TextBlock Text="ДЕСКТОП-ХОСТ (desktop_v03.json)" Foreground="#FF5C8D" FontSize="11" FontWeight="Bold" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.HostHeader}" Foreground="#FF5C8D" FontSize="11" FontWeight="Bold" Margin="0,0,0,10" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -1089,7 +1089,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Фон окна (Backdrop)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Backdrop}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <ComboBox x:Name="BackdropCombo" Height="34">
                                                 <ComboBoxItem Content="mica" />
                                                 <ComboBoxItem Content="acrylic" />
@@ -1097,14 +1097,14 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Интервал проверки (ms)" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Heartbeat}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                             <TextBox x:Name="HeartbeatBox" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="OpenDeckOnStartupCheck" Content="Открывать Cyberdeck при запуске (выкл = режим Avatar-First)" Margin="0,0,0,8" />
-                                    <CheckBox x:Name="GlobalHotkeysCheck" Content="Глобальные горячие клавиши (Ctrl+Alt+C / Space / S)" Margin="0,0,0,8" />
-                                    <CheckBox x:Name="AutoAvatarCheck" Content="Автозапуск нативного Rust-аватара" />
+                                    <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Margin="0,0,0,8" />
+                                    <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Margin="0,0,0,8" />
+                                    <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -1113,8 +1113,8 @@
                     <Grid Grid.Row="2" Margin="0,14,0,0">
                         <TextBlock x:Name="SettingsStatusText" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="12" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Обновить" Width="100" Height="35" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
-                            <Button x:Name="SaveSettingsButton" Content="Сохранить настройки" Width="168" Height="35" Style="{StaticResource CapriPrimaryButton}" Click="OnSaveSettingsClick" />
+                            <Button Content="{DynamicResource Str.Settings.ReloadBtn}" MinWidth="100" Height="35" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
+                            <Button x:Name="SaveSettingsButton" Content="{DynamicResource Str.Settings.SaveBtn}" MinWidth="168" Height="35" Padding="16,0" Style="{StaticResource CapriPrimaryButton}" Click="OnSaveSettingsClick" />
                         </StackPanel>
                     </Grid>
                 </Grid>

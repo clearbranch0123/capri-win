@@ -1,10 +1,13 @@
+using System.IO;
 using System.IO.Pipes;
 using System.Text.Json;
 using System.Windows;
 using Capri.Desktop.Core.Config;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Native;
 using Capri.Desktop.Core.Supervision;
+using Capri.Desktop.Localization;
 using Capri.Desktop.Native;
 using Capri.Desktop.Services;
 
@@ -22,7 +25,7 @@ public partial class App : System.Windows.Application
                 .FirstOrDefault()?.InformationalVersion;
             var ver = !string.IsNullOrWhiteSpace(info)
                 ? info.Split('+')[0]
-                : (asm.GetName().Version?.ToString(3) ?? "0.4.0");
+                : (asm.GetName().Version?.ToString(3) ?? "0.4.1");
             return $"capri-desktop {ver}";
         }
     }
@@ -71,7 +74,15 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        bool sidecarExisted = File.Exists(DesktopSidecarStore.GetSidecarPath());
+        bool profileConfigExists = File.Exists(Path.Combine(Win32PipeNames.ResolveProfileDir(), "config.yaml"));
         _sidecar = DesktopSidecarStore.Load();
+        var initialLang = !string.IsNullOrWhiteSpace(_sidecar.UiLanguage)
+            ? UiStrings.NormalizeLanguage(_sidecar.UiLanguage)
+            : UiStrings.DetectSystemLanguage();
+        WpfLocalization.ApplyToApplication(initialLang);
+        bool autoDetectFirstRunEnglish = !sidecarExisted && !profileConfigExists && initialLang == "en";
+
         if (_sidecar.StartMinimized)
         {
             startMinimized = true;
@@ -93,7 +104,13 @@ public partial class App : System.Windows.Application
             HeartbeatMs: _sidecar.HeartbeatMs,
             MaxRestartsPerMinute: _sidecar.MaxRestartsPerMinute));
 
-        _mainWindow = new MainWindow(_sidecar, _brainClient, _avatarClient, _supervisor, _tempTracker);
+        _mainWindow = new MainWindow(
+            _sidecar,
+            _brainClient,
+            _avatarClient,
+            _supervisor,
+            _tempTracker,
+            autoDetectFirstRunEnglish);
         _quickAskWindow = new QuickAskWindow(_tempTracker);
         _avatarMenuWindow = new AvatarContextMenuWindow();
 
@@ -127,6 +144,7 @@ public partial class App : System.Windows.Application
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
         _mainWindow.SettingsSaved += SyncHotkeys;
+        _mainWindow.UiLanguageApplied += ApplyUiLanguage;
         _mainWindow.GameModeOverrideChanged += ov => _trayService?.UpdateGameModeState(ov == true);
         _mainWindow.ActiveChatPreviewSynced += preview =>
         {
@@ -141,7 +159,7 @@ public partial class App : System.Windows.Application
                 var snap = _mainWindow.GetActiveSpeechSnapshot();
                 if ((snap.IsStreaming || snap.IsSpeaking) && !string.IsNullOrEmpty(snap.TurnId))
                 {
-                    var display = string.IsNullOrWhiteSpace(snap.Text) ? "Думаю..." : snap.Text;
+                    var display = string.IsNullOrWhiteSpace(snap.Text) ? UiStrings.T("QuickAsk.Thinking") : snap.Text;
                     _quickAskWindow.ShowOrUpdateStreamingSpeech(
                         snap.TurnId,
                         display,
@@ -225,7 +243,34 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            _mainWindow.AppendSystemNotice($"Startup error: {ex.Message}");
+            _mainWindow.AppendSystemNotice(UiStrings.F("Chat.StartupError", ex.Message));
+        }
+    }
+
+    private void ApplyUiLanguage(string lang)
+    {
+        var norm = UiStrings.NormalizeLanguage(lang);
+        bool changed = !string.Equals(UiStrings.CurrentLanguage, norm, StringComparison.Ordinal);
+        if (changed)
+        {
+            WpfLocalization.ApplyToApplication(norm);
+        }
+        if (!string.Equals(_sidecar.UiLanguage, norm, StringComparison.Ordinal))
+        {
+            _sidecar.UiLanguage = norm;
+            try
+            {
+                DesktopSidecarStore.Save(_sidecar);
+            }
+            catch
+            {
+            }
+        }
+        if (changed)
+        {
+            _trayService?.ApplyLocalization();
+            _quickAskWindow?.RefreshLocalization();
+            _mainWindow?.RefreshLocalizedRuntimeStrings();
         }
     }
 
@@ -239,8 +284,8 @@ public partial class App : System.Windows.Application
         if (active)
         {
             _trayService?.ShowBalloon(
-                "Капри скрыта (Игровой режим)",
-                "Чтобы вернуть Капри, нажми ПКМ по её иконке в трее -> «Вернуть Капри» или открой Cyberdeck -> Пульт.");
+                UiStrings.T("Tray.GameModeBalloonTitle"),
+                UiStrings.T("Tray.GameModeBalloonBody"));
         }
     }
 
@@ -302,7 +347,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            await Dispatcher.InvokeAsync(() => _mainWindow?.AppendSystemNotice($"Ошибка перезапуска Brain: {ex.Message}"));
+            await Dispatcher.InvokeAsync(() => _mainWindow?.AppendSystemNotice(UiStrings.F("Chat.RestartBrainNoticeError", ex.Message)));
         }
     }
 

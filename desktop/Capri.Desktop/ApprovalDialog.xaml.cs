@@ -1,5 +1,6 @@
 using System.Windows;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Localization;
 
 namespace Capri.Desktop;
 
@@ -20,7 +21,7 @@ public partial class ApprovalDialog : Window
     public ApprovalDialog(string toolName, string risk, string reason, string argsJson)
     {
         InitializeComponent();
-        ToolNameText.Text = string.IsNullOrWhiteSpace(toolName) ? "(unknown tool)" : toolName;
+        ToolNameText.Text = string.IsNullOrWhiteSpace(toolName) ? UiStrings.T("Approval.UnknownTool") : toolName;
         RiskBadgeText.Text = string.IsNullOrWhiteSpace(risk) ? "ASK" : risk.ToUpperInvariant();
         ReasonText.Text = reason;
         ArgumentsText.Text = string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson;

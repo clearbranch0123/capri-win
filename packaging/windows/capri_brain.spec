@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 r"""
-CAPRI-WIN v0.3 // Zero-Qt Headless Python Brain PyInstaller Spec (`dist/capri-brain/capri-brain.exe`).
+CAPRI-WIN // Zero-Qt Headless Python Brain PyInstaller Spec (`dist/capri-brain/capri-brain.exe`).
 
 Usage:
     .\.venv\Scripts\pyinstaller.exe --clean --noconfirm packaging\windows\capri_brain.spec
