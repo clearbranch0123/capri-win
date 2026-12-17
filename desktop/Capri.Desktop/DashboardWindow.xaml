@@ -1,0 +1,47 @@
+<Window x:Class="Capri.Desktop.DashboardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Capri Control Dashboard"
+        Width="440" Height="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#0D1117"
+        Foreground="#E6EDF3"
+        Closing="OnClosing">
+    <StackPanel Margin="16">
+        <TextBlock Text="CAPRI // RELIC DASHBOARD" Foreground="#38BDF8" FontWeight="Bold" FontSize="13" Margin="0,0,0,12" />
+
+        <TextBlock Text="Companion Mode" Foreground="#8B949E" FontSize="12" Margin="0,0,0,6" />
+        <UniformGrid Columns="4" Margin="0,0,0,14">
+            <Button Content="Normal" Height="30" Margin="0,0,4,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="normal" Click="OnModeClick" />
+            <Button Content="Focus" Height="30" Margin="2,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="focus" Click="OnModeClick" />
+            <Button Content="Quiet" Height="30" Margin="2,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="quiet" Click="OnModeClick" />
+            <Button Content="Playful" Height="30" Margin="4,0,0,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="playful" Click="OnModeClick" />
+        </UniformGrid>
+
+        <TextBlock Text="Focus Timer" Foreground="#8B949E" FontSize="12" Margin="0,0,0,6" />
+        <UniformGrid Columns="4" Margin="0,0,0,14">
+            <Button Content="15m" Height="30" Margin="0,0,4,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="900" Click="OnFocusTimerClick" />
+            <Button Content="25m" Height="30" Margin="2,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="1500" Click="OnFocusTimerClick" />
+            <Button Content="45m" Height="30" Margin="2,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="2700" Click="OnFocusTimerClick" />
+            <Button Content="Stop" Height="30" Margin="4,0,0,0" Background="#7F1D1D" Foreground="White" BorderThickness="0" Tag="0" Click="OnFocusTimerClick" />
+        </UniformGrid>
+
+        <TextBlock Text="Game Mode / Power Saver" Foreground="#8B949E" FontSize="12" Margin="0,0,0,6" />
+        <UniformGrid Columns="3" Margin="0,0,0,14">
+            <Button Content="Auto" Height="30" Margin="0,0,4,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="auto" Click="OnGameModeClick" />
+            <Button Content="Force On" Height="30" Margin="2,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="on" Click="OnGameModeClick" />
+            <Button Content="Force Off" Height="30" Margin="4,0,0,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Tag="off" Click="OnGameModeClick" />
+        </UniformGrid>
+
+        <TextBlock Text="Supervisor &amp; Diagnostics" Foreground="#8B949E" FontSize="12" Margin="0,0,0,6" />
+        <UniformGrid Columns="2" Margin="0,0,0,10">
+            <Button Content="Restart Brain" Height="32" Margin="0,0,4,6" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnRestartBrainClick" />
+            <Button Content="Restart Avatar" Height="32" Margin="4,0,0,6" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnRestartAvatarClick" />
+            <Button Content="Run Doctor" Height="32" Margin="0,0,4,0" Background="#0284C7" Foreground="White" BorderThickness="0" Click="OnDoctorClick" />
+            <Button Content="Copy Bug Report" Height="32" Margin="4,0,0,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnBugReportClick" />
+        </UniformGrid>
+
+        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#8B949E" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+    </StackPanel>
+</Window>

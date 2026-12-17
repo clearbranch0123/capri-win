@@ -6,7 +6,8 @@ Security fixes are applied to the active `capri-win` Windows 11 release line on 
 
 | Version | Supported |
 | ------- | --------- |
-| `0.1.x` | Yes |
+| `0.3.x` | Yes |
+| `0.2.x` | Legacy (upgrade to `0.3.x`) |
 
 ## Reporting a Vulnerability (Private Disclosure)
 
@@ -40,7 +41,7 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 ### 3. Secrets, Memory Gate & Local Privacy
 - API keys are stored locally in `%APPDATA%\Capri\.env` (isolated by Windows NTFS user-profile ACLs) and are automatically scrubbed from `config.yaml` on save.
-- Local desktop avatar IPC uses per-user Windows Named Pipes (`\\.\pipe\capri-avatar-<user>`) with `QLocalServer.SocketOption.UserAccessOption`, runtime state under `%LOCALAPPDATA%\Capri\runtime`, `msvcrt` singleton locking, and bounded versioned NDJSON (`v: 1`, max 64 KiB/line) stream framing.
+- Local IPC across the Desktop Host, headless Brain, and Rust 2D Avatar uses per-user Windows Named Pipes (`\\.\pipe\capri-brain-<user>`, `\\.\pipe\capri-avatar-<user>`, `\\.\pipe\capri-cyberdeck-<user>`) enforcing an explicit owner/Admin/SYSTEM SDDL DACL (`D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)`), `PIPE_REJECT_REMOTE_CLIENTS`, fail-closed ACL creation, bounded versioned NDJSON (`v: 1`) framing, and a `Win32JobObject` (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) single process supervisor.
 - LLM-proposed memory facts are staged in `pending_memory.json` and never enter `memory.json` or system prompts without explicit user approval. A dedicated secret/credential filter blocks passwords, API keys, tokens, PINs, and private keys at proposal, edit, approval, tool, and slash-command boundaries.
 - `/bugreport` and runtime error surfaces redact API keys, Bearer tokens, JWTs, URL credentials, MCP env secrets, and local `C:\Users\<user>` paths, and never include `sessions.db`, `memory.json`, `pending_memory.json`, `emotion.json`, or `.env`.
 
@@ -50,7 +51,7 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 ## Code Signing Policy
 
-- Official Windows release artifacts (`Capri.exe` and `Capri-Win-*-Setup.exe`) are built reproducibly via GitHub Actions (`.github/workflows/release.yml`) from commits on `main` that pass the full automated test suite (`.github/workflows/ci.yml`).
-- Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and approve code-signing requests.
-- Current beta artifacts (`v0.1.0-beta`) use a local self-signed SHA-256 certificate verified via `SHA256SUMS.txt`. Trusted CA code signing via GitHub Actions (e.g. SignPath or an equivalent CA certificate) is planned for future releases as the project grows.
+- Official Windows release artifacts (`Capri.Desktop.exe`, `capri-brain.exe`, `capri-avatar-win.exe`, `Capri-Win-*-Setup.exe`, and `Capri-Win-*-Portable.zip`) are built via `.github/workflows/release.yml` (running `packaging/windows/build_v03_release.ps1 -LockedSync`) from commits that pass the automated test suite (`.github/workflows/ci.yml`).
+- Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and manage code-signing configuration.
+- Current beta artifacts (`v0.3.0-beta`) are **unsigned** builds distributed with SHA-256 checksum verification (`SHA256SUMS-v0.3.0.txt`). Trusted CA code signing via GitHub Actions is planned for future releases once a commercial/OSS CA certificate is available.
 - **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.

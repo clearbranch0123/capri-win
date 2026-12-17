@@ -71,3 +71,43 @@ jobs:
           cargo build --locked --release --manifest-path rust/capri-avatar-win/Cargo.toml
           python -m pip install pytest
           python -m pytest --noconftest -o addopts="" tests/test_rust_avatar_win_e2e_ipc.py -v
+
+  desktop-wpf-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install locked Python runtime dependencies via uv
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip uv
+          uv venv .venv --python 3.12
+          uv sync --locked --extra all --extra test --group build
+          uv lock --check
+
+      - name: Build Rust release avatar binary
+        shell: pwsh
+        run: cargo build --locked --release --manifest-path rust/capri-avatar-win/Cargo.toml
+
+      - name: Build and test .NET 10 WPF Desktop Host and cross-runtime E2E
+        shell: pwsh
+        env:
+          CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-ci-wpf-cfg
+          CAPRI_RUNTIME_DIR: ${{ runner.temp }}\capri-ci-wpf-run
+        run: |
+          dotnet build desktop/Capri.Desktop.sln -c Release
+          dotnet test desktop/Capri.Desktop.sln -c Release --no-build --verbosity normal

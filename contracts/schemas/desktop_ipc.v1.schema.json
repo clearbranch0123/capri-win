@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capri-win.local/contracts/desktop_ipc.v1.schema.json",
+  "title": "Capri Desktop Host IPC Protocol v1",
+  "description": "Named Pipe NDJSON contract for Desktop Host commands (`\\\\.\\pipe\\capri-cyberdeck-<user>`).",
+  "x-capri-transport": {
+    "pipe_template": "\\\\.\\pipe\\capri-cyberdeck-<user>",
+    "sddl": "D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)",
+    "reject_remote_clients": true,
+    "fail_closed_acl": true,
+    "encoding": "utf-8-ndjson",
+    "max_line_bytes": 65536,
+    "timeouts_ms": {
+      "connect_ms": 250,
+      "request_ms": 2500,
+      "stream_idle_ms": 15000,
+      "heartbeat_ms": 5000,
+      "shutdown_grace_ms": 3000
+    },
+    "disconnect_policy": "close_client_pipe_handle_safely"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "cmd"],
+  "properties": {
+    "v": { "const": 1 },
+    "cmd": {
+      "type": "string",
+      "enum": [
+        "toggle",
+        "show",
+        "hide",
+        "ask",
+        "relic",
+        "open_dashboard",
+        "voice_toggle",
+        "voice_stop",
+        "look_region",
+        "set_avatar_layer",
+        "focus_gate",
+        "set_mode",
+        "set_game_mode",
+        "quit",
+        "ping"
+      ]
+    },
+    "avatar_layer": { "type": "string", "enum": ["topmost", "normal", "desktop"] },
+    "seconds": { "type": "number", "minimum": 0.0 },
+    "mode": { "type": "string", "enum": ["normal", "focus", "quiet", "playful"] },
+    "override": { "type": ["boolean", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "cmd": { "const": "set_avatar_layer" } } },
+      "then": { "required": ["avatar_layer"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "set_mode" } } },
+      "then": { "required": ["mode"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "focus_gate" } } },
+      "then": { "required": ["seconds"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "set_game_mode" } } },
+      "then": { "required": ["override"] }
+    }
+  ]
+}

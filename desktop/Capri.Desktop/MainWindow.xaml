@@ -1,0 +1,222 @@
+<Window x:Class="Capri.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Capri Cyberdeck (v0.3)"
+        Width="1040" Height="720"
+        MinWidth="800" MinHeight="540"
+        Background="#0D1117"
+        Foreground="#E6EDF3"
+        AllowDrop="True"
+        PreviewDragOver="OnWindowDragOver"
+        Drop="OnWindowDrop"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        Loaded="OnLoaded"
+        Closing="OnClosing">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="50" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Status Bar -->
+        <Border Grid.Row="0" Background="#B3161B22" BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="14,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="CAPRI CYBERDECK" FontWeight="Bold" FontSize="14" Foreground="#38BDF8" Margin="0,0,14,0" VerticalAlignment="Center" />
+                    <Border Background="#21262D" CornerRadius="4" Padding="8,3" Margin="0,0,6,0">
+                        <TextBlock x:Name="BrainStatusText" Text="Brain: Starting" FontSize="11.5" Foreground="#C9D1D9" />
+                    </Border>
+                    <Border Background="#21262D" CornerRadius="4" Padding="8,3" Margin="0,0,6,0">
+                        <TextBlock x:Name="AvatarStatusText" Text="Avatar: Starting" FontSize="11.5" Foreground="#C9D1D9" />
+                    </Border>
+                    <Border Background="#21262D" CornerRadius="4" Padding="8,3">
+                        <TextBlock x:Name="PolicyBadgeText" Text="Policy: ASK" FontSize="11.5" Foreground="#F59E0B" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="Layer:" Foreground="#8B949E" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="LayerCombo" Width="96" Height="26" Margin="0,0,8,0"
+                              SelectedIndex="0" SelectionChanged="OnLayerChanged"
+                              Background="#21262D" Foreground="#E6EDF3">
+                        <ComboBoxItem Content="topmost" />
+                        <ComboBoxItem Content="normal" />
+                        <ComboBoxItem Content="desktop" />
+                    </ComboBox>
+                    <Button Content="Dashboard" Height="26" Padding="9,0" Margin="0,0,6,0"
+                            Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnDashboardClick" />
+                    <Button Content="Settings" Height="26" Padding="9,0" Margin="0,0,6,0"
+                            Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnSettingsClick" />
+                    <Button Content="Doctor" Height="26" Padding="9,0" Margin="0,0,6,0"
+                            Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnDoctorClick" />
+                    <Button Content="+ New Chat" Height="26" Padding="10,0"
+                            Background="#0284C7" Foreground="White" BorderThickness="0" Click="OnNewChatClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Body -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Session Rail -->
+            <Border Grid.Column="0" Background="#9911161D" BorderBrush="#30363D" BorderThickness="0,0,1,0" Padding="10">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="SESSIONS (Ctrl+K)" FontSize="11" FontWeight="SemiBold" Foreground="#8B949E" Margin="4,2,4,6" />
+                    <TextBox x:Name="SessionSearchBox"
+                             DockPanel.Dock="Top"
+                             Height="28"
+                             Padding="8,4"
+                             Margin="0,0,0,8"
+                             Background="#0D1117"
+                             Foreground="#E6EDF3"
+                             BorderBrush="#30363D"
+                             TextChanged="OnSessionSearchChanged" />
+                    <ListBox x:Name="SessionListBox"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="#E6EDF3"
+                             HorizontalContentAlignment="Stretch"
+                             SelectionChanged="OnSessionSelected">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Title}" TextTrimming="CharacterEllipsis" Padding="4,5" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="×" Width="22" Height="22" Padding="0"
+                                            Background="Transparent" Foreground="#8B949E" BorderThickness="0"
+                                            Tag="{Binding Id}" Click="OnDeleteSessionClick" ToolTip="Delete session" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Chat Stream + Attachments + Input -->
+            <Grid Grid.Column="1" Margin="14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ScrollViewer x:Name="FeedScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="MessagesControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#CC161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Role}" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,4" />
+                                        <ItemsControl ItemsSource="{Binding Blocks}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <!-- Text / Heading block -->
+                                                        <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                 IsReadOnly="True"
+                                                                 BorderThickness="0"
+                                                                 Background="Transparent"
+                                                                 Foreground="#E6EDF3"
+                                                                 TextWrapping="Wrap"
+                                                                 FontSize="{Binding FontSize}"
+                                                                 FontWeight="{Binding FontWeight}"
+                                                                 Padding="0"
+                                                                 Margin="0,0,0,4"
+                                                                 Visibility="{Binding TextVisibility}" />
+                                                        <!-- Code block card -->
+                                                        <Border Background="#090C10" BorderBrush="#30363D" BorderThickness="1"
+                                                                CornerRadius="6" Padding="10,6" Margin="0,2,0,6"
+                                                                Visibility="{Binding CodeVisibility}">
+                                                            <StackPanel>
+                                                                <Grid Margin="0,0,0,4">
+                                                                    <TextBlock Text="{Binding LanguageLabel}" Foreground="#8B949E" FontSize="11" VerticalAlignment="Center" />
+                                                                    <Button Content="Copy" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
+                                                                            Background="#21262D" Foreground="#E6EDF3" BorderThickness="0"
+                                                                            Tag="{Binding Content}" Click="OnCopyCodeClick" />
+                                                                </Grid>
+                                                                <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                         IsReadOnly="True"
+                                                                         BorderThickness="0"
+                                                                         Background="Transparent"
+                                                                         Foreground="#E6EDF3"
+                                                                         FontFamily="Consolas"
+                                                                         FontSize="12.5"
+                                                                         TextWrapping="Wrap"
+                                                                         Padding="0" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Attachment Chips -->
+                <ItemsControl x:Name="AttachmentStrip" Grid.Row="1" Margin="0,8,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#1F2937" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="12" Padding="8,3" Margin="0,0,6,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="#E6EDF3" VerticalAlignment="Center" />
+                                    <Button Content="×" Margin="6,0,0,0" Padding="3,0" Background="Transparent" Foreground="#9CA3AF"
+                                            BorderThickness="0" Tag="{Binding FullPath}" Click="OnRemoveAttachmentClick" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Composer Row -->
+                <Grid Grid.Row="2" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Bottom">
+                        <Button Content="Attach" Height="40" Padding="10,0" Margin="0,0,4,0"
+                                Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnAttachClick" />
+                        <Button Content="Snip" Height="40" Padding="10,0" Margin="0,0,4,0"
+                                Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnSnipClick" />
+                        <Button x:Name="MicButton" Content="Mic" Height="40" Padding="10,0"
+                                Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnMicClick" />
+                    </StackPanel>
+                    <TextBox x:Name="InputBox"
+                             Grid.Column="1"
+                             MinHeight="40" MaxHeight="120"
+                             Padding="10,8"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontSize="13.5"
+                             Background="#161B22"
+                             Foreground="#E6EDF3"
+                             CaretBrush="#38BDF8"
+                             BorderBrush="#30363D"
+                             PreviewKeyDown="OnInputKeyDown" />
+                    <Button x:Name="SendButton" Grid.Column="2" Content="Send" Width="78" Height="40" Margin="8,0,0,0"
+                            VerticalAlignment="Bottom" Background="#0284C7" Foreground="White" BorderThickness="0" Click="OnSendClick" />
+                    <Button x:Name="CancelButton" Grid.Column="3" Content="Cancel" Width="72" Height="40" Margin="6,0,0,0"
+                            VerticalAlignment="Bottom" Background="#B91C1C" Foreground="White" BorderThickness="0" IsEnabled="False" Click="OnCancelClick" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

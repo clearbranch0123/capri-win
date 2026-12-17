@@ -4,7 +4,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Optional
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv
 
 logger = logging.getLogger(__name__)
@@ -158,7 +158,13 @@ def provider_env_key_name(provider: Optional[str]) -> str:
     return PROVIDER_DEFAULTS.get(prov, {}).get("env_key", f"{prov.upper()}_API_KEY")
 
 
-class LLMConfig(BaseModel):
+class _ForwardCompatModel(BaseModel):
+    """Preserve unknown forward/future config fields on round-trip load/save."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+class LLMConfig(_ForwardCompatModel):
     provider: str = "groq"
     base_url: Optional[str] = "https://api.groq.com/openai/v1"
     model: str = "openai/gpt-oss-120b"
@@ -169,7 +175,7 @@ class LLMConfig(BaseModel):
     max_tokens: int = 2048
 
 
-class VoiceConfig(BaseModel):
+class VoiceConfig(_ForwardCompatModel):
     tts_enabled: bool = True
     tts_engine: str = "fish"  # "fish", "elevenlabs", "gemini", "silero", "edge"
     xtts_speaker_wav: str = "assets/capri_voice_clean.wav"
@@ -196,7 +202,7 @@ class VoiceConfig(BaseModel):
     input_device: str = ""
 
 
-class CompanionConfig(BaseModel):
+class CompanionConfig(_ForwardCompatModel):
     name: str = "Капри"
     user_name: str = "User"
     style: str = "edgerunner"
@@ -204,7 +210,7 @@ class CompanionConfig(BaseModel):
     proactive_enabled: bool = True
 
 
-class VisionConfig(BaseModel):
+class VisionConfig(_ForwardCompatModel):
     enabled: bool = True
     provider: str = "gemini"  # "gemini" or "ocr"
     gemini_api_key: str = ""
@@ -213,7 +219,7 @@ class VisionConfig(BaseModel):
     jpeg_quality: int = 80
 
 
-class UIConfig(BaseModel):
+class UIConfig(_ForwardCompatModel):
     language: str = "ru"  # "ru" or "en"
     avatar_enabled: bool = True
     avatar_backend: str = "rust"  # "rust" (native Win32 default) | "python" (Qt fallback)
@@ -236,12 +242,12 @@ class UIConfig(BaseModel):
     quick_ask_expanded_height: Optional[int] = None
 
 
-class SafetyConfig(BaseModel):
+class SafetyConfig(_ForwardCompatModel):
     tool_policy: str = "ask"  # "safe" | "ask" | "trusted"
     allow_shell_read_only: bool = True
 
 
-class MCPServerConfig(BaseModel):
+class MCPServerConfig(_ForwardCompatModel):
     name: str
     command: str
     args: list[str] = Field(default_factory=list)
@@ -250,12 +256,12 @@ class MCPServerConfig(BaseModel):
     timeout: float = 20.0
 
 
-class MCPConfig(BaseModel):
+class MCPConfig(_ForwardCompatModel):
     enabled: bool = False
     servers: list[MCPServerConfig] = Field(default_factory=list)
 
 
-class AppConfig(BaseModel):
+class AppConfig(_ForwardCompatModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
     voice: VoiceConfig = Field(default_factory=VoiceConfig)
     vision: VisionConfig = Field(default_factory=VisionConfig)

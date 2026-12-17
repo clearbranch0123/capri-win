@@ -1,0 +1,18 @@
+{"channel": "brain", "reason": "wrong_version", "payload": {"v": 2, "request_id": "req-bad-1", "method": "ping", "params": {}}}
+{"channel": "brain", "reason": "missing_request_id", "payload": {"v": 1, "method": "ping", "params": {}}}
+{"channel": "brain", "reason": "unknown_method", "payload": {"v": 1, "request_id": "req-bad-3", "method": "shell.exec_raw", "params": {}}}
+{"channel": "brain", "reason": "response_missing_ok_and_result", "payload": {"v": 1, "request_id": "req-bad-4", "kind": "response"}}
+{"channel": "brain", "reason": "error_missing_error_obj", "payload": {"v": 1, "request_id": "req-bad-5", "kind": "error", "ok": false}}
+{"channel": "brain", "reason": "event_missing_event_type_and_data", "payload": {"v": 1, "request_id": "req-bad-6", "kind": "event"}}
+{"channel": "brain", "reason": "chat_send_missing_text", "payload": {"v": 1, "request_id": "req-bad-7", "method": "chat.send", "params": {"session_id": "sess-1"}}}
+{"channel": "brain", "reason": "chat_cancel_extra_param", "payload": {"v": 1, "request_id": "req-bad-8", "method": "chat.cancel", "params": {"target_request_id": "req-1", "bogus": 1}}}
+{"channel": "brain", "reason": "approval_respond_wrong_bool_type", "payload": {"v": 1, "request_id": "req-bad-9", "method": "approval.respond", "params": {"approval_id": "apr-1", "approved": "true"}}}
+{"channel": "avatar", "reason": "unsupported_version", "payload": {"v": 99, "state": "idle"}}
+{"channel": "avatar", "reason": "config_sync_string_bool", "payload": {"v": 1, "type": "config_sync", "physics_enabled": "false"}}
+{"channel": "avatar", "reason": "power_saver_missing_fields", "payload": {"v": 1, "type": "power_saver"}}
+{"channel": "avatar", "reason": "power_saver_wrong_type", "payload": {"v": 1, "type": "power_saver", "active": "yes"}}
+{"channel": "avatar", "reason": "invalid_layer", "payload": {"v": 1, "type": "config_sync", "avatar_layer": "floating_magic"}}
+{"channel": "desktop", "reason": "missing_version", "payload": {"cmd": "ask"}}
+{"channel": "desktop", "reason": "unknown_cmd", "payload": {"v": 1, "cmd": "format_c_drive"}}
+{"channel": "desktop", "reason": "set_mode_missing_mode", "payload": {"v": 1, "cmd": "set_mode"}}
+{"channel": "desktop", "reason": "set_avatar_layer_missing_layer", "payload": {"v": 1, "cmd": "set_avatar_layer"}}

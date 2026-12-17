@@ -1,0 +1,353 @@
+"""
+Canonical v1 protocol codec & Draft 2020-12 contract validator for `capri-brain`
+(`\\\\.\\pipe\\capri-brain-<user>`).
+
+Pure Python, ZERO Qt (`PySide6` / `shiboken6`) imports.
+"""
+
+from __future__ import annotations
+
+import getpass
+import json
+import os
+import re
+from typing import Any, Optional
+
+BRAIN_IPC_VERSION = 1
+BRAIN_IPC_MAX_LINE_BYTES = 262_144
+BRAIN_IPC_SDDL = "D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)"
+UNSOLICITED_REQUEST_ID = "__event__"
+
+VALID_BRAIN_METHODS: frozenset[str] = frozenset(
+    {
+        "ping",
+        "shutdown",
+        "chat.send",
+        "chat.cancel",
+        "approval.respond",
+        "session.list",
+        "session.create",
+        "session.load",
+        "session.delete",
+        "config.get",
+        "config.update",
+        "secrets.set",
+        "voice.start",
+        "voice.stop",
+        "voice.wake_toggle",
+        "voice.model_download",
+        "command.run",
+        "diagnostics.doctor",
+        "diagnostics.bugreport",
+    }
+)
+
+VALID_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        "pong",
+        "chat.delta",
+        "chat.tool_call",
+        "approval.request",
+        "chat.done",
+        "chat.cancelled",
+        "voice.state",
+        "voice.level",
+        "avatar.event",
+        "system.status",
+    }
+)
+
+_EMPTY_PARAM_METHODS = frozenset(
+    {"ping", "shutdown", "config.get", "voice.stop", "diagnostics.doctor", "diagnostics.bugreport"}
+)
+_CHAT_SOURCES = frozenset({"cyberdeck", "quick_ask", "voice", "cli"})
+_ATTACHMENT_KINDS = frozenset({"image", "file"})
+_VOICE_MODES = frozenset({"ptt", "continuous"})
+_ALLOWED_REQUEST_KEYS = frozenset({"v", "request_id", "method", "params", "timeout_ms"})
+
+
+def _safe_user_slug() -> str:
+    try:
+        raw = getpass.getuser() or os.environ.get("USERNAME") or "user"
+    except Exception:
+        raw = os.environ.get("USERNAME") or "user"
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw).strip("_")
+    return slug or "user"
+
+
+def get_brain_pipe_name() -> str:
+    """Return the Windows Named Pipe name for headless `capri-brain`."""
+    override = os.environ.get("CAPRI_BRAIN_SOCKET", "").strip()
+    if override:
+        return override
+    return f"capri-brain-{_safe_user_slug()}"
+
+
+def format_brain_pipe_path(name: str) -> str:
+    s = (name or "").strip()
+    if s.startswith("\\\\.\\pipe\\"):
+        return s
+    clean = s.lstrip("\\/")
+    return f"\\\\.\\pipe\\{clean}"
+
+
+def _is_strict_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def _is_nonempty_str(val: Any, max_len: Optional[int] = None) -> bool:
+    if not isinstance(val, str) or len(val) < 1:
+        return False
+    if max_len is not None and len(val) > max_len:
+        return False
+    return True
+
+
+def _validate_method_params(method: str, params: dict[str, Any], has_params: bool) -> Optional[str]:
+    """Validate `params` per method mirroring `brain_ipc.v1.schema.json`."""
+    if method in _EMPTY_PARAM_METHODS:
+        if has_params and params:
+            return f"Method '{method}' does not accept parameters"
+        return None
+
+    if method == "chat.send":
+        if not has_params or not _is_nonempty_str(params.get("text")):
+            return "chat.send requires non-empty string 'params.text'"
+        allowed = {"text", "session_id", "source", "attachments"}
+        extra = set(params.keys()) - allowed
+        if extra:
+            return f"Unexpected params for chat.send: {sorted(extra)}"
+        if "session_id" in params and not _is_nonempty_str(params["session_id"]):
+            return "chat.send 'params.session_id' must be a non-empty string"
+        if "source" in params and (not isinstance(params["source"], str) or params["source"] not in _CHAT_SOURCES):
+            return "chat.send 'params.source' has invalid enum value"
+        if "attachments" in params:
+            atts = params["attachments"]
+            if not isinstance(atts, list):
+                return "chat.send 'params.attachments' must be an array"
+            for att in atts:
+                if not isinstance(att, dict) or not _is_nonempty_str(att.get("path")):
+                    return "Each attachment must be an object with non-empty 'path'"
+                if set(att.keys()) - {"path", "kind"}:
+                    return "Unexpected field in attachment object"
+                if "kind" in att and (not isinstance(att["kind"], str) or att["kind"] not in _ATTACHMENT_KINDS):
+                    return "Invalid attachment 'kind'"
+        return None
+
+    if method == "chat.cancel":
+        if not has_params or not _is_nonempty_str(params.get("target_request_id"), 128):
+            return "chat.cancel requires non-empty 'params.target_request_id'"
+        if set(params.keys()) != {"target_request_id"}:
+            return "Unexpected params for chat.cancel"
+        return None
+
+    if method == "approval.respond":
+        if not has_params:
+            return "approval.respond requires params"
+        extra = set(params.keys()) - {"approval_id", "approved", "remember_for_session"}
+        if extra:
+            return f"Unexpected params for approval.respond: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("approval_id")):
+            return "approval.respond requires non-empty 'params.approval_id'"
+        if not isinstance(params.get("approved"), bool):
+            return "approval.respond requires boolean 'params.approved'"
+        if "remember_for_session" in params and not isinstance(params["remember_for_session"], bool):
+            return "approval.respond 'params.remember_for_session' must be boolean"
+        return None
+
+    if method == "session.list":
+        if has_params:
+            extra = set(params.keys()) - {"limit", "query"}
+            if extra:
+                return f"Unexpected params for session.list: {sorted(extra)}"
+            if "limit" in params and (not _is_strict_int(params["limit"]) or not (1 <= params["limit"] <= 500)):
+                return "session.list 'params.limit' must be integer 1..500"
+            if "query" in params and not isinstance(params["query"], str):
+                return "session.list 'params.query' must be string"
+        return None
+
+    if method == "session.create":
+        if has_params:
+            extra = set(params.keys()) - {"title"}
+            if extra:
+                return f"Unexpected params for session.create: {sorted(extra)}"
+            if "title" in params and not isinstance(params["title"], str):
+                return "session.create 'params.title' must be string"
+        return None
+
+    if method in ("session.load", "session.delete"):
+        if not has_params or set(params.keys()) != {"session_id"} or not _is_nonempty_str(params.get("session_id")):
+            return f"{method} requires exact param 'session_id' (non-empty string)"
+        return None
+
+    if method == "config.update":
+        if not has_params or set(params.keys()) != {"patch"} or not isinstance(params.get("patch"), dict):
+            return "config.update requires exact object 'params.patch'"
+        return None
+
+    if method == "secrets.set":
+        if (
+            not has_params
+            or set(params.keys()) != {"key", "value"}
+            or not _is_nonempty_str(params.get("key"))
+            or not isinstance(params.get("value"), str)
+        ):
+            return "secrets.set requires string 'params.key' (non-empty) and 'params.value'"
+        return None
+
+    if method == "voice.start":
+        if has_params:
+            extra = set(params.keys()) - {"mode"}
+            if extra:
+                return f"Unexpected params for voice.start: {sorted(extra)}"
+            if "mode" in params and (not isinstance(params["mode"], str) or params["mode"] not in _VOICE_MODES):
+                return "voice.start 'params.mode' must be 'ptt' or 'continuous'"
+        return None
+
+    if method == "voice.wake_toggle":
+        if not has_params or set(params.keys()) != {"enabled"} or not isinstance(params.get("enabled"), bool):
+            return "voice.wake_toggle requires boolean 'params.enabled'"
+        return None
+
+    if method == "voice.model_download":
+        if has_params:
+            extra = set(params.keys()) - {"model_id"}
+            if extra:
+                return f"Unexpected params for voice.model_download: {sorted(extra)}"
+            if "model_id" in params and not _is_nonempty_str(params["model_id"]):
+                return "voice.model_download 'params.model_id' must be non-empty string"
+        return None
+
+    if method == "command.run":
+        if not has_params:
+            return "command.run requires params"
+        extra = set(params.keys()) - {"command", "session_id"}
+        if extra:
+            return f"Unexpected params for command.run: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("command")):
+            return "command.run requires non-empty string 'params.command'"
+        if "session_id" in params and not _is_nonempty_str(params["session_id"]):
+            return "command.run 'params.session_id' must be non-empty string"
+        return None
+
+    return f"Unsupported method '{method}'"
+
+
+def validate_brain_request(
+    raw_line: bytes,
+) -> tuple[Optional[dict[str, Any]], Optional[tuple[str, str, str]]]:
+    """
+    Validate a single NDJSON line against the Brain v1 Request schema.
+
+    Returns `(request_dict, None)` on success, or `(None, (request_id_or_sentinel, error_code, message))`.
+    """
+    if not isinstance(raw_line, (bytes, bytearray)) or len(raw_line) == 0:
+        return None, ("__invalid__", "empty_frame", "Empty request line")
+    if len(raw_line) > BRAIN_IPC_MAX_LINE_BYTES:
+        return None, ("__invalid__", "oversized_line", f"Line exceeds {BRAIN_IPC_MAX_LINE_BYTES} byte limit")
+
+    try:
+        text = bytes(raw_line).decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return None, ("__invalid__", "invalid_utf8", "Request line must be valid UTF-8")
+    if not text:
+        return None, ("__invalid__", "empty_frame", "Blank request line")
+
+    try:
+        obj = json.loads(text)
+    except Exception as exc:
+        return None, ("__invalid__", "invalid_json", f"Invalid JSON: {exc}")
+
+    if not isinstance(obj, dict):
+        return None, ("__invalid__", "invalid_type", "Request payload must be a JSON object")
+
+    raw_req_id = obj.get("request_id")
+    err_req_id = raw_req_id if _is_nonempty_str(raw_req_id, 128) else "__invalid__"
+
+    if obj.get("v") != BRAIN_IPC_VERSION or isinstance(obj.get("v"), bool):
+        return None, (err_req_id, "unsupported_version", "Field 'v' must equal 1")
+
+    if err_req_id == "__invalid__":
+        return None, ("__invalid__", "invalid_request_id", "Field 'request_id' must be a 1..128 char string")
+
+    extra_top = set(obj.keys()) - _ALLOWED_REQUEST_KEYS
+    if extra_top:
+        return None, (err_req_id, "unexpected_fields", f"Unexpected top-level keys: {sorted(extra_top)}")
+
+    method = obj.get("method")
+    if not isinstance(method, str) or method not in VALID_BRAIN_METHODS:
+        return None, (err_req_id, "unknown_method", f"Unknown or missing method: {method!r}")
+
+    if "timeout_ms" in obj:
+        t_ms = obj["timeout_ms"]
+        if not _is_strict_int(t_ms) or not (50 <= t_ms <= 300_000):
+            return None, (err_req_id, "invalid_timeout", "Field 'timeout_ms' must be integer 50..300000")
+
+    has_params = "params" in obj
+    if has_params:
+        params = obj["params"]
+        if not isinstance(params, dict):
+            return None, (err_req_id, "invalid_params", "Field 'params' must be an object")
+    else:
+        params = {}
+
+    param_err = _validate_method_params(method, params, has_params)
+    if param_err is not None:
+        return None, (err_req_id, "invalid_params", param_err)
+
+    normalized = dict(obj)
+    normalized["params"] = params
+    return normalized, None
+
+
+def make_response(request_id: str, result: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    return {
+        "v": BRAIN_IPC_VERSION,
+        "request_id": str(request_id or "__invalid__")[:128],
+        "kind": "response",
+        "ok": True,
+        "result": dict(result) if isinstance(result, dict) else {},
+    }
+
+
+def make_error(
+    request_id: str,
+    code: str,
+    message: str,
+    *,
+    retryable: bool = False,
+) -> dict[str, Any]:
+    return {
+        "v": BRAIN_IPC_VERSION,
+        "request_id": str(request_id or "__invalid__")[:128],
+        "kind": "error",
+        "ok": False,
+        "error": {
+            "code": str(code or "internal_error"),
+            "message": str(message or ""),
+            "retryable": bool(retryable),
+        },
+    }
+
+
+def make_event(
+    request_id: str,
+    event_type: str,
+    data: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    if event_type not in VALID_EVENT_TYPES:
+        raise ValueError(f"Invalid Brain IPC event_type: {event_type!r}")
+    return {
+        "v": BRAIN_IPC_VERSION,
+        "request_id": str(request_id or UNSOLICITED_REQUEST_ID)[:128],
+        "kind": "event",
+        "event_type": event_type,
+        "data": dict(data) if isinstance(data, dict) else {},
+    }
+
+
+def encode_frame(frame: dict[str, Any]) -> bytes:
+    raw = (json.dumps(frame, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(raw) > BRAIN_IPC_MAX_LINE_BYTES:
+        raise ValueError(f"Encoded Brain IPC frame exceeds {BRAIN_IPC_MAX_LINE_BYTES} bytes ({len(raw)})")
+    return raw

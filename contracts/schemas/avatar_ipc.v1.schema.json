@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capri-win.local/contracts/avatar_ipc.v1.schema.json",
+  "title": "Capri Avatar IPC Protocol v1",
+  "description": "High-frequency Named Pipe NDJSON contract for Rust Win32 `capri-avatar-win` (`\\\\.\\pipe\\capri-avatar-<user>`).",
+  "x-capri-transport": {
+    "pipe_template": "\\\\.\\pipe\\capri-avatar-<user>",
+    "sddl": "D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)",
+    "reject_remote_clients": true,
+    "fail_closed_acl": true,
+    "encoding": "utf-8-ndjson",
+    "max_line_bytes": 65536,
+    "timeouts_ms": {
+      "connect_ms": 150,
+      "request_ms": 1500,
+      "stream_idle_ms": 60000,
+      "heartbeat_ms": 5000,
+      "shutdown_grace_ms": 3000
+    },
+    "disconnect_policy": "drop_connection_continue_rendering"
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/ControlMessage" },
+    { "$ref": "#/$defs/LocomotionMessage" },
+    { "$ref": "#/$defs/AudioLevelMessage" },
+    { "$ref": "#/$defs/PowerSaverMessage" },
+    { "$ref": "#/$defs/ConfigSyncMessage" },
+    { "$ref": "#/$defs/FocusTimerMessage" },
+    { "$ref": "#/$defs/StateUpdateMessage" }
+  ],
+  "$defs": {
+    "ControlMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type", "command"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "control" },
+        "command": { "type": "string", "enum": ["quit", "exit", "shutdown", "reload_sprites", "ping"] }
+      }
+    },
+    "LocomotionMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type", "action"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "locomotion" },
+        "action": { "type": "string", "enum": ["come", "stay", "follow", "home", "glide", "teleport"] },
+        "target_x": { "type": "number" },
+        "target_y": { "type": "number" },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "AudioLevelMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type", "level"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "audio_level" },
+        "level": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "source": { "type": "string", "enum": ["mic", "tts"] }
+      }
+    },
+    "PowerSaverMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "power_saver" },
+        "active": { "type": "boolean" },
+        "override": { "type": ["boolean", "null"] },
+        "reason": { "type": "string" }
+      },
+      "anyOf": [
+        { "required": ["active"] },
+        { "required": ["override"] }
+      ]
+    },
+    "ConfigSyncMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "config_sync" },
+        "reduced_motion": { "type": "boolean" },
+        "physics_enabled": { "type": "boolean" },
+        "avatar_physics_enabled": { "type": "boolean" },
+        "game_mode_enabled": { "type": "boolean" },
+        "auto_avatar_poses": { "type": "boolean" },
+        "reactions_enabled": { "type": "boolean" },
+        "avatar_reactions_enabled": { "type": "boolean" },
+        "autonomous_life_enabled": { "type": "boolean" },
+        "avatar_autonomous_life": { "type": "boolean" },
+        "avatar_layer": { "type": "string", "enum": ["topmost", "normal", "desktop"] },
+        "ui_language": { "type": "string", "enum": ["ru", "en"] },
+        "language": { "type": "string", "enum": ["ru", "en"] },
+        "companion_mode": { "type": "string", "enum": ["normal", "focus", "quiet", "playful"] },
+        "user_name": { "type": "string" }
+      }
+    },
+    "FocusTimerMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "type", "action"],
+      "properties": {
+        "v": { "const": 1 },
+        "type": { "const": "focus_timer" },
+        "action": { "type": "string", "enum": ["start", "resume", "stop", "cancel", "off"] },
+        "minutes": { "type": "number", "minimum": 0.1 },
+        "seconds": { "type": "number", "minimum": 1.0 }
+      }
+    },
+    "StateUpdateMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v"],
+      "properties": {
+        "v": { "const": 1 },
+        "state": { "type": "string", "enum": ["idle", "listening", "thinking", "speaking", "playful", "concerned", "smug"] },
+        "text": { "type": "string" },
+        "pose": { "type": "string", "enum": ["normal", "perch", "perch_music", "dance", "sleep", "wake", "lounge", "walk"] },
+        "mood": { "type": "string", "enum": ["neutral", "warm", "playful", "sarcastic", "annoyed"] },
+        "mouth_envelope": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": { "type": "integer", "minimum": 0, "maximum": 4 }
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pose": { "type": "string", "enum": ["normal", "perch", "perch_music", "dance", "sleep", "wake", "lounge", "walk"] },
+            "mood": { "type": "string", "enum": ["neutral", "warm", "playful", "sarcastic", "annoyed"] },
+            "mouth_envelope": {
+              "type": "array",
+              "maxItems": 4096,
+              "items": { "type": "integer", "minimum": 0, "maximum": 4 }
+            }
+          }
+        }
+      },
+      "anyOf": [
+        { "required": ["state"] },
+        { "required": ["text"] },
+        { "required": ["pose"] },
+        { "required": ["mood"] },
+        { "required": ["mouth_envelope"] },
+        { "required": ["metadata"] }
+      ]
+    }
+  }
+}

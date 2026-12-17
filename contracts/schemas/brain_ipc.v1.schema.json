@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capri-win.local/contracts/brain_ipc.v1.schema.json",
+  "title": "Capri Brain IPC Protocol v1",
+  "description": "Headless Python Brain Named Pipe NDJSON protocol (`\\\\.\\pipe\\capri-brain-<user>`).",
+  "x-capri-transport": {
+    "pipe_template": "\\\\.\\pipe\\capri-brain-<user>",
+    "sddl": "D:(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)",
+    "reject_remote_clients": true,
+    "fail_closed_acl": true,
+    "encoding": "utf-8-ndjson",
+    "max_line_bytes": 262144,
+    "timeouts_ms": {
+      "connect_ms": 500,
+      "request_ms": 15000,
+      "stream_idle_ms": 60000,
+      "heartbeat_ms": 5000,
+      "shutdown_grace_ms": 3000
+    },
+    "disconnect_policy": "cancel_active_streams_and_deny_pending_approvals"
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/Request" },
+    { "$ref": "#/$defs/Response" },
+    { "$ref": "#/$defs/ErrorResponse" },
+    { "$ref": "#/$defs/Event" }
+  ],
+  "$defs": {
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "request_id", "method"],
+      "properties": {
+        "v": { "const": 1 },
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": {
+          "type": "string",
+          "enum": [
+            "ping",
+            "shutdown",
+            "chat.send",
+            "chat.cancel",
+            "approval.respond",
+            "session.list",
+            "session.create",
+            "session.load",
+            "session.delete",
+            "config.get",
+            "config.update",
+            "secrets.set",
+            "voice.start",
+            "voice.stop",
+            "voice.wake_toggle",
+            "voice.model_download",
+            "command.run",
+            "diagnostics.doctor",
+            "diagnostics.bugreport"
+          ]
+        },
+        "params": { "type": "object" },
+        "timeout_ms": { "type": "integer", "minimum": 50, "maximum": 300000 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "enum": ["ping", "shutdown", "config.get", "voice.stop", "diagnostics.doctor", "diagnostics.bugreport"] } } },
+          "then": {
+            "properties": {
+              "params": { "type": "object", "additionalProperties": false }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "chat.send" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text"],
+                "properties": {
+                  "text": { "type": "string", "minLength": 1 },
+                  "session_id": { "type": "string", "minLength": 1 },
+                  "source": { "type": "string", "enum": ["cyberdeck", "quick_ask", "voice", "cli"] },
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["path"],
+                      "properties": {
+                        "path": { "type": "string", "minLength": 1 },
+                        "kind": { "type": "string", "enum": ["image", "file"] }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "chat.cancel" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["target_request_id"],
+                "properties": {
+                  "target_request_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "approval.respond" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["approval_id", "approved"],
+                "properties": {
+                  "approval_id": { "type": "string", "minLength": 1 },
+                  "approved": { "type": "boolean" },
+                  "remember_for_session": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "session.list" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+                  "query": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "session.create" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "enum": ["session.load", "session.delete"] } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["session_id"],
+                "properties": {
+                  "session_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "config.update" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["patch"],
+                "properties": {
+                  "patch": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "secrets.set" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["key", "value"],
+                "properties": {
+                  "key": { "type": "string", "minLength": 1 },
+                  "value": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "voice.start" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": { "type": "string", "enum": ["ptt", "continuous"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "voice.wake_toggle" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["enabled"],
+                "properties": {
+                  "enabled": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "voice.model_download" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "command.run" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["command"],
+                "properties": {
+                  "command": { "type": "string", "minLength": 1 },
+                  "session_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "request_id", "kind", "ok", "result"],
+      "properties": {
+        "v": { "const": 1 },
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "const": "response" },
+        "ok": { "const": true },
+        "result": { "type": "object" }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "request_id", "kind", "ok", "error"],
+      "properties": {
+        "v": { "const": 1 },
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "const": "error" },
+        "ok": { "const": false },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "string", "minLength": 1 },
+            "message": { "type": "string" },
+            "retryable": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "request_id", "kind", "event_type", "data"],
+      "properties": {
+        "v": { "const": 1 },
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "const": "event" },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "pong",
+            "chat.delta",
+            "chat.tool_call",
+            "approval.request",
+            "chat.done",
+            "chat.cancelled",
+            "voice.state",
+            "voice.level",
+            "avatar.event",
+            "system.status"
+          ]
+        },
+        "data": { "type": "object" }
+      }
+    }
+  }
+}

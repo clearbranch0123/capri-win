@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capri-win"
-version = "0.2.0"
-description = "Cyberpunk AI Companion for Windows 11 (PySide6 Crimson Graphite UI, Win32 Overlay, SMTC, Game Mode)"
+version = "0.3.0"
+description = "Cyberpunk AI Companion for Windows 11 (.NET 10 WPF Desktop Host, Zero-Qt Brain, Native Rust Win32 Avatar)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -73,12 +73,19 @@ all = [
     "vosk>=0.3.45",
 ]
 test = [
+    "jsonschema>=4.23.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
 ]
 
+[dependency-groups]
+build = [
+    "pyinstaller==6.22.3",
+]
+
 [project.scripts]
 capri = "capri.cli:cli_main"
+capri-brain = "capri.brain.server:main"
 capri-deck = "capri.ui.cyberdeck:launch_cyberdeck"
 capri-avatar = "capri.ui.overlay:launch_avatar"
 

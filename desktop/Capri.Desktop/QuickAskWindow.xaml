@@ -1,0 +1,75 @@
+<Window x:Class="Capri.Desktop.QuickAskWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Capri Quick Ask"
+        Width="640" Height="175"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+    <Border Background="#EB0D1117" BorderBrush="#38BDF8" BorderThickness="1.2" CornerRadius="12" Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="CAPRI // QUICK ASK" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AttachBadgeText" Text="" Foreground="#A5D6FF" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="SnipButton" Content="Snip" Padding="8,2" Margin="0,0,6,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnSnipClick" />
+                    <Button x:Name="MicButton" Content="Mic" Padding="8,2" Margin="0,0,6,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnMicClick" />
+                    <Button Content="Open Deck" Padding="8,2" Margin="0,0,6,0" Background="#21262D" Foreground="#E6EDF3" BorderThickness="0" Click="OnOpenDeckClick" />
+                    <Button Content="Esc" Padding="8,2" Background="#21262D" Foreground="#8B949E" BorderThickness="0" Click="OnHideClick" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="QueryBox"
+                         Grid.Column="0"
+                         Height="34"
+                         Padding="10,6"
+                         FontSize="14"
+                         Background="#161B22"
+                         Foreground="#E6EDF3"
+                         CaretBrush="#38BDF8"
+                         BorderBrush="#30363D"
+                         PreviewKeyDown="OnQueryKeyDown" />
+                <Button x:Name="SendButton"
+                        Grid.Column="1"
+                        Content="Ask"
+                        Width="68" Height="34" Margin="8,0,0,0"
+                        Background="#0284C7" Foreground="White" BorderThickness="0"
+                        Click="OnSendClick" />
+                <Button x:Name="CancelButton"
+                        Grid.Column="2"
+                        Content="Stop"
+                        Width="58" Height="34" Margin="6,0,0,0"
+                        Background="#B91C1C" Foreground="White" BorderThickness="0"
+                        Visibility="Collapsed"
+                        Click="OnCancelClick" />
+            </Grid>
+
+            <TextBlock x:Name="ReplyPreviewText"
+                       Grid.Row="2"
+                       Margin="2,8,2,0"
+                       Foreground="#C9D1D9"
+                       FontSize="12.5"
+                       TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis"
+                       Text="Type a question and press Enter..." />
+        </Grid>
+    </Border>
+</Window>

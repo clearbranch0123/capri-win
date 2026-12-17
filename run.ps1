@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("deck", "avatar", "cli", "ask", "doctor")]
+    [ValidateSet("deck", "avatar", "cli", "ask", "doctor", "v03")]
     [string]$Mode = "deck"
 )
 
@@ -23,6 +23,16 @@ try {
         "avatar" { Start-Process -FilePath $PythonW -ArgumentList "-m", "capri.ui.overlay" -WorkingDirectory $Root }
         "cli"    { & $Python -m capri.cli }
         "doctor" { & $Python -m capri.cli --doctor; Read-Host "Press Enter to exit" }
+        "v03"    {
+            $wpfExe = Join-Path $Root "desktop\Capri.Desktop\bin\Release\net10.0-windows\Capri.Desktop.exe"
+            if (-not (Test-Path $wpfExe)) {
+                $dn = Get-Command dotnet -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue
+                if (-not $dn) { $dn = "C:\Program Files\dotnet\dotnet.exe" }
+                & $dn build (Join-Path $Root "desktop\Capri.Desktop.sln") -c Release
+                if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
+            }
+            Start-Process -FilePath $wpfExe -WorkingDirectory $Root
+        }
     }
 } catch {
     Write-Host "Launch error: $_" -ForegroundColor Red

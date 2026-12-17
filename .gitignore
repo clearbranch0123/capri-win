@@ -37,3 +37,8 @@ Desktop.ini
 *.lnk
 .vscode/
 .idea/
+
+# .NET / WPF Desktop Host build artifacts
+desktop/**/bin/
+desktop/**/obj/
+desktop/.vs/
