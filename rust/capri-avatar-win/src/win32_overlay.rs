@@ -432,7 +432,7 @@ impl OverlayApp {
                     CANVAS_W as f64,
                 );
                 let cand_area = work_area_for_point(s.x_min + (s.x_max - s.x_min) * 0.5, s.y);
-                if s.y < cand_area.top + 48.0 || s.y > cand_area.bottom() - 120.0 {
+                if s.y < cand_area.top + 140.0 || s.y > cand_area.bottom() - 120.0 {
                     return false;
                 }
                 let cand_y = self.physics.y_for_surface(s, cand_area);

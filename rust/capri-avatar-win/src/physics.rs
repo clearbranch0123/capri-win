@@ -238,7 +238,11 @@ impl AvatarPhysics2D {
     }
 
     pub fn y_for_surface(&self, surface: &LandingSurface, area: MonitorWorkArea) -> f64 {
-        let min_y = area.top - self.cfg.edge_pad_top;
+        let pad_top = match surface.kind {
+            SurfaceKind::WindowTop => self.cfg.edge_pad_top.max(190.0),
+            SurfaceKind::Floor => self.cfg.edge_pad_top,
+        };
+        let min_y = area.top - pad_top;
         let max_y = area.bottom() - self.avatar_h + 14.0;
         let raw = match surface.kind {
             SurfaceKind::WindowTop => surface.y - (self.avatar_h - self.cfg.perch_seat_offset),
@@ -542,7 +546,12 @@ impl AvatarPhysics2D {
         };
         let min_x = area.left - pad_x;
         let max_x = area.right() - self.avatar_w + pad_x;
-        let min_y = area.top - self.cfg.edge_pad_top;
+        let pad_top = if self.perched {
+            self.cfg.edge_pad_top.max(190.0)
+        } else {
+            self.cfg.edge_pad_top
+        };
+        let min_y = area.top - pad_top;
         let max_y = area.bottom() - self.avatar_h + 14.0;
         self.x = self.x.clamp(min_x, max_x.max(min_x));
         self.y = self.y.clamp(min_y, max_y.max(min_y));
