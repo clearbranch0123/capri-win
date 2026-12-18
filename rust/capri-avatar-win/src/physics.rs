@@ -119,14 +119,14 @@ impl Default for PhysicsConfig {
             wall_splat_speed: 720.0,
             wall_splat_duration: 0.14,
             landing_duration: 0.22,
-            perch_seat_offset: 108.0,
+            perch_seat_offset: 119.0,
             shelf_snap_margin: 24.0,
             pendulum_stiffness: 36.0,
             pendulum_damping: 10.0,
             max_tilt_deg: 8.0,
             squash_stiffness: 120.0,
             squash_damping: 16.0,
-            edge_pad_x: 62.0,
+            edge_pad_x: 66.0,
             edge_pad_top: 74.0,
         }
     }
@@ -168,6 +168,7 @@ pub struct AvatarPhysics2D {
     bounce_count: u8,
     sim_clock: f64,
     drag_history: VecDeque<(f64, f64, f64)>,
+    grab_accum_dx: f64,
     pub active_surface: Option<LandingSurface>,
     pub perched: bool,
     pub peeking_edge_clamp: bool,
@@ -206,6 +207,7 @@ impl AvatarPhysics2D {
             bounce_count: 0,
             sim_clock: 0.0,
             drag_history: VecDeque::with_capacity(32),
+            grab_accum_dx: 0.0,
             active_surface: None,
             perched: false,
             peeking_edge_clamp: false,
@@ -268,6 +270,7 @@ impl AvatarPhysics2D {
         self.bounce_count = 0;
         self.tilt_deg = 0.0;
         self.tilt_vel = 0.0;
+        self.grab_accum_dx = 0.0;
         self.scale_x = 1.0;
         self.scale_y = 1.0;
         self.drag_history.clear();
@@ -283,8 +286,8 @@ impl AvatarPhysics2D {
         if dx.abs() > 0.5 {
             self.facing = if dx > 0.0 { 1 } else { -1 };
         }
-        // Keep visual sprite upright while grabbed (`dance.png` provides dangling motion)
-        self.tilt_deg = 0.0;
+        // Accumulate horizontal drag displacement so tilt is 100% invariant to mouse poll-rate (60Hz..1000Hz)
+        self.grab_accum_dx += dx;
         self.tilt_vel = 0.0;
 
         if self.drag_history.len() >= 2 {
@@ -570,6 +573,20 @@ impl AvatarPhysics2D {
                 self.tilt_deg = 0.0;
                 self.tilt_vel = 0.0;
             }
+        } else {
+            // Poll-rate-independent inertia lean from real drag velocity (px/sec)
+            let vx_drag = self.grab_accum_dx / dt;
+            self.grab_accum_dx = 0.0;
+            if vx_drag.abs() > 15.0 {
+                let target_tilt = (-vx_drag * 0.011).clamp(-10.0, 10.0);
+                let alpha = 1.0 - (-14.0 * dt).exp();
+                self.tilt_deg = (self.tilt_deg + (target_tilt - self.tilt_deg) * alpha).clamp(-10.0, 10.0);
+            } else {
+                self.tilt_deg *= (-9.0 * dt).exp();
+                if self.tilt_deg.abs() < 0.05 {
+                    self.tilt_deg = 0.0;
+                }
+            }
         }
         let acc_sx = -self.cfg.squash_stiffness * (self.scale_x - 1.0)
             - self.cfg.squash_damping * self.scale_vx;
@@ -837,5 +854,40 @@ mod tests {
             assert!((p.x - target_x).abs() < 1.0, "peek failed to reach x={target_x}, got {}", p.x);
             assert!(!p.is_animating());
         }
+    }
+
+    #[test]
+    fn grab_tilt_is_poll_rate_independent() {
+        let area = MonitorWorkArea::from_size(1920, 1080);
+
+        // 60 Hz mouse: 1 move of +15 px per 16.67ms frame (~900 px/s)
+        let mut p60 = AvatarPhysics2D::new(300.0, 420.0, 500.0, 500.0);
+        p60.begin_grab(500.0, 500.0, 0.0);
+        let mut x60 = 500.0;
+        for f in 1..=20 {
+            x60 += 15.0;
+            p60.update_grab(x60, 500.0, (f as f64) / 60.0);
+            p60.step(1.0 / 60.0, area, &[]);
+        }
+
+        // 1000 Hz mouse: 16 tiny moves summing to the exact same +15 px per frame (~900 px/s)
+        let mut p1000 = AvatarPhysics2D::new(300.0, 420.0, 500.0, 500.0);
+        p1000.begin_grab(500.0, 500.0, 0.0);
+        let mut x1000 = 500.0;
+        for f in 1..=20 {
+            for s in 1..=16 {
+                x1000 += 15.0 / 16.0;
+                p1000.update_grab(x1000, 500.0, ((f - 1) as f64) / 60.0 + (s as f64) * 0.001);
+            }
+            p1000.step(1.0 / 60.0, area, &[]);
+        }
+
+        assert!(p60.tilt_deg < -8.0 && p60.tilt_deg >= -10.0, "expected smooth lean near -9.9°, got {}", p60.tilt_deg);
+        assert!(
+            (p60.tilt_deg - p1000.tilt_deg).abs() < 0.05,
+            "tilt must be poll-rate independent: 60Hz={} vs 1000Hz={}",
+            p60.tilt_deg,
+            p1000.tilt_deg
+        );
     }
 }

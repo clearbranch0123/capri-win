@@ -1,0 +1,68 @@
+{
+  "idle": {
+    "file": "idle.png",
+    "frames": 24,
+    "cell_w": 240,
+    "fps": 12.0
+  },
+  "drag": {
+    "file": "drag.png",
+    "frames": 16,
+    "cell_w": 240,
+    "fps": 15.0
+  },
+  "blink": {
+    "file": "blink.png",
+    "frames": 4,
+    "cell_w": 240,
+    "fps": 20.0
+  },
+  "blink_glitch": {
+    "file": "blink_glitch.png",
+    "frames": 4,
+    "cell_w": 240,
+    "fps": 20.0
+  },
+  "mouth": {
+    "file": "mouth.png",
+    "frames": 5,
+    "cell_w": 240,
+    "fps": 15.0
+  },
+  "glitch": {
+    "file": "glitch.png",
+    "frames": 10,
+    "cell_w": 240,
+    "fps": 20.0
+  },
+  "dance": {
+    "file": "dance.png",
+    "frames": 16,
+    "cell_w": 240,
+    "fps": 15.0
+  },
+  "sleep": {
+    "file": "sleep.png",
+    "frames": 16,
+    "cell_w": 240,
+    "fps": 8.0
+  },
+  "wake": {
+    "file": "wake.png",
+    "frames": 13,
+    "cell_w": 240,
+    "fps": 20.0
+  },
+  "perch": {
+    "file": "perch.png",
+    "frames": 60,
+    "cell_w": 240,
+    "fps": 12.0
+  },
+  "perch_music": {
+    "file": "perch_music.png",
+    "frames": 60,
+    "cell_w": 240,
+    "fps": 15.0
+  }
+}

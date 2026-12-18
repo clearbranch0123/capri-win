@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
 
-pub const DEFAULT_TARGET_W: u32 = 210;
-pub const DEFAULT_TARGET_H: u32 = 336;
+pub const DEFAULT_TARGET_W: u32 = 230;
+pub const DEFAULT_TARGET_H: u32 = 368;
 
 #[derive(Debug, Clone, Deserialize)]
 struct PoseManifestEntry {
@@ -26,7 +26,7 @@ struct PoseManifestEntry {
 }
 
 const CORE_SPECS: &[(&str, &str, u32, u32)] = &[
-    ("idle", "idle.png", 16, 240),
+    ("idle", "idle.png", 24, 240),
     ("blink", "blink.png", 4, 240),
     ("blink_glitch", "blink_glitch.png", 4, 240),
     ("mouth", "mouth.png", 5, 240),
@@ -34,8 +34,8 @@ const CORE_SPECS: &[(&str, &str, u32, u32)] = &[
     ("dance", "dance.png", 16, 240),
     ("sleep", "sleep.png", 16, 240),
     ("wake", "wake.png", 13, 240),
-    ("perch", "perch.png", 60, 196),
-    ("perch_music", "perch_music.png", 60, 196),
+    ("perch", "perch.png", 60, 240),
+    ("perch_music", "perch_music.png", 60, 240),
 ];
 
 const OPTIONAL_SLOTS: &[(&str, &str)] = &[
@@ -181,7 +181,21 @@ impl SpriteStore {
     }
 
     fn load_slot_uncached(&mut self, slot: &str) -> Vec<Pixmap> {
-        if let Some(entry) = self.manifest.get(slot).cloned() {
+        let manifest_entry = self.manifest.get(slot).cloned();
+        let entry_is_user = manifest_entry
+            .as_ref()
+            .and_then(|e| e.base_dir.as_deref())
+            .is_some_and(|d| d == self.user_dir.as_path());
+
+        // Zero-config user drop-in PNG takes precedence over bundled poses.json entries
+        if !entry_is_user {
+            let user_dropin = self.user_dir.join(format!("{slot}.png"));
+            if user_dropin.is_file() {
+                return slice_auto_sheet(&user_dropin, self.target_w, self.target_h);
+            }
+        }
+
+        if let Some(entry) = manifest_entry {
             if let Some(fname) = entry.file.as_deref() {
                 if let Some(path) = self.resolve_sprite_path(fname, entry.base_dir.as_deref()) {
                     if let Some(fps) = entry.fps {

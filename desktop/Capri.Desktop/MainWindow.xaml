@@ -372,10 +372,11 @@
                                      BorderThickness="0"
                                      Foreground="#E2E8F0"
                                      HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      SelectionChanged="OnSessionSelected">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,1">
+                                        <Grid Margin="0,1" ClipToBounds="True">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -385,6 +386,7 @@
                                                        FontSize="12.5"
                                                        TextTrimming="CharacterEllipsis"
                                                        Padding="3,3"
+                                                       Margin="0,0,6,0"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1" Content="×" Width="22" Height="22" Padding="0"
                                                     Style="{StaticResource CapriGhostButton}"
@@ -410,63 +412,110 @@
                                 <ItemsControl x:Name="MessagesControl" MaxWidth="860" HorizontalAlignment="Stretch">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{Binding BubbleBackground}"
-                                                    BorderBrush="{Binding BubbleBorder}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="13"
-                                                    Padding="14,10"
-                                                    Margin="{Binding BubbleMargin}"
-                                                    HorizontalAlignment="{Binding BubbleAlignment}"
-                                                    MaxWidth="{Binding BubbleMaxWidth}">
-                                                <StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                                        <Ellipse Width="6" Height="6" Fill="{Binding RoleBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding DisplayRole}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding RoleBrush}" />
-                                                        <TextBlock Text="{Binding TimestampLabel}" FontSize="10" Foreground="#52607A" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            <Grid>
+                                                <!-- Compact Collapsible Tool Pill -->
+                                                <Border Background="#CC0B111D"
+                                                        BorderBrush="#213250"
+                                                        BorderThickness="1"
+                                                        CornerRadius="9"
+                                                        Padding="10,6"
+                                                        Margin="0,0,36,6"
+                                                        HorizontalAlignment="Left"
+                                                        MaxWidth="720"
+                                                        Visibility="{Binding ToolPillVisibility}">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding ToolDotBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding ToolName}" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding ToolSummary}" FontSize="11.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <Button Grid.Column="3" Content="{Binding ToolExpandGlyph}" Width="22" Height="20" Padding="0" Margin="8,0,0,0"
+                                                                    FontSize="11" Style="{StaticResource CapriGhostButton}"
+                                                                    Visibility="{Binding ToolExpandButtonVisibility}"
+                                                                    Tag="{Binding}" Click="OnToggleToolExpandClick" />
+                                                        </Grid>
+                                                        <Border Background="#070A12" BorderBrush="#1C2740" BorderThickness="1" CornerRadius="7"
+                                                                Padding="9,6" Margin="0,6,0,0" Visibility="{Binding ToolDetailVisibility}">
+                                                            <TextBox Text="{Binding ToolDetail, Mode=OneWay}"
+                                                                     IsReadOnly="True"
+                                                                     BorderThickness="0"
+                                                                     Background="Transparent"
+                                                                     Foreground="#CBD5E1"
+                                                                     FontFamily="Cascadia Mono, Consolas"
+                                                                     FontSize="11.5"
+                                                                     TextWrapping="Wrap"
+                                                                     MaxHeight="220"
+                                                                     VerticalScrollBarVisibility="Auto"
+                                                                     Padding="0" />
+                                                        </Border>
                                                     </StackPanel>
-                                                    <ItemsControl ItemsSource="{Binding Blocks}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <StackPanel>
-                                                                    <TextBox Text="{Binding Content, Mode=OneWay}"
-                                                                             IsReadOnly="True"
-                                                                             BorderThickness="0"
-                                                                             Background="Transparent"
-                                                                             Foreground="#F1F5F9"
-                                                                             TextWrapping="Wrap"
-                                                                             FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                                             FontSize="{Binding FontSize}"
-                                                                             FontWeight="{Binding FontWeight}"
-                                                                             Padding="0"
-                                                                             Margin="0,0,0,4"
-                                                                             Visibility="{Binding TextVisibility}" />
-                                                                    <Border Background="#07090F" BorderBrush="#263147" BorderThickness="1"
-                                                                            CornerRadius="8" Padding="10,7" Margin="0,2,0,6"
-                                                                            Visibility="{Binding CodeVisibility}">
-                                                                        <StackPanel>
-                                                                            <Grid Margin="0,0,0,4">
-                                                                                <TextBlock Text="{Binding LanguageLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" />
-                                                                                <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
-                                                                                        Style="{StaticResource CapriGhostButton}"
-                                                                                        Tag="{Binding Content}" Click="OnCopyCodeClick" />
-                                                                            </Grid>
-                                                                            <TextBox Text="{Binding Content, Mode=OneWay}"
-                                                                                     IsReadOnly="True"
-                                                                                     BorderThickness="0"
-                                                                                     Background="Transparent"
-                                                                                     Foreground="#E2E8F0"
-                                                                                     FontFamily="Consolas"
-                                                                                     FontSize="12.5"
-                                                                                     TextWrapping="Wrap"
-                                                                                     Padding="0" />
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                </StackPanel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </Border>
+                                                </Border>
+
+                                                <!-- Standard Chat Message Bubble (You / Capri / System) -->
+                                                <Border Background="{Binding BubbleBackground}"
+                                                        BorderBrush="{Binding BubbleBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="13"
+                                                        Padding="14,10"
+                                                        Margin="{Binding BubbleMargin}"
+                                                        HorizontalAlignment="{Binding BubbleAlignment}"
+                                                        MaxWidth="{Binding BubbleMaxWidth}"
+                                                        Visibility="{Binding StandardBubbleVisibility}">
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                                            <Ellipse Width="6" Height="6" Fill="{Binding RoleBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding DisplayRole}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding RoleBrush}" />
+                                                            <TextBlock Text="{Binding TimestampLabel}" FontSize="10" Foreground="#52607A" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <ItemsControl ItemsSource="{Binding Blocks}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel>
+                                                                        <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                                 IsReadOnly="True"
+                                                                                 BorderThickness="0"
+                                                                                 Background="Transparent"
+                                                                                 Foreground="#F1F5F9"
+                                                                                 TextWrapping="Wrap"
+                                                                                 FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                                 FontSize="{Binding FontSize}"
+                                                                                 FontWeight="{Binding FontWeight}"
+                                                                                 Padding="0"
+                                                                                 Margin="0,0,0,4"
+                                                                                 Visibility="{Binding TextVisibility}" />
+                                                                        <Border Background="#07090F" BorderBrush="#263147" BorderThickness="1"
+                                                                                CornerRadius="8" Padding="10,7" Margin="0,2,0,6"
+                                                                                Visibility="{Binding CodeVisibility}">
+                                                                            <StackPanel>
+                                                                                <Grid Margin="0,0,0,4">
+                                                                                    <TextBlock Text="{Binding LanguageLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" />
+                                                                                    <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
+                                                                                            Style="{StaticResource CapriGhostButton}"
+                                                                                            Tag="{Binding Content}" Click="OnCopyCodeClick" />
+                                                                                </Grid>
+                                                                                <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                                         IsReadOnly="True"
+                                                                                         BorderThickness="0"
+                                                                                         Background="Transparent"
+                                                                                         Foreground="#E2E8F0"
+                                                                                         FontFamily="Consolas"
+                                                                                         FontSize="12.5"
+                                                                                         TextWrapping="Wrap"
+                                                                                         Padding="0" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

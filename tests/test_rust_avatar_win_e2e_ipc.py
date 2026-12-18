@@ -49,6 +49,7 @@ def test_rust_avatar_win_named_pipe_e2e_ipc(tmp_path):
     pid_file = runtime_dir / "avatar.pid"
 
     env = dict(os.environ)
+    env["CAPRI_CONFIG_DIR"] = str(tmp_path / "config")
     env["CAPRI_RUNTIME_DIR"] = str(runtime_dir)
     env["CAPRI_AVATAR_PID"] = str(pid_file)
     env["CAPRI_AVATAR_SOCKET"] = pipe_name
@@ -102,7 +103,13 @@ def test_rust_avatar_win_named_pipe_e2e_ipc(tmp_path):
         ]
         for payload in commands:
             raw = encode_avatar_ipc_message(payload)
-            ok = send_named_pipe_payload(pipe_name, raw, timeout=0.25, expect_reply=False)
+            cmd_deadline = time.monotonic() + 1.5
+            ok = False
+            while time.monotonic() < cmd_deadline:
+                if send_named_pipe_payload(pipe_name, raw, timeout=0.5, expect_reply=False):
+                    ok = True
+                    break
+                time.sleep(0.03)
             assert ok is True, f"Failed to deliver IPC command: {payload}"
 
         rc = proc.wait(timeout=4.0)

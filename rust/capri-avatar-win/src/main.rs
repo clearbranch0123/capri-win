@@ -124,7 +124,12 @@ fn main() {
         let mut visual = renderer::AvatarVisualState::default();
         visual.avatar_layer = cli.layer;
         visual.ui_language = cli.lang.clone();
-        let mut physics = physics::AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+        let mut physics = physics::AvatarPhysics2D::new(
+            renderer::CANVAS_W as f64,
+            renderer::CANVAS_H as f64,
+            100.0,
+            100.0,
+        );
         let rend = renderer::AvatarRenderer::new();
         let mut pm = tiny_skia::Pixmap::new(renderer::CANVAS_W, renderer::CANVAS_H).unwrap();
         loop {

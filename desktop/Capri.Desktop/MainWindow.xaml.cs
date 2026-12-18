@@ -73,11 +73,161 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     private static readonly SolidColorBrush SysBorder = FrozenBrush(0x88, 0xF5, 0x9E, 0x0B);
     private static readonly SolidColorBrush SysAccent = FrozenBrush(0xFF, 0xFB, 0xBF, 0x24);
 
+    private static readonly SolidColorBrush ToolRunningDot = FrozenBrush(0xFF, 0xFB, 0xBF, 0x24);
+    private static readonly SolidColorBrush ToolDoneDot = FrozenBrush(0xFF, 0x00, 0xF5, 0xA0);
+
     private string _text = string.Empty;
+    private string _toolName = string.Empty;
+    private string _toolSummary = string.Empty;
+    private string _toolDetail = string.Empty;
+    private bool _isToolRunning;
+    private bool _isToolExpanded;
     private IReadOnlyList<ChatBlockViewModel> _blocks = Array.Empty<ChatBlockViewModel>();
 
     public string Role { get; init; } = "Capri";
     public string TimestampLabel { get; init; } = DateTime.Now.ToString("HH:mm");
+
+    public bool IsToolCard => string.Equals(Role, "Tool", StringComparison.Ordinal);
+
+    public Visibility ToolPillVisibility => IsToolCard ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility StandardBubbleVisibility =>
+        !IsToolCard && (!string.Equals(Role, "Capri", StringComparison.Ordinal) || !string.IsNullOrEmpty(_text))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public string ToolName
+    {
+        get => _toolName;
+        set { if (_toolName != value) { _toolName = value; OnPropertyChanged(); } }
+    }
+
+    public string ToolSummary
+    {
+        get => _toolSummary;
+        set { if (_toolSummary != value) { _toolSummary = value; OnPropertyChanged(); } }
+    }
+
+    public string ToolDetail
+    {
+        get => _toolDetail;
+        set
+        {
+            if (_toolDetail != value)
+            {
+                _toolDetail = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolExpandButtonVisibility));
+                OnPropertyChanged(nameof(ToolDetailVisibility));
+            }
+        }
+    }
+
+    public bool IsToolRunning
+    {
+        get => _isToolRunning;
+        set
+        {
+            if (_isToolRunning != value)
+            {
+                _isToolRunning = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolDotBrush));
+            }
+        }
+    }
+
+    public bool IsToolExpanded
+    {
+        get => _isToolExpanded;
+        set
+        {
+            if (_isToolExpanded != value)
+            {
+                _isToolExpanded = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolExpandGlyph));
+                OnPropertyChanged(nameof(ToolDetailVisibility));
+            }
+        }
+    }
+
+    public System.Windows.Media.Brush ToolDotBrush => _isToolRunning ? ToolRunningDot : ToolDoneDot;
+    public string ToolExpandGlyph => _isToolExpanded ? "▾" : "▸";
+    public Visibility ToolExpandButtonVisibility =>
+        !string.IsNullOrWhiteSpace(_toolDetail) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ToolDetailVisibility =>
+        _isToolExpanded && !string.IsNullOrWhiteSpace(_toolDetail) ? Visibility.Visible : Visibility.Collapsed;
+
+    public static ChatMessageItem CreateToolCall(string toolName, string detail, bool running)
+    {
+        var cleanName = string.IsNullOrWhiteSpace(toolName) ? "tool" : toolName.Trim();
+        var item = new ChatMessageItem
+        {
+            Role = "Tool",
+            ToolName = cleanName,
+            IsToolRunning = running,
+        };
+        if (running)
+        {
+            item.ToolSummary = UiStrings.T("Chat.ToolRunning");
+            item.ToolDetail = CleanDetail(detail, cleanName);
+        }
+        else
+        {
+            item.ApplyToolResult(detail);
+        }
+        return item;
+    }
+
+    public static ChatMessageItem CreateFromFeedEntry(ChatFeedEntry entry)
+    {
+        if (!string.Equals(entry.Role, "Tool", StringComparison.Ordinal))
+        {
+            return new ChatMessageItem { Role = entry.Role, Text = entry.Text };
+        }
+        var raw = (entry.Text ?? string.Empty).Trim();
+        string name = "tool";
+        string detail = raw;
+        if (raw.StartsWith('[') && raw.IndexOf(']') is int close && close > 1)
+        {
+            name = raw[1..close].Replace(" result", "", StringComparison.OrdinalIgnoreCase).Trim();
+            detail = raw[(close + 1)..].Trim();
+        }
+        return CreateToolCall(name, detail, running: false);
+    }
+
+    public void ApplyToolResult(string detail)
+    {
+        IsToolRunning = false;
+        var clean = CleanDetail(detail, ToolName);
+        ToolDetail = clean;
+        ToolSummary = BuildSingleLineSummary(clean);
+    }
+
+    private static string CleanDetail(string? raw, string toolName)
+    {
+        var s = (raw ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+        if (UiStrings.IsToolStartEcho(s, toolName))
+        {
+            return string.Empty;
+        }
+        return s;
+    }
+
+    private static string BuildSingleLineSummary(string detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return UiStrings.T("Chat.ToolDone");
+        var lines = detail.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Where(l => !string.IsNullOrEmpty(l) && !l.All(c => c is '-' or '=' or '_'))
+            .ToArray();
+        var first = lines.Length > 0 ? string.Join(" · ", lines.Take(2)) : detail;
+        // Collapse extra whitespace from PowerShell formatted tables
+        first = System.Text.RegularExpressions.Regex.Replace(first, @"\s{2,}", " ");
+        return first.Length > 92 ? first[..89] + "…" : first;
+    }
 
     public string DisplayRole => Role switch
     {
@@ -134,6 +284,7 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
                 _blocks = BuildBlocks(value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(Blocks));
+                OnPropertyChanged(nameof(StandardBubbleVisibility));
             }
         }
     }
@@ -756,11 +907,7 @@ public partial class MainWindow : Window
             _messages.Clear();
             foreach (var entry in BrainEventParsers.ParseSessionTurns(resp.Result))
             {
-                _messages.Add(new ChatMessageItem
-                {
-                    Role = entry.Role,
-                    Text = entry.Text,
-                });
+                _messages.Add(ChatMessageItem.CreateFromFeedEntry(entry));
             }
             FeedScroll.ScrollToEnd();
             EmitActiveChatPreview();
@@ -1667,6 +1814,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            FinalizeRunningToolCards(replyItem);
             var tag = UiStrings.F("Chat.ErrorTag", ex.Message);
             var errText = sb.Length > 0 ? $"{sb}\n{tag}" : tag;
             replyItem.Text = errText;
@@ -1678,6 +1826,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            FinalizeRunningToolCards(replyItem);
             foreach (var att in attachments)
             {
                 _tempTracker.DeleteIfTemp(att.Path);
@@ -1688,6 +1837,21 @@ public partial class MainWindow : Window
             CancelButton.Visibility = _bgSpeechActive ? Visibility.Visible : Visibility.Collapsed;
             FeedScroll.ScrollToEnd();
             StreamingTurnEnded?.Invoke();
+        }
+    }
+
+    private void FinalizeRunningToolCards(ChatMessageItem replyItem)
+    {
+        int replyIdx = _messages.IndexOf(replyItem);
+        int endIdx = replyIdx >= 0 ? replyIdx - 1 : _messages.Count - 1;
+        for (int i = endIdx; i >= 0; i--)
+        {
+            var item = _messages[i];
+            if (!item.IsToolCard) break;
+            if (item.IsToolRunning)
+            {
+                item.ApplyToolResult(item.ToolDetail);
+            }
         }
     }
 
@@ -1721,7 +1885,42 @@ public partial class MainWindow : Window
                 var toolDisplay = BrainEventParsers.ParseToolCallEvent(ev.Data);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    _messages.Add(new ChatMessageItem { Role = "Tool", Text = toolDisplay.DisplayText });
+                    int replyIdx = _messages.IndexOf(replyItem);
+                    if (string.Equals(toolDisplay.Phase, "tool_result", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Merge tool_result cleanly into the matching running tool pill above replyItem
+                        int searchEnd = replyIdx >= 0 ? replyIdx - 1 : _messages.Count - 1;
+                        ChatMessageItem? runningPill = null;
+                        for (int i = searchEnd; i >= 0; i--)
+                        {
+                            var cand = _messages[i];
+                            if (!cand.IsToolCard) break;
+                            if (cand.IsToolRunning && string.Equals(cand.ToolName, toolDisplay.ToolName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                runningPill = cand;
+                                break;
+                            }
+                        }
+                        if (runningPill is not null)
+                        {
+                            runningPill.ApplyToolResult(toolDisplay.Detail);
+                        }
+                        else
+                        {
+                            var donePill = ChatMessageItem.CreateToolCall(toolDisplay.ToolName, toolDisplay.Detail, running: false);
+                            if (replyIdx >= 0) _messages.Insert(replyIdx, donePill);
+                            else _messages.Add(donePill);
+                        }
+                    }
+                    else
+                    {
+                        var startPill = ChatMessageItem.CreateToolCall(
+                            toolDisplay.ToolName,
+                            toolDisplay.Detail,
+                            running: string.Equals(toolDisplay.Phase, "tool_start", StringComparison.OrdinalIgnoreCase));
+                        if (replyIdx >= 0) _messages.Insert(replyIdx, startPill);
+                        else _messages.Add(startPill);
+                    }
                     FeedScroll.ScrollToEnd();
                 });
                 break;
@@ -1735,6 +1934,7 @@ public partial class MainWindow : Window
                 ReplySpeechPreviewAvailable?.Invoke(ev.RequestId, cancelledText, true);
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    FinalizeRunningToolCards(replyItem);
                     replyItem.Text = cancelledText;
                 });
                 break;
@@ -1775,9 +1975,11 @@ public partial class MainWindow : Window
 
                 (bool approved, bool remember) = await Dispatcher.InvokeAsync(() =>
                 {
-                    var dlg = new ApprovalDialog(prompt)
+                    bool isTrusted = string.Equals(PolicyBadgeText.Text?.Trim(), "TRUSTED", StringComparison.OrdinalIgnoreCase);
+                    var dlg = new ApprovalDialog(prompt, isTrustedMode: isTrusted)
                     {
                         Owner = IsVisible ? this : null,
+                        WindowStartupLocation = IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                     };
                     bool? res = dlg.ShowDialog();
                     return res == true ? (dlg.Approved, dlg.RememberForSession) : (false, false);
@@ -1785,6 +1987,14 @@ public partial class MainWindow : Window
 
                 await _brain.RespondApprovalAsync(prompt.ApprovalId, approved, remember).ConfigureAwait(false);
                 break;
+        }
+    }
+
+    private void OnToggleToolExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: ChatMessageItem item })
+        {
+            item.IsToolExpanded = !item.IsToolExpanded;
         }
     }
 }

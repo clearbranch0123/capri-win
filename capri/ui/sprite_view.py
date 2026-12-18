@@ -216,8 +216,12 @@ class AvatarV2Canvas(QWidget):
 
     def _load_optional_slot(self, slot_name: str, default_file: str, manifest: dict[str, dict]) -> list[QPixmap]:
         entry = manifest.get(slot_name)
-        fname = str(entry.get("file") or default_file) if isinstance(entry, dict) else default_file
         base_dir = entry.get("_base_dir") if isinstance(entry, dict) else None
+        # Zero-config user drop-in PNG takes precedence over bundled poses.json entries
+        user_dropin = self._user_sprites_dir / default_file
+        if user_dropin.exists() and base_dir != self._user_sprites_dir:
+            return self._slice_auto_sheet(user_dropin)
+        fname = str(entry.get("file") or default_file) if isinstance(entry, dict) else default_file
         path = self._resolve_sprite_path(fname, base_dir=base_dir)
         if path is None:
             return []
@@ -232,7 +236,7 @@ class AvatarV2Canvas(QWidget):
         return self._slice_auto_sheet(path, frames_hint=f_hint, cell_w_hint=cw_hint)
 
     _CORE_SHEET_SPECS: dict[str, tuple[str, int, int]] = {
-        "idle": ("idle.png", 16, 240),
+        "idle": ("idle.png", 24, 240),
         "blink": ("blink.png", 4, 240),
         "blink_glitch": ("blink_glitch.png", 4, 240),
         "mouth": ("mouth.png", 5, 240),
@@ -240,9 +244,9 @@ class AvatarV2Canvas(QWidget):
         "dance": ("dance.png", 16, 240),
         "sleep": ("sleep.png", 16, 240),
         "wake": ("wake.png", 13, 240),
-        # perch & perch_music sheets are 11760x384 = 60 frames @ 196px wide
-        "perch": ("perch.png", 60, 196),
-        "perch_music": ("perch_music.png", 60, 196),
+        # perch & perch_music sheets are 14400x384 = 60 frames @ 240px wide
+        "perch": ("perch.png", 60, 240),
+        "perch_music": ("perch_music.png", 60, 240),
     }
 
     _OPTIONAL_SHEET_FILES: dict[str, str] = {
@@ -610,8 +614,7 @@ class AvatarV2Canvas(QWidget):
         glow_col = QColor(181, 155, 255, 96) if (self.focus_active and state == "idle") else self._active_aura_color(state)
         audio_e = 0.0 if self.reduced_motion else max(0.0, min(1.0, self.audio_energy))
         # В idle.png стопы смещены вправо от центра ячейки (+18px), выравниваем центр проекции точно под каблуки
-        foot_dx = 18.0 if (self.pose == "normal" and not self.dance_active) else 0.0
-        cx = canvas_w / 2.0 + foot_dx
+        cx = canvas_w / 2.0
         aura_rx = 66.0 + audio_e * 22.0
         aura_ry = 15.0 + audio_e * 5.0
         # Держим центр проекции не ниже canvas_h - 24, чтобы ни аура, ни внешнее кольцо никогда не срезались снизу

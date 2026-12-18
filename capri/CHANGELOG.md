@@ -2,6 +2,26 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.4.2 (Original Capri 2D Avatar Model, Live Visor Eyes & Cyberdeck Tool/Approval Polish)
+
+A visual and UX milestone replacing the primary desktop avatar (`sprites_v2`) with an original digital-construct character model, live visor eye tracking, smooth 2D limb animations, and redesigned Cyberdeck tool cards and tool approval modal.
+
+### Original Capri 2D Avatar & Live Animations
+- **Original `capri-win` digital-construct model (`capri/assets/sprites_v2/`):** brand-new crimson-magenta/mint/obsidian sprite pack (`230×368` silhouette on a `316×450` canvas) with electric-violet graphic offset rim, luminous hair-crown sparkle, and independently levitating leg shards.
+- **Live2D-style 2-joint limb rigging:** organic continuous motion across `idle` (breathing, floating torso/arms, calibrated leg-shard orbits), dedicated 16-frame `drag` loop (dangling sway while carried), `perch` / `perch_music` (dangling legs seated flush on window titlebars), `dance`, `sleep`, and `glitch`.
+- **Live cursor-tracking glowing visor eyes:** dynamic cyan-glow visor pupils in Rust Win32 (`renderer.rs`) that follow the mouse cursor smoothly, perform subtle autonomous micro-glances, blink naturally, and stay crisp and open while speaking or happy.
+- **Smooth continuous physics & glitch fixes:**
+  - Monotonic `anim_time: f64` eliminates the ~2.2-second breathing wrap snap-back.
+  - Perched glitch now glitches in-place on window titlebars instead of snapping momentarily to standing.
+  - Centered ground aura under symmetric feet, poll-rate-independent drag tilt (60..1000 Hz), and proper custom drop-in PNG priority over bundled `poses.json`.
+
+### Cyberdeck UI, Tool Cards & Approval Modal
+- **Redesigned frameless cyberpunk `ApprovalDialog`:** dark Crimson Graphite modal with clean command/arguments view, `Enter` (Allow Once) / `Esc` (Deny) shortcuts, hidden non-applicable `Allow Session` button for shell/write/kill/destructive calls, and an explicit callout explaining why dangerous actions still confirm in `TRUSTED` mode.
+- **Compact ordered collapsible tool pills:** merged redundant start + result tool boxes into a single expandable pill strictly placed *before* Capri's reply (with empty reply bubbles hidden until text streams).
+- **Left chat sidebar fix:** disabled horizontal scroll overflow on `SessionListBox` so session titles truncate cleanly with ellipsis and never clip past the border.
+- **Direct avatar pose control:** updated system prompt guidance so pose requests call `capri_self_control` directly instead of running shell searches.
+- **CI stability:** hardened Windows Named Pipe readiness retries in `tests/test_rust_avatar_win_e2e_ipc.py`.
+
 ## v0.4.1 (Full English & Russian UI Parity)
 
 - **Full RU/EN localization across the entire .NET 10 WPF Desktop Host:** unified localization catalog (`UiStrings`) powering live `DynamicResource` switching with zero restart across Cyberdeck (Chat, Hub, Memory & Reset, 4-tab Settings), Quick Ask & Speech Island, Avatar right-click menu, System Tray & balloons, `ASK` Tool Approval dialog, and Screen Region Capture.

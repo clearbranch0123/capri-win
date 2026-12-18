@@ -24,6 +24,12 @@ public static class UiStrings
 
     public static bool IsEnglish => string.Equals(CurrentLanguage, "en", StringComparison.Ordinal);
 
+    public static bool IsToolStartEcho(string detail, string toolName) =>
+        detail.Equals($"Запуск: {toolName}", StringComparison.OrdinalIgnoreCase)
+        || detail.Equals($"Запуск {toolName}", StringComparison.OrdinalIgnoreCase)
+        || detail.Equals($"Starting: {toolName}", StringComparison.OrdinalIgnoreCase)
+        || detail.Equals($"Starting {toolName}", StringComparison.OrdinalIgnoreCase);
+
     public static string NormalizeLanguage(string? lang)
     {
         if (string.IsNullOrWhiteSpace(lang))
@@ -402,7 +408,17 @@ public static class UiStrings
             "Right-click Capri's tray icon -> \"Show Capri\" or open Cyberdeck -> Hub to bring her back."),
 
         // Approval Dialog & Region Capture
-        ["Approval.Deny"] = ("Запретить", "Deny"),
+        ["Chat.ToolRunning"] = ("выполняется…", "running…"),
+        ["Chat.ToolDone"] = ("готово", "done"),
+        ["Approval.HeaderTitle"] = ("ЗАПРОС РАЗРЕШЕНИЯ", "ACTION APPROVAL"),
+        ["Approval.CommandLabel"] = ("КОМАНДА / ПАРАМЕТРЫ", "COMMAND / ARGUMENTS"),
+        ["Approval.CopyBtn"] = ("Копировать", "Copy"),
+        ["Approval.CopiedBtn"] = ("Скопировано", "Copied"),
+        ["Approval.TrustedNote"] = (
+            "В режиме TRUSTED потенциально опасные, системные и рекурсивные команды всё равно требуют подтверждения.",
+            "Even in TRUSTED mode, sensitive, system, or recursive commands still require confirmation."),
+        ["Approval.HotkeyHint"] = ("Enter — разрешить · Esc — отклонить", "Enter — allow · Esc — deny"),
+        ["Approval.Deny"] = ("Отклонить", "Deny"),
         ["Approval.AllowSession"] = ("Разрешить на чат", "Allow Session"),
         ["Approval.AllowOnce"] = ("Разрешить раз", "Allow Once"),
         ["Approval.UnknownTool"] = ("(неизвестный инструмент)", "(unknown tool)"),

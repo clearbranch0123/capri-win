@@ -63,7 +63,7 @@ def test_version_and_licensing_files():
     pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj, re.MULTILINE)
     assert m is not None
-    assert __version__ == m.group(1) == "0.4.1"
+    assert __version__ == m.group(1) == "0.4.2"
     assert (root / "LICENSE").exists()
     notice = (root / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
     assert "PolyForm Noncommercial License 1.0.0" in notice
@@ -77,7 +77,10 @@ def test_windows_config_dir_uses_appdata(monkeypatch, tmp_path):
     assert get_user_config_dir() == tmp_path / "Capri"
 
 
-def test_windows_runtime_env_and_prompt():
+def test_windows_runtime_env_and_prompt(monkeypatch):
+    import asyncio
+    from capri.tools.desktop import capri_self_control
+
     env_label = _detect_runtime_env()
     if sys.platform == "win32":
         assert "Windows" in env_label
@@ -85,8 +88,24 @@ def test_windows_runtime_env_and_prompt():
     cfg.companion.user_name = "Alex"
     prompt = get_system_prompt(cfg)
     assert "window_action" in prompt
+    assert 'action="avatar_action"' in prompt
+    assert 'action="pose"' not in prompt
     assert "Niri" not in prompt
     assert "Wayland" not in prompt
+
+    calls = []
+    monkeypatch.setattr(
+        "capri.ui.client.notify_avatar",
+        lambda state, text="", metadata=None: (calls.append((state, metadata)), True)[1],
+    )
+    res_avatar = asyncio.run(capri_self_control(action="avatar_action", value="sleep"))
+    res_pose = asyncio.run(capri_self_control(action="pose", value="perch"))
+    assert "Неизвестное действие" not in res_avatar
+    assert "Неизвестное действие" not in res_pose
+    assert calls == [
+        (None, {"pose": "sleep"}),
+        (None, {"pose": "perch"}),
+    ]
 
 
 def test_windows_monitors_and_window_enumeration():
@@ -1003,8 +1022,8 @@ def test_avatar_air_catch_hitbox_and_3mode_window_layer(monkeypatch):
     p = QPainter(img_fall)
     canvas.render_to_painter(p, 300, 420)
     p.end()
-    # Sample upper-left internal silhouette zone: solid catch alpha >= 1 while falling
-    assert img_fall.pixelColor(60, 160).alpha() >= 1
+    # Sample lower-left empty zone inside the rounded catch-hitbox rect (outside silhouette): alpha >= 1 while falling
+    assert img_fall.pixelColor(66, 330).alpha() >= 1
 
     canvas.physics_state = "idle"
     img_idle = QImage(300, 420, QImage.Format.Format_ARGB32_Premultiplied)
@@ -1012,7 +1031,7 @@ def test_avatar_air_catch_hitbox_and_3mode_window_layer(monkeypatch):
     p2 = QPainter(img_idle)
     canvas.render_to_painter(p2, 300, 420)
     p2.end()
-    assert img_idle.pixelColor(60, 160).alpha() == 0
+    assert img_idle.pixelColor(66, 330).alpha() == 0
     canvas.close()
     host.close()
     assert callable(set_avatar_window_layer)

@@ -124,5 +124,10 @@ public sealed class UiStringsLocalizationTests
         }
 
         Assert.True(referencedKeys.Count >= 100, $"Expected broad UI key coverage, found only {referencedKeys.Count}");
+        Assert.True(UiStrings.IsToolStartEcho("Запуск: run_bash", "run_bash"));
+        Assert.True(UiStrings.IsToolStartEcho("Запуск run_bash", "run_bash"));
+        Assert.True(UiStrings.IsToolStartEcho("Starting: run_bash", "run_bash"));
+        Assert.True(UiStrings.IsToolStartEcho("Starting run_bash", "run_bash"));
+        Assert.False(UiStrings.IsToolStartEcho("exit code 0", "run_bash"));
     }
 }

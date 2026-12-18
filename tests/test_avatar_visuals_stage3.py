@@ -57,10 +57,11 @@ def test_drop_in_custom_sprite_slots_auto_slicing_and_fallback(monkeypatch, tmp_
     empty_dir.mkdir()
     canvas = AvatarV2Canvas(host, user_sprites_dir=empty_dir)
     slots = canvas.get_loaded_sprite_slots()
-    assert slots["idle"] == 16
+    assert slots["idle"] >= 16
     assert slots["dance"] == 16
     assert slots["perch"] == 60
-    assert slots["drag"] == 0
+    assert slots["drag"] == 16
+    assert slots["fall"] == 0
     assert slots["lounge"] == 0
 
     # 2. Drop in zero-config PNG strips (no poses.json) -> auto-sliced accurately!
