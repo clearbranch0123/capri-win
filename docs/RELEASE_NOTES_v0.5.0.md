@@ -1,0 +1,48 @@
+# ⚡ Capri for Windows 11 — v0.5.0
+
+**100% Zero-Qt Python core**, full **chat message management**, **continuous Wake-Word voice** with a hardened on-demand **Vosk** downloader and live **local vs. cloud** microphone indicator, plus visor emotion and lip-sync polish.
+
+## What's New (English)
+
+### Chat Message Management (Cyberdeck & SQLite)
+- **Hover-only bubble actions:** **Copy** (with brief `Copied` feedback), inline **Edit & Resend** (`Enter` / `Shift+Enter` / `Esc`), **Regenerate** reply, **Rewind** to a turn (non-inclusive), and **Delete** turn directly from the chat feed.
+- **Atomic SQLite & IPC `v1` sync:** `session.delete_turn` and `session.rewind` with cross-session/soft-delete guards, FTS5 and compaction integrity, `agent.resume_session` reload, and unified `chat_busy` concurrency protection across session create/load/delete/mutate operations.
+- **Fail-safe UI state:** pinned `turn_session_id` during streaming, `_isHistoryMutationInFlight` reentrancy guard, disabled session controls during active turns, prompt restoration into `InputBox` if resend fails after rewind, and `turn_id` stamping for cancelled turns.
+
+### Continuous Wake-Word Voice, Verified Vosk Downloader & Mic Indicator
+- **Continuous listening (`WAKE ON/OFF`):** offline Wake-Word via `voice.start(mode="continuous")` with `vosk_model_missing` / `wake_disabled` guards, `cancel_event`-safe start/stop locking, multi-reason pause tracking (`tts` / `ptt` / `stopped`), and automatic shutdown when disabled in Settings.
+- **Hardened Vosk model downloader (`voice.model_download`):** allowlisted `SUPPORTED_VOSK_MODELS`, strict per-hop HTTPS-only redirect handler, mandatory SHA-256 verification (fail-closed), archive size cap, Zip Slip protection, single-flight progress strictly inside `%APPDATA%\Capri\models\`, and clean cancellation on disconnect/shutdown.
+- **Live microphone indicator:** shows active state and processing origin (`MIC · LOCAL`, `LISTENING · LOCAL`, `STT · LOCAL` / `STT · CLOUD`, `VOSK N%`); if chat is busy, recognized `wake_ready` text is preserved in `InputBox`.
+
+### Zero-Qt Core, Avatar Emotions & Lip-Sync
+- **Clean Zero-Qt codebase:** removed `PySide6`, 20 legacy `capri/ui/*` modules, unused sprite/3D/icon packs, and old build scripts (`-24,429` lines net).
+- **Visor & lip-sync polish:** fixed furrowed upper eyelids staying active in `sarcastic` mood after replies end, added natural silent pauses during live-audio lip-sync, and aligned upper-screen perch teleports.
+
+## Downloads
+
+- **Recommended (all-in-one, zero prerequisites):** **`Capri-Win-v0.5.0-sc-Setup.exe`** or **`Capri-Win-v0.5.0-sc-Portable.zip`**
+- **Lightweight (requires `.NET 10 Desktop Runtime x64`):** **`Capri-Win-v0.5.0-fd-Setup.exe`** or **`Capri-Win-v0.5.0-fd-Portable.zip`**
+- Verify SHA-256 checksums against **`SHA256SUMS-v0.5.0.txt`**.
+
+---
+
+## Что нового (Русский)
+
+### Управление сообщениями в чате (Cyberdeck и SQLite)
+- **Панель действий по наведению на пузырь:** **Копировать** (с кратким подтверждением «Скопировано»), inline-редактирование и переотправка (`Enter` / `Shift+Enter` / `Esc`), **Повторить** ответ, **Откатить до сюда** и **Удалить** ход.
+- **Атомарная синхронизация SQLite и IPC `v1`:** методы `session.delete_turn` и `session.rewind` с защитой от чужой/удалённой сессии, целостностью FTS5 и компактификации, перезагрузкой `agent.resume_session` и единым гардом `chat_busy`.
+- **Надёжный UI:** фиксация `turn_session_id` на время стрима, блокировка реентерабельности `_isHistoryMutationInFlight`, отключение списка чатов во время генерации, возврат текста в `InputBox` при сбое переотправки и `turn_id` на отменённых ходах.
+
+### Непрерывный Wake-Word, защищённый загрузчик Vosk и индикатор микрофона
+- **Непрерывное прослушивание (`WAKE ВКЛ/ВЫКЛ`):** офлайн Wake-Word через `voice.start(mode="continuous")` с проверками `vosk_model_missing` / `wake_disabled`, защитой от гонок старта/остановки, раздельными причинами паузы (`tts` / `ptt` / `stopped`) и автоостановкой при выключении в настройках.
+- **Защищённый загрузчик Vosk (`voice.model_download`):** белый список моделей, строгий HTTPS-only обработчик каждого редиректа, обязательный SHA-256 (fail-closed), лимит размера архива, защита от Zip Slip, прогресс-бар строго в `%APPDATA%\Capri\models\` и чистая отмена.
+- **Живой индикатор микрофона:** отображает статус и место обработки (`МИК · ЛОКАЛ`, `СЛУШАЮ · ЛОКАЛ`, `STT · ЛОКАЛ` / `STT · ОБЛАКО`, `VOSK N%`); при занятом чате распознанная команда попадает в поле ввода.
+
+### Zero-Qt ядро, эмоции визора и липсинк
+- **Чистое Zero-Qt ядро:** удалены `PySide6`, 20 старых модулей `capri/ui/*` и неиспользуемые наборы спрайтов/3D/иконок (`-24 429` строк).
+- **Эмоции визора и липсинк:** исправлено залипание прищуренных век после `sarcastic`-реплик, добавлены естественные паузы при тишине и выровнена телепортация на верхние окна.
+
+### Какой файл скачать
+- **Для большинства пользователей (рекомендуется):** **`Capri-Win-v0.5.0-sc-Setup.exe`** или **`Capri-Win-v0.5.0-sc-Portable.zip`**.
+- **Облегчённая сборка (требуется `.NET 10 Desktop Runtime x64`):** **`Capri-Win-v0.5.0-fd-Setup.exe`** или **`Capri-Win-v0.5.0-fd-Portable.zip`**.
+- Контрольные суммы — в **`SHA256SUMS-v0.5.0.txt`**.

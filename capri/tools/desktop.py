@@ -280,7 +280,7 @@ async def window_action(action: str) -> str:
     return f"Не удалось выполнить '{act}': {msg}"
 
 
-@tool(description="Скриншот экрана Windows 11 (Qt6 / ImageGrab). mode: 'fullscreen'|'select'.")
+@tool(description="Скриншот экрана Windows 11 (Pillow ImageGrab). mode: 'fullscreen'|'select'.")
 async def take_screenshot(mode: str = "fullscreen") -> str:
     screenshots_dir = Path.home() / "Pictures" / "Screenshots"
     screenshots_dir.mkdir(parents=True, exist_ok=True)

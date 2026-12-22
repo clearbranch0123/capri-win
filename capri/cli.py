@@ -316,7 +316,7 @@ async def main():
                     help_table.add_row("/privacy", "Политика приватности и локального хранения данных")
                     help_table.add_row("/observer [focus|normal|quiet|off]", "Настройка фонового наблюдателя Windows 11")
                     help_table.add_row("/ptt [on|off|key]", "Управление Push-to-Talk или сменить горячую клавишу")
-                    help_table.add_row("/avatar [3d|2d|off]", "Управление аватаром: переключить 2D/3D или скрыть")
+                    help_table.add_row("/avatar [on|off]", "Управление нативным 2D-аватаром: показать или скрыть")
                     help_table.add_row("/model [deepseek|qwen|120b]", "Переключить нейросеть")
                     help_table.add_row("/listen или /l [сек]", "Записать голос микрофона вручную через VAD")
                     help_table.add_row("/voice on|off", "Включить/выключить озвучку ответов (TTS)")
@@ -611,25 +611,15 @@ async def main():
                         config.ui.avatar_enabled = False
                         kill_avatar()
                         console.print("[yellow]Плавающий аватар выключен.[/yellow]")
-                    elif sub in ("2d", "sprite", "sprites"):
-                        config.ui.avatar_mode = "2d"
-                        config.ui.avatar_enabled = True
-                        if not set_avatar_mode("2d"):
-                            spawn_avatar("2d", backend=getattr(config.ui, "avatar_backend", "python"))
-                        console.print("[cyan]Аватар переключен в 2D режим (HUD-спрайты).[/cyan]")
-                    elif sub in ("3d", "mesh", "model"):
-                        config.ui.avatar_mode = "3d"
-                        config.ui.avatar_enabled = True
-                        if not set_avatar_mode("3d"):
-                            spawn_avatar("3d", backend="python")
-                        console.print("[bold magenta]Аватар переключен в 3D режим (QtQuick3D модель).[/bold magenta]")
-                    elif sub in ("rust", "python"):
+                    elif sub in ("2d", "sprite", "sprites", "on", "1", "true", "start", "rust"):
                         from capri.core.config import save_config
-                        config.ui.avatar_backend = sub
+                        config.ui.avatar_mode = "2d"
+                        config.ui.avatar_backend = "rust"
                         config.ui.avatar_enabled = True
                         save_config(config)
-                        spawn_avatar(config.ui.avatar_mode, backend=sub)
-                        console.print(f"[cyan]Бэкенд аватара переключен на {sub.upper()} и сохранён в config.yaml.[/cyan]")
+                        if not set_avatar_mode("2d"):
+                            spawn_avatar("2d", backend="rust")
+                        console.print("[cyan]Нативный Rust 2D-аватар включён.[/cyan]")
                     else:
                         if avatar_proc and avatar_proc.poll() is None:
                             config.ui.avatar_enabled = False
@@ -637,8 +627,9 @@ async def main():
                             console.print("[yellow]Плавающий аватар выключен.[/yellow]")
                         else:
                             config.ui.avatar_enabled = True
-                            spawn_avatar(config.ui.avatar_mode, backend=getattr(config.ui, "avatar_backend", "python"))
-                            console.print(f"[green]Плавающий аватар ({config.ui.avatar_mode.upper()}) запущен на рабочем столе.[/green]")
+                            config.ui.avatar_backend = "rust"
+                            spawn_avatar("2d", backend="rust")
+                            console.print("[green]Нативный Rust 2D-аватар запущен на рабочем столе.[/green]")
                     console.print(prompt_str, end="")
                     sys.stdout.flush()
                     continue

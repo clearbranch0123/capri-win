@@ -222,8 +222,8 @@ class VisionConfig(_ForwardCompatModel):
 class UIConfig(_ForwardCompatModel):
     language: str = "ru"  # "ru" or "en"
     avatar_enabled: bool = True
-    avatar_backend: str = "rust"  # "rust" (native Win32 default) | "python" (Qt fallback)
-    avatar_mode: str = "2d"  # "2d" or "3d"
+    avatar_backend: str = "rust"  # native Rust Win32 2D avatar
+    avatar_mode: str = "2d"  # native 2D avatar
     avatar_layer: str = "topmost"  # "topmost" | "normal" | "desktop"
     avatar_size: int = 240
     hotkey_quick_ask: str = "Ctrl+Alt+Space"

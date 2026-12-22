@@ -1,0 +1,62 @@
+# CAPRI-WIN // Roadmap (v0.5.0 – v0.9.0)
+
+This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.0` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
+
+## Current Baseline (`v0.5.0`)
+- 100% Zero-Qt Python Brain, full chat message management (copy / inline edit & resend / regenerate / rewind / delete turn), continuous offline Wake-Word voice with verified on-demand Vosk downloader (`~44 MB`, HTTPS-only + SHA-256), and live local/cloud microphone indicator.
+- Original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), Live2D-style 2-joint limb rig, live cursor-tracking visor eyes with fixed `sarcastic` eyelids, silent-pause lip-sync, and upper-screen perch alignment.
+- 3-process architecture: **.NET 10 WPF Desktop Host**, **Zero-Qt Python Brain**, and **Native Rust Win32 2D Avatar** over owner-only Windows Named Pipes (`v1`), with full English & Russian UI parity.
+
+---
+
+## `v0.5.0` — Completed (Living Voice, Chat Control & Clean Core)
+- **Full chat message management** (Cyberdeck, SQLite `sessions.db`, and synced Quick Ask):
+  - Edit & resend user messages (regenerating from that turn).
+  - Regenerate Capri replies and copy any message in one click.
+  - Delete individual messages and roll back the conversation to a selected turn.
+  - Subtle hover-only action buttons to keep the feed uncluttered.
+- **Continuous voice & microphone transparency:**
+  - Continuous listening (`voice.start`, `mode="continuous"`) and Wake-Word support.
+  - On-demand offline **Vosk** model downloader (~44 MB) with SHA-256 verification.
+  - Clear live microphone indicator showing active listening state and local vs. cloud processing.
+- **Emotion & lip-sync polish:**
+  - Fix furrowed upper eyelids staying active in `sarcastic` mood after a reply ends.
+  - Smoother emotional transitions, natural silent pauses in live lip-sync, and upper-screen perch teleport alignment.
+- **Clean Zero-Qt codebase:**
+  - Remove legacy PySide6 `capri/ui/*` modules, unused `capri/assets/sprites/*` and `capri/assets/3d/*`, old PyInstaller/Inno scripts, and `pyside6` dependency from `pyproject.toml`.
+
+## `v0.6.0` — Daily Companion & 30-Second Onboarding
+- **Short First-Run Wizard (2–3 steps):** auto-detect **Ollama / LM Studio** local models in one click, or pick a BYOK cloud provider (DeepSeek / Groq / Gemini / OpenRouter / OpenAI / SambaNova) with instant key verification. *(No bundled `llama.cpp` / GGUF DLLs.)*
+- **Capabilities overview inside `Hub`** (no 5th tab): categorized map (*Desktop / Productivity / Communication / Intelligence / Entertainment*) showing status (*ready / needs setup / disabled*) and quick checks.
+- **Everyday utility tools:**
+  - Persistent reminders (one-shot & recurring) and alarms that survive reboots and surface proactively via Speech Island + audio.
+  - Quick notes & To-Do list with compact Cyberdeck view.
+  - Clipboard read/write tools.
+  - Safe file organization: rename, move/sort into folders, ZIP archives, and delete to **Recycle Bin**.
+  - Quick Windows controls: audio output switching (headphones/speakers), sleep/shutdown timer, and screen brightness.
+  - Background event watchers (notify when downloads/builds/renders complete).
+  - Document reading support for `.pdf`, `.docx`, and `.xlsx`.
+- **Context-aware `Quick Actions`** (separate from `Quick Ask`): one-click palette tailored to the active window (game, browser, terminal/code).
+
+## `v0.7.0` — Trust, Backup & In-App Updater
+- **Built-in updater (background check + manual button in `Hub`):** checks `clearbranch0123/capri-win` GitHub Releases, picks the right package (`sc` / `fd` / `Portable`), verifies **SHA-256** against `SHA256SUMS-vX.Y.Z.txt`, and backs up user data before installing.
+- **Profile Backup / Restore:** export/import `%APPDATA%\Capri` (memory, settings, chats, emotions) as a single archive with an explicit opt-in toggle for `.env` keys.
+- **Transparency & diagnostics:** active model display, API health/error status, action history log, granted permissions viewer/revocation, token/usage counter where supported by providers, and clear local vs. cloud indicators.
+- **Code signing (SignPath / trusted CA):** once eligible, eliminating Windows SmartScreen warnings.
+
+## `v0.8.0` — Personalization & Custom Skins
+- **Skins / custom sprite-pack manager:** import folders or ZIP packs directly in the UI without manual file copying.
+- **Voice, persona, and theme presets** for quick profile switching.
+
+## `v0.9.0` — Ecosystem & Remote Access
+- **Remote companion access from phone** (local LAN Web UI / Telegram bridge for messaging Capri, setting reminders, and checking PC status).
+- **Custom user routines/workflows** chaining tools on demand or on schedule.
+- Expanded MCP integrations and community automation recipes.
+
+---
+
+## Guiding Constraints
+- Free & open-source core (MIT) with noncommercial fan-project assets (`ASSETS_NOTICE.md`).
+- No unconfirmed destructive deletions outside the Recycle Bin, registry/system modifications, or sending external messages on the user's behalf.
+- No bundled heavy ML runtimes (`llama.cpp` / CUDA DLLs) bloating the installer.
+- Local-first privacy: chat history, memory, emotions, and API keys stay strictly in `%APPDATA%\Capri`.

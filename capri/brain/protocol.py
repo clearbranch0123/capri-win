@@ -30,6 +30,8 @@ VALID_BRAIN_METHODS: frozenset[str] = frozenset(
         "session.create",
         "session.load",
         "session.delete",
+        "session.delete_turn",
+        "session.rewind",
         "config.get",
         "config.update",
         "secrets.set",
@@ -190,6 +192,28 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
     if method in ("session.load", "session.delete"):
         if not has_params or set(params.keys()) != {"session_id"} or not _is_nonempty_str(params.get("session_id")):
             return f"{method} requires exact param 'session_id' (non-empty string)"
+        return None
+
+    if method == "session.delete_turn":
+        if (
+            not has_params
+            or set(params.keys()) != {"session_id", "turn_id"}
+            or not _is_nonempty_str(params.get("session_id"))
+            or not _is_nonempty_str(params.get("turn_id"))
+        ):
+            return "session.delete_turn requires exact non-empty strings 'session_id' and 'turn_id'"
+        return None
+
+    if method == "session.rewind":
+        if not has_params:
+            return "session.rewind requires params"
+        extra = set(params.keys()) - {"session_id", "turn_id", "inclusive"}
+        if extra:
+            return f"Unexpected params for session.rewind: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("session_id")) or not _is_nonempty_str(params.get("turn_id")):
+            return "session.rewind requires non-empty strings 'session_id' and 'turn_id'"
+        if "inclusive" in params and not isinstance(params["inclusive"], bool):
+            return "session.rewind 'params.inclusive' must be boolean"
         return None
 
     if method == "config.update":

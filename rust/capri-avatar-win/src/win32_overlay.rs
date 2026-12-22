@@ -727,6 +727,10 @@ impl OverlayApp {
     }
 
     fn present_frame(&mut self) {
+        let vis_min = (self.work_area.left - self.physics.x).clamp(0.0, (CANVAS_W as f64) - 100.0);
+        let vis_max = (self.work_area.right() - self.physics.x).clamp((vis_min + 100.0).min(CANVAS_W as f64), CANVAS_W as f64);
+        self.visual.visible_x_min = vis_min as f32;
+        self.visual.visible_x_max = vis_max as f32;
         self.renderer
             .render(&mut self.pixmap, &self.visual, &self.physics, &mut self.sprites);
         rgba_to_bgra_into(&self.pixmap, self.dib.as_slice_mut());

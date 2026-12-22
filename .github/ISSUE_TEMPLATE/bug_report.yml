@@ -15,7 +15,7 @@ body:
     attributes:
       label: Capri Version
       description: Output of `Capri.Desktop.exe --version`
-      placeholder: "0.4.2"
+      placeholder: "0.5.0"
     validations:
       required: true
 

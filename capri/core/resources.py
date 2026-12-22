@@ -102,51 +102,27 @@ def build_avatar_spawn_argv(
     lang: str = "ru",
 ) -> list[str]:
     """
-    Build the child process argv to launch Capri's desktop avatar overlay.
-    Defaults to the native Rust Win32 daemon (`capri-avatar-win.exe`) when available,
-    falling back transparently to the Python Qt6 overlay if not built or explicitly set to `python`.
+    Build the child process argv to launch Capri's native Rust Win32 2D avatar (`capri-avatar-win.exe`).
     """
     pid = os.getpid() if parent_pid is None else int(parent_pid)
-    clean_mode = str(mode or "2d").strip().lower()
-    clean_backend = str(backend or "rust").strip().lower()
     clean_layer = str(layer or "topmost").strip().lower()
     clean_lang = str(lang or "ru").strip().lower()
 
-    if clean_backend == "rust" and clean_mode != "3d":
-        rust_bin = resolve_rust_avatar_binary()
-        if rust_bin is not None:
-            sprites_dir = get_assets_dir() / "sprites_v2"
-            return [
-                str(rust_bin),
-                "--sprites-dir",
-                str(sprites_dir),
-                "--parent-pid",
-                str(pid),
-                "--layer",
-                clean_layer,
-                "--lang",
-                clean_lang,
-            ]
-
-    if is_frozen_bundle():
-        return [
-            sys.executable,
-            "--avatar",
-            "--mode",
-            clean_mode,
-            "--parent-pid",
-            str(pid),
-        ]
-    exe = sys.executable
-    pythonw = Path(exe).with_name("pythonw.exe")
-    if pythonw.exists():
-        exe = str(pythonw)
+    rust_bin = resolve_rust_avatar_binary()
+    if rust_bin is None:
+        raise FileNotFoundError(
+            "Native Rust avatar binary (capri-avatar-win.exe) not found. "
+            "Build it with: cargo build --locked --release --manifest-path rust\\capri-avatar-win\\Cargo.toml"
+        )
+    sprites_dir = get_assets_dir() / "sprites_v2"
     return [
-        exe,
-        "-m",
-        "capri.ui.overlay",
-        "--mode",
-        clean_mode,
+        str(rust_bin),
+        "--sprites-dir",
+        str(sprites_dir),
         "--parent-pid",
         str(pid),
+        "--layer",
+        clean_layer,
+        "--lang",
+        clean_lang,
     ]

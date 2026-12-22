@@ -28,10 +28,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[all,test]"
 
-      - name: Run full pytest suite (offscreen Qt)
+      - name: Run full pytest suite (Zero-Qt)
         shell: pwsh
         env:
-          QT_QPA_PLATFORM: offscreen
           CAPRI_CONFIG_DIR: ${{ runner.temp }}\capri-ci-profile
         run: |
           python -m pytest tests/ -q

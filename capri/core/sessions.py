@@ -1037,6 +1037,72 @@ class SessionManager:
             con.commit()
             return True
 
+    def get_latest_turn(self, session_id: str) -> Optional[TurnRecord]:
+        """Возвращает самый последний раунд сессии (по максимальному sequence)."""
+        with self._get_connection() as con:
+            r = con.execute(
+                """
+                SELECT id, session_id, sequence, timestamp, user_text, assistant_text,
+                       thought, tools_json, model_messages_json, status
+                FROM turns
+                WHERE session_id = ?
+                ORDER BY sequence DESC
+                LIMIT 1
+                """,
+                (session_id,),
+            ).fetchone()
+            if not r:
+                return None
+            return TurnRecord(
+                id=r["id"],
+                session_id=r["session_id"],
+                sequence=r["sequence"],
+                timestamp=r["timestamp"],
+                user_text=r["user_text"],
+                assistant_text=r["assistant_text"],
+                thought=r["thought"] or "",
+                tools=json.loads(r["tools_json"] or "[]"),
+                model_messages=json.loads(r["model_messages_json"] or "[]"),
+                status=r["status"] or "completed",
+            )
+
+    def delete_turn_in_session(self, session_id: str, turn_id: str) -> Optional[Dict[str, Any]]:
+        """Удаляет конкретный раунд, проверяя принадлежность активной (неудалённой) сессии."""
+        sess = self.get_session(session_id)
+        if not sess or sess.is_deleted:
+            return None
+        turn = self.get_turn(turn_id)
+        if not turn or turn.session_id != session_id:
+            return None
+        if not self.delete_turn(turn_id):
+            return None
+        updated_sess = self.get_session(session_id)
+        return {
+            "session_id": session_id,
+            "deleted_turn_id": turn_id,
+            "deleted_count": 1,
+            "remaining_turns": updated_sess.turn_count if updated_sess else 0,
+        }
+
+    def rewind_session(self, session_id: str, turn_id: str, *, inclusive: bool = True) -> Optional[Dict[str, Any]]:
+        """Откатывает сессию к выбранному раунду (inclusive=True удаляет его и хвост; False — только хвост после него)."""
+        sess = self.get_session(session_id)
+        if not sess or sess.is_deleted:
+            return None
+        turn = self.get_turn(turn_id)
+        if not turn or turn.session_id != session_id:
+            return None
+        from_seq = turn.sequence if inclusive else (turn.sequence + 1)
+        deleted_count = self.rollback_session(session_id, from_sequence=from_seq)
+        updated_sess = self.get_session(session_id)
+        return {
+            "session_id": session_id,
+            "rewound_from_turn_id": turn_id,
+            "target_user_text": turn.user_text,
+            "deleted_count": deleted_count,
+            "remaining_turns": updated_sess.turn_count if updated_sess else 0,
+        }
+
     def rename_session(self, session_id: str, new_title: str) -> bool:
         title_clean = new_title.strip()
         if not title_clean:

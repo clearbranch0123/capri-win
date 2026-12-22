@@ -32,7 +32,6 @@ from capri.core.sessions import SessionManager
 from capri.platform.windows import (
     MonitorWorkArea,
     WinDesktopBackend,
-    WinGlobalHotkeyManager,
     desktop_backend,
     find_adjacent_monitor,
     get_memory_status,
@@ -53,7 +52,6 @@ from capri.ui.avatar_ipc import (
     read_owned_pid_file,
     write_owned_pid_file,
 )
-from capri.ui.surface_map import SurfaceKind, build_surface_map, find_surface_by_window_id
 
 
 def test_version_and_licensing_files():
@@ -63,12 +61,15 @@ def test_version_and_licensing_files():
     pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj, re.MULTILINE)
     assert m is not None
-    assert __version__ == m.group(1) == "0.4.2"
+    assert __version__ == m.group(1) == "0.5.0"
     assert (root / "LICENSE").exists()
     notice = (root / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
-    assert "PolyForm Noncommercial License 1.0.0" in notice
-    assert "lachydotmcg/capri-desktop" in notice
-    assert "Required Notice: Copyright 2026 Lachy" in notice
+    pkg_notice = (root / "capri" / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
+    assert notice == pkg_notice
+    assert "capri/assets/sprites_v2/*" in notice
+    assert "noncommercial" in notice.lower()
+    assert "lachydotmcg" not in notice.lower()
+    assert "copyright 2026 lachy" not in notice.lower()
 
 
 def test_windows_config_dir_uses_appdata(monkeypatch, tmp_path):
@@ -123,53 +124,6 @@ def test_windows_monitors_and_window_enumeration():
         used_gb, total_gb, pct = mem
         assert total_gb > 0 and 0 <= pct <= 100
         assert get_uptime_str() != ""
-
-
-def test_windows_surface_map_builds_real_window_shelves():
-    mon = MonitorWorkArea(name="DISPLAY1", x=0.0, y=0.0, width=1920.0, height=1080.0, reserved_bottom=48.0, is_focused=True)
-    windows = [
-        {
-            "id": 1001,
-            "pid": 4242,
-            "app_id": "code",
-            "title": "capri-win - Visual Studio Code",
-            "is_focused": True,
-            "is_floating": True,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [200.0, 220.0], "window_size": [1100.0, 700.0]},
-        },
-        {
-            "id": 1002,
-            "pid": 5252,
-            "app_id": "chrome",
-            "title": "Fullscreen Video",
-            "is_focused": False,
-            "is_floating": True,
-            "is_fullscreen": True,
-            "layout": {"tile_pos_in_workspace_view": [0.0, 0.0], "window_size": [1920.0, 1080.0]},
-        },
-        {
-            "id": 1003,
-            "pid": os.getpid(),
-            "app_id": "capri-avatar",
-            "title": "capri-avatar",
-            "is_focused": False,
-            "is_floating": True,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [400.0, 300.0], "window_size": [300.0, 420.0]},
-        },
-    ]
-    surfaces = build_surface_map(windows, mon, avatar_pid=os.getpid())
-    kinds = {s.kind for s in surfaces}
-    assert SurfaceKind.FLOOR in kinds
-    assert SurfaceKind.FLOATING_TOP in kinds
-    shelf = find_surface_by_window_id(surfaces, 1001)
-    assert shelf is not None
-    assert shelf.x_min == 200.0 and shelf.x_max == 1300.0 and shelf.y == 220.0
-    assert shelf.preferred_pose == "perch"
-    # Fullscreen & Capri own window excluded
-    assert find_surface_by_window_id(surfaces, 1002) is None
-    assert find_surface_by_window_id(surfaces, 1003) is None
 
 
 def test_adjacent_monitor_mapping():
@@ -384,205 +338,6 @@ def test_core_memory_emotions_sessions(tmp_path):
     assert any("Windows 11" in e.fact for e in mem.entries.values())
 
 
-def test_avatar_physics_drop_and_shelf_landing():
-    from capri.ui.avatar_physics import AvatarPhysics2D, PhysicsState
-
-    mon = MonitorWorkArea(name="DISPLAY1", x=0.0, y=0.0, width=1920.0, height=1080.0, reserved_bottom=48.0, is_focused=True)
-    windows = [
-        {
-            "id": 777,
-            "pid": 9999,
-            "app_id": "code",
-            "title": "VS Code",
-            "is_focused": True,
-            "is_floating": True,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [300.0, 500.0], "window_size": [900.0, 500.0]},
-        }
-    ]
-    surfaces = build_surface_map(windows, mon)
-    phys = AvatarPhysics2D(avatar_w=300.0, avatar_h=420.0)
-    phys.begin_grab(500.0, 20.0, timestamp=1.0)
-    res = phys.end_grab(shift_held=False, monitor=mon, surfaces=surfaces)
-    landed_on_shelf = False
-    for _ in range(120):
-        res = phys.step(0.016, mon, surfaces=surfaces)
-        if res.landed and phys.active_surface and phys.active_surface.window_id == 777:
-            landed_on_shelf = True
-            break
-    assert landed_on_shelf is True
-    assert phys.perched is True
-    # Now close window -> Capri loses footing and starts falling!
-    surfaces_after_close = build_surface_map([], mon)
-    drop_res = phys.sync_surfaces(surfaces_after_close, mon)
-    assert drop_res.lost_footing is True
-    assert phys.state == PhysicsState.FALLING
-
-
-def test_qt_ui_offscreen_smoke(tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.dashboard import CapriRelicDashboard
-    from capri.ui.overlay import CapriAvatarWidget
-    from capri.ui.quick_ask import CapriQuickAskBar
-
-    app = QApplication.instance() or QApplication([])
-    monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path))
-
-    avatar = CapriAvatarWidget(mode="2d")
-    avatar.set_state("speaking", "Тест на Windows 11")
-    avatar.apply_game_mode(True, reason="test")
-    assert avatar.power_saver_active is True
-    avatar.apply_game_mode(False, reason="test_off")
-    assert avatar.power_saver_active is False
-    avatar.close()
-
-    qa = CapriQuickAskBar()
-    assert qa.windowTitle() == "Capri Quick Ask"
-    qa.close()
-
-    dash = CapriRelicDashboard()
-    assert "WIN11" in dash.lbl_runtime_badge.text()
-    dash.close()
-    app.processEvents()
-
-
-def test_windows11_ui_icons_window_controls_and_perch(tmp_path, monkeypatch):
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.avatar_popover import CapriAvatarQuickPopover
-    from capri.ui.cyberdeck import CapriCyberdeckWindow
-    from capri.ui.icons import get_app_icon, get_icon
-    from capri.ui.quick_ask import CapriQuickAskBar
-    from capri.ui.sprite_view import USER_SPRITES_DIR
-    from capri.ui.theme import TYPE, dialog_base_qss, input_qss
-
-    app = QApplication.instance() or QApplication([])
-    monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path))
-
-    # 1. Native Windows 11 fonts, SVG checkmark & combobox chevron, non-empty app icon
-    assert "Segoe UI" in TYPE.sans
-    assert "Cascadia Mono" in TYPE.mono
-    assert "check_white.svg" in dialog_base_qss()
-    assert "chevron_down.svg" in input_qss()
-    assert not get_app_icon().isNull()
-    for icon_name in ("zap", "pin", "minimize", "maximize", "restore", "home", "more", "stop", "sessions"):
-        assert not get_icon(icon_name).isNull()
-    assert ".config" not in str(USER_SPRITES_DIR)
-
-    # 2. Quick Ask & Popover use crisp SVG icons (no raw colored emojis) and Tool flag
-    qa = CapriQuickAskBar()
-    assert not qa.btn_region.icon().isNull() and qa.btn_region.text() == ""
-    assert not qa.btn_voice.icon().isNull() and qa.btn_voice.text() == ""
-    assert not qa.btn_pin.icon().isNull() and qa.btn_pin.text() == ""
-    assert not qa.btn_send.icon().isNull() and qa.btn_send.text() == ""
-    assert not qa.btn_close.icon().isNull() and qa.btn_close.text() == ""
-    qa.close()
-
-    pop = CapriAvatarQuickPopover()
-    assert bool(pop.windowFlags() & Qt.WindowType.Tool)
-    assert not pop.btn_quick_ask.icon().isNull()
-    assert not pop.btn_voice.icon().isNull()
-    assert not pop.btn_look_region.icon().isNull()
-    assert not pop.btn_hud.icon().isNull()
-    assert not pop.btn_close.icon().isNull()
-    pop.close()
-
-    # 3. Cyberdeck has native minimize/maximize/close controls, SVG Quick Ask icon, & edge resize detection
-    cfg = AppConfig()
-    cfg.ui.avatar_enabled = False
-    deck = CapriCyberdeckWindow(config=cfg)
-    assert not deck.windowIcon().isNull()
-    assert not deck.btn_quick_ask.icon().isNull() and deck.btn_quick_ask.text() == ""
-    assert not deck.btn_minimize.icon().isNull()
-    assert not deck.btn_maximize.icon().isNull()
-    assert deck._resize_edges_at(QPoint(2, 2)) == (Qt.Edge.LeftEdge | Qt.Edge.TopEdge)
-    assert deck._resize_edges_at(QPoint(deck.width() - 2, deck.height() - 2)) == (Qt.Edge.RightEdge | Qt.Edge.BottomEdge)
-    assert deck._resize_edges_at(QPoint(deck.width() // 2, deck.height() // 2)) == Qt.Edge(0)
-    deck._force_quit = True
-    deck.close()
-    app.processEvents()
-
-
-def test_z_order_occlusion_and_60hz_smooth_perch_tracking():
-    from capri.ui.avatar_physics import AvatarPhysics2D, PhysicsState
-
-    mon = MonitorWorkArea(name="DISPLAY1", x=0.0, y=0.0, width=1920.0, height=1080.0, reserved_left=48.0, is_focused=True)
-
-    # Front window (id=1) covers the left half of Back window (id=2)'s top edge!
-    windows = [
-        {
-            "id": 1,
-            "pid": 100,
-            "app_id": "explorer",
-            "title": "Explorer",
-            "is_focused": True,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [100.0, 200.0], "window_size": [600.0, 500.0]},
-        },
-        {
-            "id": 2,
-            "pid": 200,
-            "app_id": "code",
-            "title": "VS Code",
-            "is_focused": False,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [300.0, 320.0], "window_size": [800.0, 500.0]},
-        },
-        {
-            "id": 3,
-            "pid": 300,
-            "app_id": "hidden_behind",
-            "title": "Completely Covered",
-            "is_focused": False,
-            "is_fullscreen": False,
-            "layout": {"tile_pos_in_workspace_view": [150.0, 260.0], "window_size": [400.0, 300.0]},
-        },
-    ]
-    surfaces = build_surface_map(windows, mon)
-    # Window 3 is 100% behind Window 1 -> MUST NOT create a mid-air shelf!
-    assert find_surface_by_window_id(surfaces, 3) is None
-    # Window 2 is covered on [100..700] -> visible shelf MUST start at x_min == 700.0, x_max == 1100.0!
-    s2 = find_surface_by_window_id(surfaces, 2)
-    assert s2 is not None
-    assert s2.x_min == 700.0 and s2.x_max == 1100.0
-
-    # Perch Capri on Window 1 at exact seat offset (108px -> hips flush on window top edge)
-    s1 = find_surface_by_window_id(surfaces, 1)
-    assert s1 is not None
-    phys = AvatarPhysics2D(avatar_w=300.0, avatar_h=420.0)
-    phys.set_edge_margins(62.0, 132.0)
-    assert phys.cfg.perch_seat_offset == 108.0
-    seat_y = phys.landing_y_for_surface(s1, mon)
-    assert seat_y == 200.0 - 420.0 + 108.0
-    phys.attach_to_surface(s1, 250.0, seat_y)
-
-    # Smooth 60 Hz drag of Explorer 400px right & 120px down over 20 frames -> rides cleanly with ZERO lost_footing!
-    cur_x, cur_y = 100.0, 200.0
-    for _ in range(20):
-        cur_x += 20.0
-        cur_y += 6.0
-        res = phys.track_perched_window((cur_x, cur_y, 600.0, 500.0), mon, 0.016)
-        assert res.lost_footing is False
-        assert phys.perched is True
-        assert abs(phys.x - (cur_x + 150.0)) < 1.0
-        assert abs(phys.y - (cur_y - 312.0)) < 1.0
-
-    # Occlusion by another window in front -> immediate clean drop + re-snap cooldown!
-    drop_occl = phys.track_perched_window((cur_x, cur_y, 600.0, 500.0), mon, 0.016, occluded=True)
-    assert drop_occl.lost_footing is True
-    assert phys.state == PhysicsState.FALLING
-    assert phys.perched is False
-    assert phys._is_window_ignored(1) is True
-
-    # Re-attach and test instant Win+Arrow snap jump (>220px in 1 frame) -> drops cleanly instead of teleporting!
-    phys.state = PhysicsState.IDLE
-    phys.attach_to_surface(s1, 250.0, seat_y)
-    drop_snap = phys.track_perched_window((900.0, 200.0, 600.0, 500.0), mon, 0.016)
-    assert drop_snap.lost_footing is True
-    assert phys.state == PhysicsState.FALLING
-    assert phys._is_window_ignored(1) is True
-
-
 def test_windows_audio_decoder_and_prompts_adaptation(tmp_path):
     import wave
     import numpy as np
@@ -614,15 +369,10 @@ def test_windows_audio_decoder_and_prompts_adaptation(tmp_path):
     assert "PowerShell" in prompt
 
 
-def test_windows_watch_runner_backup_handle_and_ui_dialogs(tmp_path, monkeypatch):
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication, QScrollArea
+def test_windows_watch_runner_and_backup_handle(tmp_path):
     from capri.core.backup import export_profile_backup, restore_profile_backup
     from capri.core.sessions import SessionManager
     from capri.core.watch_runner import run_watched_command
-    from capri.ui.deck.dialogs import CapriChangelogDialog
-    from capri.ui.deck.settings_dialog import CapriProviderSettingsDialog
 
     # 1. `capri --watch` executes shell commands via PowerShell (not /bin/sh!)
     cfg = AppConfig()
@@ -637,22 +387,6 @@ def test_windows_watch_runner_backup_handle_and_ui_dialogs(tmp_path, monkeypatch
     snap = export_profile_backup(profile_dir=prof_dir)
     restored = restore_profile_backup(snap.archive_path, profile_dir=prof_dir)
     assert "sessions.db" in restored.restored_files
-
-    # 3. Changelog dialog loads root CHANGELOG.md & Settings dialog has zero horizontal scrollbars
-    _app = QApplication.instance() or QApplication([])
-    ch = CapriChangelogDialog()
-    assert "CAPRI-WIN" in ch.browser.toPlainText()
-    ch.close()
-
-    sd = CapriProviderSettingsDialog(cfg)
-    assert hasattr(sd, "chk_avatar_physics")
-    assert hasattr(sd, "chk_avatar_autonomous")
-    assert hasattr(sd, "chk_autostart_windows")
-    for idx in range(sd.tabs.count()):
-        w = sd.tabs.widget(idx)
-        if isinstance(w, QScrollArea):
-            assert w.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-    sd.close()
 
 
 def test_policy_wildcard_recurse_and_content_dump_blocks():
@@ -781,17 +515,10 @@ def test_windows_autostart_registry_roundtrip_and_frozen_spawn(monkeypatch):
         set_windows_autostart(False, value_name=test_val)
     assert is_windows_autostart_enabled(value_name=test_val) is False
 
-    # Unfrozen venv spawn uses pythonw/python -m capri.ui.overlay when python fallback is requested
-    monkeypatch.delattr(sys, "frozen", raising=False)
-    unfrozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242, backend="python")
-    assert "-m" in unfrozen_argv and "capri.ui.overlay" in unfrozen_argv
-    assert "--parent-pid" in unfrozen_argv and "4242" in unfrozen_argv
-
-    # Frozen PyInstaller Capri.exe spawn uses Capri.exe --avatar for python fallback
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", r"C:\Program Files\Capri\Capri.exe")
-    frozen_argv = build_avatar_spawn_argv(mode="2d", parent_pid=4242, backend="python")
-    assert frozen_argv == [r"C:\Program Files\Capri\Capri.exe", "--avatar", "--mode", "2d", "--parent-pid", "4242"]
+    # Missing Rust avatar binary must fail loudly with build guidance (no legacy PySide6 fallback)
+    monkeypatch.setattr("capri.core.resources.resolve_rust_avatar_binary", lambda: None)
+    with pytest.raises(FileNotFoundError, match="capri-avatar-win.exe"):
+        build_avatar_spawn_argv(mode="2d", parent_pid=4242)
 
 
 def test_trusted_usability_game_mode_v2_and_relic_win11(monkeypatch):
@@ -850,37 +577,20 @@ def test_trusted_usability_game_mode_v2_and_relic_win11(monkeypatch):
     cpu = win.get_cpu_usage_percent(sample_interval=0.04)
     assert cpu is not None and 0.0 <= cpu <= 100.0
 
-    # 4. Native Windows 11 Relic Dashboard controls & telemetry widgets exist
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.dashboard import CapriRelicDashboard
 
-    _app = QApplication.instance() or QApplication([])
-    dash = CapriRelicDashboard()
-    assert hasattr(dash, "btn_game_mode")
-    assert hasattr(dash, "btn_policy")
-    assert hasattr(dash, "btn_quick_ask")
-    assert hasattr(dash, "btn_open_deck")
-    assert hasattr(dash, "lbl_win_cpu")
-    assert hasattr(dash, "lbl_win_ram")
-    assert hasattr(dash, "lbl_win_media")
-    dash.close()
-
-
-def test_ipc_inprocess_and_stalled_pipe_never_deadlock(monkeypatch):
+def test_ipc_inprocess_and_stalled_pipe_never_deadlock():
+    import ctypes
+    import ctypes.wintypes as wt
+    import gc
+    import threading
     import time
     import uuid
-    from PySide6.QtNetwork import QLocalServer
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.avatar_ipc import send_named_pipe_payload
+    from capri.ui.avatar_ipc import format_windows_pipe_path, send_named_pipe_payload
     from capri.ui.client import (
         register_in_process_cyberdeck_dispatcher,
         send_cyberdeck_command,
         unregister_in_process_cyberdeck_dispatcher,
     )
-
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    _app = QApplication.instance() or QApplication([])
 
     # 1. In-process dispatcher handles send_cyberdeck_command immediately with zero pipe blocking
     pipe_local = f"capri-test-inproc-{uuid.uuid4().hex[:8]}"
@@ -895,15 +605,73 @@ def test_ipc_inprocess_and_stalled_pipe_never_deadlock(monkeypatch):
     finally:
         unregister_in_process_cyberdeck_dispatcher(pipe_local)
 
-    # 2. Stalled Named Pipe server (never writes reply) MUST respect timeout, safely drain CancelIoEx, and never crash
-    import gc
+    if sys.platform != "win32":
+        return
 
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    PIPE_ACCESS_DUPLEX = 0x00000003
+    PIPE_TYPE_BYTE = 0x00000000
+    PIPE_READMODE_BYTE = 0x00000000
+    PIPE_WAIT = 0x00000000
+    PIPE_REJECT_REMOTE_CLIENTS = 0x00000008
+    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+    ERROR_PIPE_CONNECTED = 535
+
+    kernel32.CreateNamedPipeW.restype = ctypes.c_void_p
+    kernel32.CreateNamedPipeW.argtypes = [
+        wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_void_p
+    ]
+    kernel32.ConnectNamedPipe.restype = wt.BOOL
+    kernel32.ConnectNamedPipe.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel32.ReadFile.restype = wt.BOOL
+    kernel32.ReadFile.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+    kernel32.WriteFile.restype = wt.BOOL
+    kernel32.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+    kernel32.FlushFileBuffers.restype = wt.BOOL
+    kernel32.FlushFileBuffers.argtypes = [ctypes.c_void_p]
+    kernel32.DisconnectNamedPipe.restype = wt.BOOL
+    kernel32.DisconnectNamedPipe.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = wt.BOOL
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    def _make_pipe(name: str) -> ctypes.c_void_p:
+        h = kernel32.CreateNamedPipeW(
+            format_windows_pipe_path(name),
+            PIPE_ACCESS_DUPLEX,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            4,
+            4096,
+            4096,
+            500,
+            None,
+        )
+        assert h != INVALID_HANDLE_VALUE, f"CreateNamedPipeW failed: {ctypes.get_last_error()}"
+        return h
+
+    # 2. Stalled Named Pipe server (accepts client, never writes reply) MUST respect timeout, safely drain CancelIoEx, and never hang
     pipe_stall = f"capri-test-stall-{uuid.uuid4().hex[:8]}"
-    srv = QLocalServer()
-    QLocalServer.removeServer(pipe_stall)
-    assert srv.listen(pipe_stall) is True
-    try:
+    stall_ready = threading.Event()
+    stall_stop = threading.Event()
+
+    def _stall_server():
         for _ in range(5):
+            if stall_stop.is_set():
+                break
+            h = _make_pipe(pipe_stall)
+            stall_ready.set()
+            try:
+                ok_conn = kernel32.ConnectNamedPipe(h, None)
+                if ok_conn or ctypes.get_last_error() == ERROR_PIPE_CONNECTED:
+                    stall_stop.wait(timeout=0.35)
+                kernel32.DisconnectNamedPipe(h)
+            finally:
+                kernel32.CloseHandle(h)
+
+    t_stall = threading.Thread(target=_stall_server, daemon=True)
+    t_stall.start()
+    assert stall_ready.wait(timeout=2.0)
+    try:
+        for _ in range(3):
             t0 = time.monotonic()
             ok = send_named_pipe_payload(pipe_stall, b'{"cmd":"ask"}\n', timeout=0.05, expect_reply=True)
             elapsed = time.monotonic() - t0
@@ -911,143 +679,46 @@ def test_ipc_inprocess_and_stalled_pipe_never_deadlock(monkeypatch):
             assert elapsed < 0.8, f"Named pipe client hung for {elapsed:.2f}s"
             gc.collect()
     finally:
-        srv.close()
+        stall_stop.set()
+        # Unblock any pending ConnectNamedPipe across potential close/reopen race windows
+        for _ in range(3):
+            if not t_stall.is_alive():
+                break
+            send_named_pipe_payload(pipe_stall, b"\n", timeout=0.05, expect_reply=False)
+            t_stall.join(timeout=0.35)
+        t_stall.join(timeout=2.0)
+        assert not t_stall.is_alive(), "Stalled pipe server thread did not terminate cleanly"
 
     # 3. Live cross-thread OVERLAPPED Named Pipe delivery delivers payload & receives reply cleanly
-    import threading
-    from PySide6.QtCore import QTimer
-
     pipe_live = f"capri-test-live-{uuid.uuid4().hex[:8]}"
-    srv_live = QLocalServer()
-    QLocalServer.removeServer(pipe_live)
-    assert srv_live.listen(pipe_live) is True
+    live_ready = threading.Event()
     got_payloads: list[bytes] = []
 
-    def _on_live_conn():
-        while srv_live.hasPendingConnections():
-            c = srv_live.nextPendingConnection()
-            if c is None:
-                continue
-            c.waitForReadyRead(300)
-            got_payloads.append(bytes(c.readAll()))
-            c.write(b"ok\n")
-            c.flush()
-            c.waitForBytesWritten(100)
-            c.disconnectFromServer()
-            _app.quit()
+    def _live_server():
+        h = _make_pipe(pipe_live)
+        live_ready.set()
+        try:
+            ok_conn = kernel32.ConnectNamedPipe(h, None)
+            if ok_conn or ctypes.get_last_error() == ERROR_PIPE_CONNECTED:
+                buf = ctypes.create_string_buffer(1024)
+                n_read = wt.DWORD(0)
+                if kernel32.ReadFile(h, buf, 1024, ctypes.byref(n_read), None) and n_read.value > 0:
+                    got_payloads.append(buf.raw[: n_read.value])
+                reply = b"ok\n"
+                n_written = wt.DWORD(0)
+                kernel32.WriteFile(h, reply, len(reply), ctypes.byref(n_written), None)
+                kernel32.FlushFileBuffers(h)
+            kernel32.DisconnectNamedPipe(h)
+        finally:
+            kernel32.CloseHandle(h)
 
-    srv_live.newConnection.connect(_on_live_conn)
-    res_box: dict[str, bool] = {}
-
-    def _client_worker():
-        time.sleep(0.04)
-        res_box["ok"] = send_named_pipe_payload(pipe_live, b'{"cmd":"ask"}\n', timeout=1.0, expect_reply=True)
-
-    t = threading.Thread(target=_client_worker, daemon=True)
-    t.start()
-    QTimer.singleShot(1500, _app.quit)
-    _app.exec()
-    t.join(timeout=2.0)
-    srv_live.close()
-    assert res_box.get("ok") is True
+    t_live = threading.Thread(target=_live_server, daemon=True)
+    t_live.start()
+    assert live_ready.wait(timeout=2.0)
+    ok_live = send_named_pipe_payload(pipe_live, b'{"cmd":"ask"}\n', timeout=1.0, expect_reply=True)
+    t_live.join(timeout=2.0)
+    assert ok_live is True
     assert got_payloads and b'"ask"' in got_payloads[0]
-
-
-def test_avatar_air_catch_hitbox_and_3mode_window_layer(monkeypatch):
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QImage, QPainter
-    from PySide6.QtWidgets import QApplication
-    from capri.platform.windows import normalize_avatar_layer, set_avatar_window_layer
-    from capri.ui.avatar_popover import CapriAvatarQuickPopover
-    from capri.ui.deck.settings_dialog import CapriProviderSettingsDialog
-    from capri.ui.overlay import CapriAvatarWidget
-    from capri.ui.sprite_view import AvatarV2Canvas
-
-    _app = QApplication.instance() or QApplication([])
-
-    # 1. Normalization & Settings / Popover controls for 3-mode avatar layer
-    assert normalize_avatar_layer("topmost") == "topmost"
-    assert normalize_avatar_layer("normal") == "normal"
-    assert normalize_avatar_layer("desktop") == "desktop"
-    assert normalize_avatar_layer("invalid") == "topmost"
-
-    cfg = AppConfig()
-    cfg.ui.avatar_layer = "normal"
-    sd = CapriProviderSettingsDialog(cfg)
-    assert hasattr(sd, "combo_avatar_layer")
-    assert sd.combo_avatar_layer.currentData() == "normal"
-    sd.close()
-
-    pop = CapriAvatarQuickPopover()
-    assert hasattr(pop, "row_avatar_layer")
-    assert hasattr(pop, "btn_open_deck")
-    deck_clicks: list[bool] = []
-    pop.open_cyberdeck_requested.connect(lambda: deck_clicks.append(True))
-    pop.btn_open_deck.click()
-    assert deck_clicks == [True]
-    pop.sync_from_state(
-        active_pose="normal",
-        dance_active=False,
-        physics_enabled=True,
-        autonomous_enabled=True,
-        follow_enabled=False,
-        auto_poses_enabled=True,
-        game_mode_override=None,
-        power_saver_active=False,
-        pinned=False,
-        perched=False,
-        avatar_layer="desktop",
-    )
-    assert pop.row_avatar_layer.lbl_pill.text() in ("СТОЛ", "DESK")
-    pop.close()
-
-    av = CapriAvatarWidget(mode="2d")
-    assert av.apply_avatar_layer("normal") == "normal"
-    assert av.apply_avatar_layer("desktop") == "desktop"
-    assert av.apply_avatar_layer("topmost") == "topmost"
-    av.close()
-
-    # 2. Air-catch invisible hitbox fills internal sprite gaps during flight (alpha>=1) and disappears when idle
-    from PySide6.QtWidgets import QWidget
-
-    host = QWidget()
-    host.state = "idle"
-    host.caption_text = ""
-    canvas = AvatarV2Canvas(host)
-    canvas.setFixedSize(300, 420)
-    canvas.physics_state = "falling"
-    img_fall = QImage(300, 420, QImage.Format.Format_ARGB32_Premultiplied)
-    img_fall.fill(Qt.GlobalColor.transparent)
-    p = QPainter(img_fall)
-    canvas.render_to_painter(p, 300, 420)
-    p.end()
-    # Sample lower-left empty zone inside the rounded catch-hitbox rect (outside silhouette): alpha >= 1 while falling
-    assert img_fall.pixelColor(66, 330).alpha() >= 1
-
-    canvas.physics_state = "idle"
-    img_idle = QImage(300, 420, QImage.Format.Format_ARGB32_Premultiplied)
-    img_idle.fill(Qt.GlobalColor.transparent)
-    p2 = QPainter(img_idle)
-    canvas.render_to_painter(p2, 300, 420)
-    p2.end()
-    assert img_idle.pixelColor(66, 330).alpha() == 0
-    canvas.close()
-    host.close()
-    assert callable(set_avatar_window_layer)
-
-    # 3. Cyberdeck & Quick Ask WA_Hover resets resize cursor immediately when moving inside window
-    from PySide6.QtCore import QEvent, QPointF
-    from PySide6.QtGui import QHoverEvent
-    from capri.ui.quick_ask import CapriQuickAskBar
-
-    qa = CapriQuickAskBar()
-    assert qa.testAttribute(Qt.WidgetAttribute.WA_Hover) is True
-    QApplication.sendEvent(qa, QHoverEvent(QEvent.Type.HoverMove, QPointF(100, 2), QPointF(100, 2), QPointF(100, 0)))
-    assert qa.cursor().shape() == Qt.CursorShape.SizeVerCursor
-    QApplication.sendEvent(qa, QHoverEvent(QEvent.Type.HoverMove, QPointF(100, 40), QPointF(100, 40), QPointF(100, 2)))
-    assert qa.cursor().shape() == Qt.CursorShape.ArrowCursor
-    qa.close()
 
 
 def test_v011_lazy_agent_client_init(tmp_path):
@@ -1144,6 +815,64 @@ def test_v011_vosk_downloader_sha256_cancel_and_zipslip(tmp_path, monkeypatch):
     ok_e, _ = wake_mod.download_vosk_model(target_dir=target_evil, expected_sha256=evil_sha)
     assert ok_e is False
     assert not (tmp_path / "escaped.txt").exists()
+
+    # 5. Insecure non-HTTPS URL and missing SHA-256 checksum must fail closed
+    target_http = tmp_path / "http" / wake_mod.VOSK_MODEL_NAME
+    ok_http, status_http = wake_mod.download_vosk_model(
+        target_dir=target_http,
+        url="http://example.com/model.zip",
+        expected_sha256=valid_sha,
+    )
+    assert ok_http is False and status_http == "insecure_url"
+    assert not target_http.exists()
+
+    target_nosha = tmp_path / "nosha" / wake_mod.VOSK_MODEL_NAME
+    ok_nosha, status_nosha = wake_mod.download_vosk_model(
+        target_dir=target_nosha,
+        expected_sha256=None,
+    )
+    assert ok_nosha is False and status_nosha == "missing_checksum"
+    assert not target_nosha.exists()
+
+    # 6. Redirect downgrade from HTTPS to HTTP must fail closed
+    class _RedirectResp(_FakeResp):
+        def geturl(self) -> str:
+            return "http://insecure.example.com/model.zip"
+
+    target_redir = tmp_path / "redir" / wake_mod.VOSK_MODEL_NAME
+    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", lambda req, timeout=30: _RedirectResp(valid_bytes))
+    ok_redir, status_redir = wake_mod.download_vosk_model(
+        target_dir=target_redir,
+        expected_sha256=valid_sha,
+    )
+    assert ok_redir is False and status_redir == "insecure_redirect"
+    assert not target_redir.exists()
+
+
+def test_v050_wake_pause_reasons_and_https_redirect_handler(tmp_path):
+    """Multi-reason pause prevents TTS/PTT cross-clobbering, and redirect handler blocks HTTP hops."""
+    import urllib.request
+    import pytest
+    from capri.voice import wake as wake_mod
+
+    listener = wake_mod.WakeWordListener(model_path=tmp_path / "m")
+    assert listener._paused is False
+    listener.set_pause_reason("tts", True)
+    listener.set_pause_reason("ptt", True)
+    assert listener._paused is True
+    # Releasing TTS while PTT is active must keep listener paused
+    listener.set_pause_reason("tts", False)
+    assert listener._paused is True
+    # Releasing PTT resumes listener
+    listener.set_pause_reason("ptt", False)
+    assert listener._paused is False
+
+    handler = wake_mod._HttpsOnlyRedirectHandler()
+    req = urllib.request.Request("https://example.com/model.zip")
+    with pytest.raises(wake_mod._InsecureRedirectError):
+        handler.redirect_request(req, None, 302, "Found", {}, "http://downgrade.example.com/model.zip")
+    https_next = handler.redirect_request(req, None, 302, "Found", {}, "https://cdn.example.com/model.zip")
+    assert https_next is not None and https_next.full_url == "https://cdn.example.com/model.zip"
 
 
 def test_v011_wake_listener_no_hidden_download_and_doctor(tmp_path, monkeypatch):
@@ -1251,76 +980,12 @@ def test_v011_wake_word_stop_race_during_model_load(tmp_path, monkeypatch):
     assert mic_opened["count"] == 0
 
 
-def test_v011_settings_close_during_stalled_vosk_download(tmp_path, monkeypatch):
-    """Closing Settings while Vosk download is stalled in read() must abort promptly without Qt thread crash."""
-    import threading
-    import time
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.deck.settings_dialog import CapriProviderSettingsDialog
-    from capri.voice import wake as wake_mod
-
-    app = QApplication.instance() or QApplication([])
-    read_entered = threading.Event()
-    closed_evt = threading.Event()
-
-    class _StalledResp:
-        headers = {"Content-Length": "46236750"}
-
-        def read(self, n: int = -1) -> bytes:
-            read_entered.set()
-            # Block until close() interrupts the stalled read (simulating 30s hung socket)
-            closed_evt.wait(timeout=10.0)
-            raise OSError("socket closed on cancel")
-
-        def close(self):
-            closed_evt.set()
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            self.close()
-            return False
-
-    target_dir = tmp_path / "stalled_models" / wake_mod.VOSK_MODEL_NAME
-    monkeypatch.setattr(wake_mod, "get_vosk_model_dir", lambda: target_dir)
-    monkeypatch.setattr(wake_mod, "get_user_config_dir", lambda: tmp_path / "stalled_models_root")
-    monkeypatch.setattr(wake_mod.urllib.request, "urlopen", lambda req, timeout=30: _StalledResp())
-
-    cfg = AppConfig()
-    dlg = CapriProviderSettingsDialog(cfg)
-    dlg._on_vosk_download_clicked()
-    assert read_entered.wait(timeout=2.0)
-
-    t0 = time.monotonic()
-    dlg.reject()
-    dlg.close()
-    elapsed = time.monotonic() - t0
-    app.processEvents()
-
-    assert elapsed < 1.5, f"Dialog close blocked too long on stalled download: {elapsed:.2f}s"
-    assert closed_evt.is_set()
-    assert dlg._vosk_thread is None or not dlg._vosk_thread.is_alive()
-    assert not list((tmp_path / "stalled_models_root" / "models").glob("*.part*"))
-
-
-def test_v011_minimize_to_tray_keeps_wake_word_and_cli_restart(tmp_path, monkeypatch):
-    """
-    1. Closing Cyberdeck to tray (`minimize_to_tray=True`, `_force_quit=False`) must keep
-       `_closing=False` and keep `wake_listener` running.
-    2. Real quit (`_force_quit=True`) must set `_closing=True` and stop `wake_listener`.
-    3. Re-starting the SAME WakeWordListener instance after `stop()` (CLI `/wake off -> /wake on`) must succeed.
-    """
+def test_v011_wake_word_stop_start_same_instance(tmp_path, monkeypatch):
+    """Re-starting the SAME WakeWordListener instance after `stop()` (CLI `/wake off -> /wake on`) must succeed."""
     import time
     from types import SimpleNamespace
-    from PySide6.QtGui import QCloseEvent
-    from PySide6.QtWidgets import QApplication
-    from capri.ui.cyberdeck import CapriCyberdeckWindow
     from capri.voice import wake as wake_mod
 
-    app = QApplication.instance() or QApplication([])
-
-    # --- Part A: WakeWordListener stop() -> start() on the same instance (CLI flow) ---
     model_dir = tmp_path / wake_mod.VOSK_MODEL_NAME
     (model_dir / "am").mkdir(parents=True)
     (model_dir / "conf").mkdir(parents=True)
@@ -1364,49 +1029,3 @@ def test_v011_minimize_to_tray_keeps_wake_word_and_cli_restart(tmp_path, monkeyp
     assert listener.running is True
     listener.stop()
     assert listener.running is False
-
-    # --- Part B: Cyberdeck closeEvent with minimize_to_tray=True ---
-    cfg = AppConfig()
-    cfg.ui.avatar_enabled = False
-    cfg.ui.minimize_to_tray = True
-    cfg.voice.wake_word_enabled = False
-    win = CapriCyberdeckWindow(cfg)
-
-    stopped = {"count": 0}
-
-    class _DummyWake:
-        running = True
-
-        def stop(self):
-            self.running = False
-            stopped["count"] += 1
-
-    class _DummyTray:
-        def isVisible(self):
-            return True
-
-        def hide(self):
-            pass
-
-    win.wake_listener = _DummyWake()
-    win.tray_icon = _DummyTray()
-    win._force_quit = False
-
-    # Simulate desktop (non-offscreen) tray-minimize closeEvent
-    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
-    ev_tray = QCloseEvent()
-    win.closeEvent(ev_tray)
-    assert ev_tray.isAccepted() is False  # ignored because minimized to tray
-    assert win._closing is False
-    assert win.wake_listener is not None and win.wake_listener.running is True
-    assert stopped["count"] == 0
-
-    # Real exit (`_force_quit=True`) must set _closing=True and stop wake_listener
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    win._force_quit = True
-    ev_quit = QCloseEvent()
-    win.closeEvent(ev_quit)
-    assert win._closing is True
-    assert stopped["count"] == 1
-    assert win.wake_listener is None
-    app.processEvents()

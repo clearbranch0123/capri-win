@@ -100,6 +100,8 @@ pub struct AvatarVisualState {
     pub audio_level_target: f32,
     pub audio_energy: f32,
     audio_level_ts: Option<Instant>,
+    pub visible_x_min: f32,
+    pub visible_x_max: f32,
 
     pub reduced_motion: bool,
     pub power_saver_active: bool,
@@ -180,6 +182,8 @@ impl Default for AvatarVisualState {
             audio_level_target: 0.0,
             audio_energy: 0.0,
             audio_level_ts: None,
+            visible_x_min: 0.0,
+            visible_x_max: CANVAS_W as f32,
             reduced_motion: false,
             power_saver_active: false,
             game_mode_enabled: true,
@@ -526,6 +530,11 @@ impl AvatarVisualState {
                     if s != "idle" {
                         self.wake_up(sprites);
                     }
+                    if s != "speaking" {
+                        self.mouth_envelope.clear();
+                        self.mouth_env_pos = 0;
+                        self.current_mouth_idx = 0;
+                    }
                     self.state = s;
                 }
                 if let Some(p) = pose {
@@ -691,7 +700,11 @@ impl AvatarVisualState {
                 self.audio_level_target = 0.0;
             }
         }
-        let target_e = if self.state == "speaking" && self.audio_level_target < 0.05 {
+        let has_live_audio = self
+            .audio_level_ts
+            .map(|ts| ts.elapsed().as_secs_f32() < 0.6)
+            .unwrap_or(false);
+        let target_e = if self.state == "speaking" && !has_live_audio && self.audio_level_target < 0.05 {
             ((self.current_mouth_idx as f32) / 4.0).max(0.18)
         } else {
             self.audio_level_target
@@ -707,13 +720,23 @@ impl AvatarVisualState {
         // Lip-sync mouth index (~15 FPS)
         if self.state == "speaking" {
             if step_4 > 0 {
-                if !self.mouth_envelope.is_empty() {
-                    self.mouth_env_pos = (self.mouth_env_pos + step_4 as usize) % self.mouth_envelope.len();
-                    self.current_mouth_idx = self.mouth_envelope[self.mouth_env_pos] as usize;
-                } else if self.audio_energy > 0.04 {
-                    self.current_mouth_idx = ((self.audio_energy * 4.5).round() as usize).min(4);
+                if has_live_audio {
+                    if self.audio_energy <= 0.035 {
+                        self.current_mouth_idx = 0;
+                    } else {
+                        self.current_mouth_idx = ((self.audio_energy * 4.6).round() as usize).clamp(1, 4);
+                    }
+                } else if !self.mouth_envelope.is_empty() {
+                    if self.mouth_env_pos < self.mouth_envelope.len() {
+                        self.current_mouth_idx = (self.mouth_envelope[self.mouth_env_pos] as usize).min(4);
+                        self.mouth_env_pos += step_4 as usize;
+                    } else {
+                        self.current_mouth_idx = 0;
+                    }
                 } else {
-                    self.current_mouth_idx = ((self.tick_count / 4) % 5) as usize;
+                    let wave = ((self.anim_time * 9.5).sin() * 0.5 + 0.5)
+                        * (self.anim_time * 3.7).cos().abs();
+                    self.current_mouth_idx = ((wave * 4.4).round() as usize).clamp(0, 4);
                 }
             }
         } else {
@@ -911,8 +934,7 @@ impl AvatarRenderer {
 
         let is_perched_pose = matches!(active_slot, "perch" | "perch_music") && !phys_active;
 
-        // 2. Soft mood-driven holographic ground glow (hidden while perched on window titles;
-        // matches Python sprite_view.py — NO hard solid target ovals in calm idle!)
+        // 2. Soft mood-driven holographic ground glow (hidden while perched on window titles)
         let cx = w * 0.5;
         let aura_cy = h - 24.0;
         let (ar, ag, ab, base_alpha) = if visual.focus_active && visual.state == "idle" {
@@ -970,6 +992,7 @@ impl AvatarRenderer {
 
         // 2a. Concentric holographic audio projection & echo ripple during speaking / listening
         if !visual.reduced_motion
+            && !is_perched_pose
             && matches!(visual.state.as_str(), "speaking" | "listening")
             && audio_e > 0.02
         {
@@ -1229,14 +1252,17 @@ impl AvatarRenderer {
                 }
             }
             if visual.state == "speaking" {
-                let mframes = sprites.get_slot("mouth");
-                if !mframes.is_empty() {
-                    let mf = &mframes[visual.current_mouth_idx % mframes.len()];
-                    pixmap.draw_pixmap(0, 0, mf.as_ref(), &paint, sprite_ts, None);
-                }
+                draw_live_mouth(
+                    pixmap,
+                    sprite_ts,
+                    resolved_slot,
+                    base_frame_idx,
+                    visual.current_mouth_idx,
+                    tele_opacity,
+                );
             }
         } else if matches!(resolved_slot, "perch" | "perch_music") && visual.state == "speaking" {
-            draw_live_perch_mouth(
+            draw_live_mouth(
                 pixmap,
                 sprite_ts,
                 resolved_slot,
@@ -1305,29 +1331,40 @@ impl AvatarRenderer {
             }
         }
 
-        // 4. Ephemeral speech bubble at the top of the 300x420 canvas
+        // 4. Ephemeral speech bubble at the top of the canvas (clamped to visible work area!)
         if !visual.caption_text.is_empty() {
-            self.draw_speech_bubble(pixmap, &visual.caption_text);
+            self.draw_speech_bubble(pixmap, &visual.caption_text, visual.visible_x_min, visual.visible_x_max);
         }
     }
 
-    fn draw_speech_bubble(&self, pixmap: &mut Pixmap, text: &str) {
+    fn draw_speech_bubble(&self, pixmap: &mut Pixmap, text: &str, visible_x_min: f32, visible_x_max: f32) {
         let w = pixmap.width() as f32;
         let pad_x = 12.0;
         let pad_y = 8.0;
-        let box_w = w - 20.0;
-        let box_h = 46.0;
-        let bx = 10.0;
+        let left_lim = visible_x_min.clamp(0.0, (w - 100.0).max(0.0));
+        let right_lim = visible_x_max.clamp((left_lim + 100.0).min(w), w);
+        let bx = (left_lim + 8.0).clamp(8.0, (w - 96.0).max(8.0));
+        let box_w = (right_lim - 8.0 - bx).clamp(88.0, (w - bx - 8.0).max(88.0));
         let by = 8.0;
+        let px = 12.0f32;
+        let max_text_w = (box_w - pad_x * 2.0).max(40.0);
+
+        let lines = if let Some(ref font) = self.font {
+            let cleaned = sanitize_caption_text(text, font);
+            layout_text_lines(font, &cleaned, max_text_w, px, 2)
+        } else {
+            Vec::new()
+        };
+        let box_h = if lines.len() <= 1 { 32.0 } else { 48.0 };
 
         if let Some(path) = rounded_rect_path(bx, by, box_w, box_h, 10.0) {
             let mut bg = Paint::default();
-            bg.set_color_rgba8(14, 16, 22, 232);
+            bg.set_color_rgba8(14, 16, 22, 236);
             bg.anti_alias = true;
             pixmap.fill_path(&path, &bg, tiny_skia::FillRule::Winding, Transform::identity(), None);
 
             let mut border = Paint::default();
-            border.set_color_rgba8(225, 45, 83, 185);
+            border.set_color_rgba8(225, 45, 83, 195);
             border.anti_alias = true;
             let stroke = Stroke {
                 width: 1.4,
@@ -1337,17 +1374,18 @@ impl AvatarRenderer {
         }
 
         if let Some(ref font) = self.font {
-            draw_text_lines(
-                pixmap,
-                font,
-                text,
-                bx + pad_x,
-                by + pad_y,
-                box_w - pad_x * 2.0,
-                12.5,
-                2,
-                (242, 244, 248),
-            );
+            if !lines.is_empty() {
+                draw_layout_lines(
+                    pixmap,
+                    font,
+                    &lines,
+                    bx + pad_x,
+                    by + pad_y,
+                    max_text_w,
+                    px,
+                    (242, 244, 248),
+                );
+            }
         }
     }
 }
@@ -1576,7 +1614,7 @@ fn draw_live_visor_eyes(
 
     let grabbed = physics.state == PhysicsState::Grabbed;
     let speaking = visual.state == "speaking";
-    let annoyed = !grabbed && !speaking && matches!(visual.mood.as_str(), "annoyed" | "sarcastic");
+    let annoyed = !grabbed && !speaking && visual.mood == "annoyed";
     let thinking = !grabbed && visual.state == "thinking";
     let warm = !grabbed
         && !annoyed
@@ -1672,9 +1710,9 @@ fn draw_live_visor_eyes(
         let w_lid = eye_r * 1.48;
         let top_y = -eye_r * 1.38;
         if annoyed {
-            // Crisp high-angle sassy Trigger brow (keeps pupils 100% open & readable)
-            let inner_drop = -eye_r * 0.20;
-            let outer_drop = -eye_r * 0.72;
+            // Crisp high-angle Trigger brow for genuine annoyance (keeps pupils 100% open & readable)
+            let inner_drop = -eye_r * 0.28;
+            let outer_drop = -eye_r * 0.76;
             let (left_y, right_y) = if eye_idx == 0 {
                 (outer_drop, inner_drop)
             } else {
@@ -1725,7 +1763,7 @@ fn draw_live_visor_eyes(
     }
 }
 
-fn draw_live_perch_mouth(
+fn draw_live_mouth(
     pixmap: &mut Pixmap,
     sprite_ts: Transform,
     slot: &str,
@@ -1739,9 +1777,11 @@ fn draw_live_perch_mouth(
     }
     let dy = sprite_frame_body_dy(slot, frame_idx);
     let k = DEFAULT_TARGET_W as f32 / 240.0;
-    let cx = 118.55f32 * k;
-    let cy = 182.24f32 * k + dy;
-    let tilt = -0.3077f32;
+    let (cx, cy, tilt) = if slot == "idle" {
+        (117.6f32 * k, 148.0f32 * k + dy, -0.3435f32)
+    } else {
+        (118.55f32 * k, 182.24f32 * k + dy, -0.3077f32)
+    };
     let cos_t = tilt.cos();
     let sin_t = tilt.sin();
     let rot_pt = |lx: f32, ly: f32| -> (f32, f32) {
@@ -1850,47 +1890,125 @@ fn rounded_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia
     pb.finish()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_text_lines(
-    pixmap: &mut Pixmap,
-    font: &Font,
-    text: &str,
-    start_x: f32,
-    start_y: f32,
-    max_w: f32,
-    px: f32,
-    max_lines: usize,
-    rgb: (u8, u8, u8),
-) {
+fn sanitize_caption_text(text: &str, font: &Font) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '✅' | '✔' => out.push_str("OK"),
+            '⚠' => out.push('!'),
+            '⏹' | '×' => out.push('x'),
+            '●' | '⚡' => out.push('*'),
+            '\u{FE0F}' | '\u{200D}' => {}
+            c if c.is_whitespace() => out.push(' '),
+            c if font.lookup_glyph_index(c) != 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn measure_text_width(font: &Font, text: &str, px: f32) -> f32 {
+    text.chars().map(|c| font.metrics(c, px).advance_width).sum()
+}
+
+fn ellipsize_line(font: &Font, line: &str, max_w: f32, px: f32) -> String {
+    let ell = "...";
+    let ell_w = measure_text_width(font, ell, px);
+    if max_w <= ell_w {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut w = 0.0f32;
+    for ch in line.chars() {
+        let cw = font.metrics(ch, px).advance_width;
+        if w + cw + ell_w > max_w {
+            break;
+        }
+        out.push(ch);
+        w += cw;
+    }
+    out.push_str(ell);
+    out
+}
+
+fn layout_text_lines(font: &Font, text: &str, max_w: f32, px: f32, max_lines: usize) -> Vec<String> {
+    if max_lines == 0 || text.trim().is_empty() {
+        return Vec::new();
+    }
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
     let mut cur_w = 0.0f32;
     let space_adv = font.metrics(' ', px).advance_width;
+    let mut truncated = false;
 
     for word in text.split_whitespace() {
-        let word_w: f32 = word.chars().map(|c| font.metrics(c, px).advance_width).sum();
-        if !cur.is_empty() && (cur_w + space_adv + word_w) > max_w {
+        let word_w = measure_text_width(font, word, px);
+        if !cur.is_empty() && (cur_w + space_adv + word_w) <= max_w {
+            cur.push(' ');
+            cur.push_str(word);
+            cur_w += space_adv + word_w;
+            continue;
+        }
+        if !cur.is_empty() {
             lines.push(std::mem::take(&mut cur));
             if lines.len() >= max_lines {
+                truncated = true;
                 break;
             }
+        }
+        if word_w <= max_w {
             cur = word.to_string();
             cur_w = word_w;
         } else {
-            if !cur.is_empty() {
-                cur.push(' ');
-                cur_w += space_adv;
+            let mut chunk = String::new();
+            let mut chunk_w = 0.0f32;
+            for ch in word.chars() {
+                let cw = font.metrics(ch, px).advance_width;
+                if !chunk.is_empty() && chunk_w + cw > max_w {
+                    lines.push(std::mem::take(&mut chunk));
+                    chunk_w = 0.0;
+                    if lines.len() >= max_lines {
+                        truncated = true;
+                        break;
+                    }
+                }
+                chunk.push(ch);
+                chunk_w += cw;
             }
-            cur.push_str(word);
-            cur_w += word_w;
+            if truncated {
+                break;
+            }
+            cur = chunk;
+            cur_w = chunk_w;
         }
     }
-    if lines.len() < max_lines && !cur.is_empty() {
+    if !truncated && !cur.is_empty() && lines.len() < max_lines {
         lines.push(cur);
+    } else if !cur.is_empty() && lines.len() >= max_lines {
+        truncated = true;
     }
+    if truncated {
+        if let Some(last) = lines.last_mut() {
+            *last = ellipsize_line(font, last, max_w, px);
+        }
+    }
+    lines
+}
 
+#[allow(clippy::too_many_arguments)]
+fn draw_layout_lines(
+    pixmap: &mut Pixmap,
+    font: &Font,
+    lines: &[String],
+    start_x: f32,
+    start_y: f32,
+    max_w: f32,
+    px: f32,
+    rgb: (u8, u8, u8),
+) {
     let pm_w = pixmap.width() as i32;
     let pm_h = pixmap.height() as i32;
+    let clip_right = (start_x + max_w).ceil().min(pm_w as f32) as i32;
     let pixels = pixmap.pixels_mut();
 
     for (line_idx, line) in lines.iter().enumerate() {
@@ -1907,7 +2025,7 @@ fn draw_text_lines(
                 }
                 for col in 0..metrics.width {
                     let px_i = gx0 + col as i32;
-                    if px_i < 0 || px_i >= pm_w {
+                    if px_i < 0 || px_i >= clip_right {
                         continue;
                     }
                     let cov = bitmap[row * metrics.width + col];
@@ -2177,16 +2295,52 @@ mod tests {
         assert!(visual.gaze_x > 0.7, "gaze_x should smoothly ease toward target");
         assert!(visual.gaze_y < -0.35, "gaze_y should smoothly ease toward target");
 
-        // Neutral vs annoyed mood renders visibly different visor pixels
+        // Neutral vs sarcastic (visor eyes must stay open & identical!) vs annoyed (visibly furrowed brow)
+        let visor_slice = |data: &[u8]| -> Vec<u8> {
+            let mut out = Vec::new();
+            for y in 188..236usize {
+                let row = y * CANVAS_W as usize * 4;
+                out.extend_from_slice(&data[row + 128 * 4..row + 188 * 4]);
+            }
+            out
+        };
         visual.blink_active = false;
         visual.glitch_active = false;
         visual.mood = "neutral".to_string();
         renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        let neutral_snap = pm.data().to_vec();
+        let neutral_eyes = visor_slice(pm.data());
+
+        visual.mood = "sarcastic".to_string();
+        renderer.render(&mut pm, &visual, &physics, &mut sprites);
+        assert_eq!(
+            visor_slice(pm.data()),
+            neutral_eyes,
+            "Sarcastic mood must keep open visor eyes without frowning eyelids"
+        );
 
         visual.mood = "annoyed".to_string();
         renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        assert_ne!(pm.data(), neutral_snap.as_slice(), "Annoyed eyelids must update visor rendering");
+        assert_ne!(
+            visor_slice(pm.data()),
+            neutral_eyes,
+            "Annoyed eyelids must update visor rendering"
+        );
+
+        // Live audio pause closes mouth cleanly to 0 during speaking
+        visual.mood = "neutral".to_string();
+        visual.state = "speaking".to_string();
+        visual.mouth_envelope.clear();
+        visual.audio_level_target = 0.0;
+        visual.audio_energy = 0.0;
+        visual.audio_level_ts = Some(Instant::now());
+        visual.current_mouth_idx = 3;
+        for _ in 0..8 {
+            visual.tick(1.0 / 60.0, &mut sprites, &mut physics);
+        }
+        assert_eq!(
+            visual.current_mouth_idx, 0,
+            "Silent live audio stream must close speaking mouth cleanly to 0"
+        );
 
         // Perch speaking renders live zigzag mouth cleanly
         visual.mood = "neutral".to_string();
@@ -2217,6 +2371,56 @@ mod tests {
         );
         assert_eq!(visual.state, "thinking");
         assert!(!visual.glitch_active, "Thinking state must remain calm without full-screen glitch");
+
+        // Stale mouth_envelope must NOT override silent live audio, and leaving speaking clears it
+        visual.state = "speaking".to_string();
+        visual.mouth_envelope = vec![4, 4, 4, 4];
+        visual.mouth_env_pos = 0;
+        visual.audio_level_target = 0.0;
+        visual.audio_energy = 0.0;
+        visual.audio_level_ts = Some(Instant::now());
+        visual.current_mouth_idx = 3;
+        for _ in 0..8 {
+            visual.tick(1.0 / 60.0, &mut sprites, &mut physics);
+        }
+        assert_eq!(
+            visual.current_mouth_idx, 0,
+            "Live audio silence must override stale mouth_envelope"
+        );
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: Some("idle".to_string()),
+                text: None,
+                pose: None,
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert!(visual.mouth_envelope.is_empty(), "Leaving speaking must clear mouth_envelope");
+
+        // Clamped speech bubble stays strictly inside visible_x_min..visible_x_max and sanitizes emoji
+        let mut bubble_pm = Pixmap::new(CANVAS_W, CANVAS_H).unwrap();
+        let vis_max = 260.0f32;
+        renderer.draw_speech_bubble(
+            &mut bubble_pm,
+            "✅ Готово за 0.3с: Write-Output 'capri-watch-ok' verylongunbrokenstring1234567890",
+            0.0,
+            vis_max,
+        );
+        let raw_b = bubble_pm.data();
+        for y in 0..64usize {
+            for x in (vis_max as usize)..(CANVAS_W as usize) {
+                let a = raw_b[(y * CANVAS_W as usize + x) * 4 + 3];
+                assert_eq!(a, 0, "Speech bubble must not draw past visible_x_max at ({x}, {y})");
+            }
+        }
+        if let Some(ref font) = renderer.font {
+            let san = sanitize_caption_text("✅ Готово за 0.3с: ok", font);
+            assert!(san.contains("OK") && !san.contains('✅'));
+        }
 
         // Continuous anim_time stays strictly monotonic across 10s (zero % TAU snap-back)
         let mut prev_t = visual.anim_time;

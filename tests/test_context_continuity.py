@@ -5,12 +5,10 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from PySide6.QtWidgets import QApplication
 from capri.core.config import AppConfig
 from capri.core.context import ContextStore, ContextItem
 from capri.tools.context import get_work_context, add_work_item, resolve_work_item, get_context_store
 from capri.core.agent import CapriAgent
-from capri.ui.cyberdeck import CapriCyberdeckWindow
 
 
 @pytest.fixture
@@ -165,36 +163,3 @@ async def test_context_tools(tmp_path, monkeypatch):
     item_id = add_res.split("[#")[1].split("]")[0]
     resolve_res = await resolve_work_item(item_id)
     assert "успешно отмечен как выполненный" in resolve_res
-
-
-def test_cyberdeck_context_commands(tmp_path, monkeypatch):
-    app = QApplication.instance() or QApplication([])
-    test_file = tmp_path / "deck_context.json"
-    monkeypatch.setattr("capri.core.context.CONTEXT_FILE", test_file)
-
-    cfg = AppConfig()
-    cfg.voice.wake_word_enabled = False
-    cfg.ui.avatar_enabled = False
-
-    with patch("capri.ui.cyberdeck.notify_avatar", return_value=True):
-        deck = CapriCyberdeckWindow(config=cfg)
-        deck.agent.context_store = ContextStore(test_file)
-
-        # 1. /context (просмотр)
-        deck._handle_command("/context")
-
-        # 2. /context add thread
-        deck._handle_command("/context add thread Разработка Vision модуля")
-        assert len(deck.agent.context_store.get_active_items()) == 1
-        assert deck.agent.context_store.items[0].content == "Разработка Vision модуля"
-
-        # 3. /context resolve
-        t_id = deck.agent.context_store.items[0].id
-        deck._handle_command(f"/context resolve {t_id}")
-        assert len(deck.agent.context_store.get_active_items()) == 0
-
-        # 4. /context clear
-        deck._handle_command("/context clear")
-        assert len(deck.agent.context_store.items) == 0
-
-        deck.close()

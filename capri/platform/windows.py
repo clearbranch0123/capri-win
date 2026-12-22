@@ -1,15 +1,14 @@
 """
 CAPRI-WIN // Native Windows 11 Platform Layer (v0.1.0).
 
-Pure-Python Win32 / DWM / Shell / SMTC / CoreAudio / Qt6 integration:
-- Click-through topmost overlay (`WS_EX_LAYERED` / `WS_EX_TRANSPARENT` / `WS_EX_NOACTIVATE` / `HWND_TOPMOST`)
+Pure-Python Win32 / DWM / Shell / SMTC / CoreAudio integration:
 - Real window shelves (`EnumWindows` + `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)` + DPI normalization)
 - Multi-monitor work areas (`EnumDisplayMonitors` + `GetMonitorInfoW` + `GetDpiForMonitor`)
 - Windows SMTC media playback detection & transport controls (`winrt` + media-key fallback)
 - Native Windows Game Mode (`SHQueryUserNotificationState` + fullscreen & game executable detection)
-- Global hotkeys (`RegisterHotKey` + `QAbstractNativeEventFilter`)
-- Native Qt6 / Pillow screen capture & Crimson Graphite interactive region snipping overlay
-- Native Windows audio playback (`winsound` for UI WAVs, `mpv` / `winmm` MCI for interruptible TTS)
+- Native Windows global hotkey combo parser
+- Native Pillow screen capture (interactive region snipping lives in the .NET 10 WPF host)
+- Native Windows audio playback (`sounddevice` / `miniaudio` / `winsound`)
 """
 
 from __future__ import annotations
@@ -22,13 +21,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +75,6 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 STILL_ACTIVE = 259
 
 WM_CLOSE = 0x0010
-WM_HOTKEY = 0x0312
 
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -531,16 +528,6 @@ if IS_WINDOWS:
             ("ullTotalVirtual", ctypes.c_uint64),
             ("ullAvailVirtual", ctypes.c_uint64),
             ("ullAvailExtendedVirtual", ctypes.c_uint64),
-        ]
-
-    class _MSG(ctypes.Structure):
-        _fields_ = [
-            ("hwnd", wt.HWND),
-            ("message", wt.UINT),
-            ("wParam", wt.WPARAM),
-            ("lParam", wt.LPARAM),
-            ("time", wt.DWORD),
-            ("pt", wt.POINT),
         ]
 else:
     _user32 = _kernel32 = _dwmapi = _shell32 = _winmm = _shcore = None
@@ -2034,14 +2021,13 @@ class WindowsAudioPlayer:
 
 
 # ---------------------------------------------------------------------------
-# Native Screen Capture & Qt6 Region Selector
+# Native Screen Capture (Pillow ImageGrab)
 # ---------------------------------------------------------------------------
 
 def capture_fullscreen_to_file(out_path: str | Path) -> bool:
-    """Capture the Windows screen to `out_path` using Qt6 primaryScreen or Pillow ImageGrab."""
+    """Capture the Windows virtual desktop to `out_path` using Pillow ImageGrab."""
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Try Pillow ImageGrab first (thread-safe across asyncio worker threads and multi-monitor)
     try:
         from PIL import ImageGrab
 
@@ -2049,142 +2035,11 @@ def capture_fullscreen_to_file(out_path: str | Path) -> bool:
         img.save(str(target), format="PNG")
         return target.exists() and target.stat().st_size > 0
     except Exception:
-        pass
-    # Fallback: Qt6 QGuiApplication primaryScreen (main GUI thread)
-    try:
-        from PySide6.QtGui import QGuiApplication
-
-        screen = QGuiApplication.primaryScreen()
-        if screen is not None:
-            pix = screen.grabWindow(0)
-            if not pix.isNull() and pix.save(str(target), "PNG"):
-                return target.exists() and target.stat().st_size > 0
-    except Exception:
-        pass
-    return False
-
-
-def capture_screen_region_qt(parent=None) -> tuple[Optional[str], str]:
-    """
-    Launch a fullscreen Crimson Graphite PySide6 snipping overlay across the virtual desktop.
-    Must be called on the Qt GUI thread.
-    Returns `(temp_png_path, status)` where status is `'ok' | 'cancelled' | 'error'`.
-    """
-    try:
-        from PySide6.QtCore import QPoint, QRect, Qt
-        from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen, QPixmap
-        from PySide6.QtWidgets import QDialog
-    except Exception:
-        return None, "error"
-
-    app = QGuiApplication.instance()
-    if app is None:
-        return None, "error"
-
-    screens = QGuiApplication.screens()
-    if not screens:
-        return None, "error"
-
-    # Compute virtual desktop bounding rect and grab full desktop screenshot beforehand
-    vrect = QRect()
-    for sc in screens:
-        vrect = vrect.united(sc.geometry())
-
-    # Stitch screens into one crisp QPixmap
-    desktop_pix = QPixmap(vrect.size())
-    desktop_pix.fill(QColor(10, 11, 14))
-    sp = QPainter(desktop_pix)
-    for sc in screens:
-        g = sc.geometry()
-        grab = sc.grabWindow(0)
-        sp.drawPixmap(g.topLeft() - vrect.topLeft(), grab)
-    sp.end()
-
-    class _RegionSnipDialog(QDialog):
-        def __init__(self):
-            super().__init__(parent)
-            self.setWindowFlags(
-                Qt.WindowType.FramelessWindowHint
-                | Qt.WindowType.WindowStaysOnTopHint
-                | Qt.WindowType.Tool
-            )
-            self.setCursor(QCursor(Qt.CursorShape.CrossCursor))
-            self.setGeometry(vrect)
-            self._origin: Optional[QPoint] = None
-            self._current: Optional[QPoint] = None
-            self.selected_rect: Optional[QRect] = None
-
-        def keyPressEvent(self, event):
-            if event.key() == Qt.Key.Key_Escape:
-                self.selected_rect = None
-                self.reject()
-                return
-            super().keyPressEvent(event)
-
-        def mousePressEvent(self, event):
-            if event.button() == Qt.MouseButton.RightButton:
-                self.selected_rect = None
-                self.reject()
-                return
-            if event.button() == Qt.MouseButton.LeftButton:
-                self._origin = event.position().toPoint()
-                self._current = self._origin
-                self.update()
-
-        def mouseMoveEvent(self, event):
-            if self._origin is not None:
-                self._current = event.position().toPoint()
-                self.update()
-
-        def mouseReleaseEvent(self, event):
-            if event.button() == Qt.MouseButton.LeftButton and self._origin is not None:
-                end = event.position().toPoint()
-                rect = QRect(self._origin, end).normalized()
-                if rect.width() >= 10 and rect.height() >= 10:
-                    self.selected_rect = rect
-                    self.accept()
-                else:
-                    self.selected_rect = None
-                    self.reject()
-
-        def paintEvent(self, _event):
-            p = QPainter(self)
-            p.drawPixmap(0, 0, desktop_pix)
-            p.fillRect(self.rect(), QColor(8, 10, 14, 135))
-            if self._origin is not None and self._current is not None:
-                sel = QRect(self._origin, self._current).normalized()
-                p.drawPixmap(sel, desktop_pix, sel)
-                p.setPen(QPen(QColor("#E12D53"), 2.0))
-                p.drawRect(sel)
-                badge = f"{sel.width()} × {sel.height()}"
-                p.setPen(QColor("#F4F6FA"))
-                p.drawText(sel.left() + 6, max(18, sel.top() - 8), badge)
-            else:
-                p.setPen(QColor("#E4E8F0"))
-                p.drawText(24, 36, "CAPRI // Выдели область экрана ЛКМ · Esc или ПКМ для отмены")
-            p.end()
-
-    dlg = _RegionSnipDialog()
-    res = dlg.exec()
-    if res != QDialog.DialogCode.Accepted or dlg.selected_rect is None:
-        return None, "cancelled"
-
-    cropped = desktop_pix.copy(dlg.selected_rect)
-    if cropped.isNull():
-        return None, "error"
-    with tempfile.NamedTemporaryFile(prefix="capri_region_", suffix=".png", delete=False) as tmp:
-        out_path = tmp.name
-    if not cropped.save(out_path, "PNG"):
-        try:
-            os.remove(out_path)
-        except OSError:
-            pass
-        return None, "error"
-    return out_path, "ok"
+        return False
 
 
 # ---------------------------------------------------------------------------
-# Native Windows Global Hotkeys (RegisterHotKey + QAbstractNativeEventFilter)
+# Native Windows Global Hotkey Combo Parser
 # ---------------------------------------------------------------------------
 
 _VK_TABLE: dict[str, int] = {
@@ -2242,103 +2097,6 @@ def parse_hotkey_combo(combo: str) -> Optional[tuple[int, int]]:
     return mods, vk
 
 
-class WinGlobalHotkeyManager:
-    """
-    Zero-polling Windows global hotkey manager built on `RegisterHotKey` + Qt `QAbstractNativeEventFilter`.
-    Calls registered callbacks directly on the Qt GUI thread when `WM_HOTKEY` fires.
-    """
-
-    def __init__(self) -> None:
-        self._next_id = 0xC400
-        self._bindings: dict[int, tuple[str, str, Callable[[], None]]] = {}
-        self._filter = None
-        self._installed = False
-
-    def install(self) -> bool:
-        if not IS_WINDOWS or self._installed:
-            return self._installed
-        try:
-            from PySide6.QtCore import QAbstractNativeEventFilter
-            from PySide6.QtWidgets import QApplication
-        except Exception:
-            return False
-
-        app = QApplication.instance()
-        if app is None:
-            return False
-
-        manager = self
-
-        class _WinHotkeyEventFilter(QAbstractNativeEventFilter):
-            def nativeEventFilter(self, eventType, message):
-                try:
-                    ev_bytes = bytes(eventType)
-                    if ev_bytes in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
-                        msg = _MSG.from_address(int(message))
-                        if msg.message == WM_HOTKEY:
-                            hk_id = int(msg.wParam)
-                            entry = manager._bindings.get(hk_id)
-                            if entry is not None:
-                                _, _, cb = entry
-                                cb()
-                                return True, 0
-                except Exception:
-                    pass
-                return False, 0
-
-        self._filter = _WinHotkeyEventFilter()
-        app.installNativeEventFilter(self._filter)
-        self._installed = True
-        return True
-
-    def register(self, name: str, combo: str, callback: Callable[[], None]) -> bool:
-        if not IS_WINDOWS:
-            return False
-        parsed = parse_hotkey_combo(combo)
-        if parsed is None:
-            return False
-        if not self._installed:
-            self.install()
-        mods, vk = parsed
-        hk_id = self._next_id
-        self._next_id += 1
-        try:
-            ok = bool(_user32.RegisterHotKey(None, hk_id, mods, vk))
-            if ok:
-                self._bindings[hk_id] = (name, combo, callback)
-                logger.info("Registered Windows global hotkey %s -> %s", combo, name)
-            else:
-                logger.debug("RegisterHotKey busy/rejected for %s (%s)", combo, name)
-            return ok
-        except Exception as exc:
-            logger.debug("RegisterHotKey error for %s: %s", combo, exc)
-            return False
-
-    def unregister_all(self) -> None:
-        if IS_WINDOWS:
-            for hk_id in list(self._bindings.keys()):
-                try:
-                    _user32.UnregisterHotKey(None, hk_id)
-                except Exception:
-                    pass
-        self._bindings.clear()
-        if self._installed and self._filter is not None:
-            try:
-                from PySide6.QtWidgets import QApplication
-
-                app = QApplication.instance()
-                if app is not None:
-                    app.removeNativeEventFilter(self._filter)
-            except Exception:
-                pass
-        self._installed = False
-        self._filter = None
-
-    @property
-    def registered_hotkeys(self) -> dict[str, str]:
-        return {name: combo for (name, combo, _cb) in self._bindings.values()}
-
-
 # ---------------------------------------------------------------------------
 # Windows 11 Autostart (HKCU\Software\Microsoft\Windows\CurrentVersion\Run)
 # ---------------------------------------------------------------------------
@@ -2348,14 +2106,21 @@ _DEFAULT_AUTOSTART_NAME = "Capri"
 
 
 def get_windows_autostart_command() -> str:
-    """Return the exact Windows startup command line for frozen `Capri.exe` or venv `pythonw.exe`."""
+    """Return the exact Windows startup command line for `Capri.Desktop.exe` (or frozen executable)."""
     if getattr(sys, "frozen", False):
-        return f'"{Path(sys.executable).resolve()}"'
-    exe = Path(sys.executable).resolve()
-    pythonw = exe.with_name("pythonw.exe")
-    if pythonw.exists():
-        exe = pythonw
-    return f'"{exe}" -m capri.ui.cyberdeck'
+        exe = Path(sys.executable).resolve()
+        desktop_sibling = exe.parent / "Capri.Desktop.exe"
+        if desktop_sibling.is_file():
+            return f'"{desktop_sibling}"'
+        desktop_parent = exe.parent.parent / "Capri.Desktop.exe"
+        if desktop_parent.is_file():
+            return f'"{desktop_parent}"'
+        return f'"{exe}"'
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    wpf_release = repo_root / "desktop" / "Capri.Desktop" / "bin" / "Release" / "net10.0-windows" / "Capri.Desktop.exe"
+    if wpf_release.is_file():
+        return f'"{wpf_release}"'
+    return f'"{Path(sys.executable).resolve()}" -m capri.cli'
 
 
 def is_windows_autostart_enabled(value_name: str = _DEFAULT_AUTOSTART_NAME) -> bool:

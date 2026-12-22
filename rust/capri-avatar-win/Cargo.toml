@@ -1,6 +1,6 @@
 [package]
 name = "capri-avatar-win"
-version = "0.4.2"
+version = "0.5.0"
 edition = "2021"
 description = "Native Windows 11 Win32 layered 2D desktop avatar daemon for Capri"
 license = "MIT"

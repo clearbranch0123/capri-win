@@ -45,6 +45,8 @@
             "session.create",
             "session.load",
             "session.delete",
+            "session.delete_turn",
+            "session.rewind",
             "config.get",
             "config.update",
             "secrets.set",
@@ -179,6 +181,41 @@
                 "required": ["session_id"],
                 "properties": {
                   "session_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "session.delete_turn" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["session_id", "turn_id"],
+                "properties": {
+                  "session_id": { "type": "string", "minLength": 1 },
+                  "turn_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "session.rewind" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["session_id", "turn_id"],
+                "properties": {
+                  "session_id": { "type": "string", "minLength": 1 },
+                  "turn_id": { "type": "string", "minLength": 1 },
+                  "inclusive": { "type": "boolean" }
                 }
               }
             }

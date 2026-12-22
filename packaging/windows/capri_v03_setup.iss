@@ -3,13 +3,13 @@
 
 #define MyAppName "Capri"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.2"
+  #define MyAppVersion "0.5.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\dist\Capri-v0.4.2-fd"
+  #define SourceDir "..\..\dist\Capri-v0.5.0-fd"
 #endif
 #ifndef OutputName
-  #define OutputName "Capri-Win-v0.4.2-fd-Setup"
+  #define OutputName "Capri-Win-v0.5.0-fd-Setup"
 #endif
 #ifndef RequireDotNetDesktop10
   #define RequireDotNetDesktop10 "0"

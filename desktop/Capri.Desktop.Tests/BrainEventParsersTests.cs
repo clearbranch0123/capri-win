@@ -61,11 +61,17 @@ public sealed class BrainEventParsersTests
         Assert.Equal(3, entries.Count);
         Assert.Equal("You", entries[0].Role);
         Assert.Equal("Check status", entries[0].Text);
+        Assert.Equal("turn-1", entries[0].TurnId);
+        Assert.Equal(1, entries[0].Sequence);
         Assert.Equal("Tool", entries[1].Role);
         Assert.Contains("run_shell", entries[1].Text);
         Assert.Contains("WORKSTATION", entries[1].Text);
+        Assert.Equal("turn-1", entries[1].TurnId);
+        Assert.Equal(1, entries[1].Sequence);
         Assert.Equal("Capri", entries[2].Role);
         Assert.Equal("Host is WORKSTATION.", entries[2].Text);
+        Assert.Equal("turn-1", entries[2].TurnId);
+        Assert.Equal(1, entries[2].Sequence);
     }
 
     [Fact]

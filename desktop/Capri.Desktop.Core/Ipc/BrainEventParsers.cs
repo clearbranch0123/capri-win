@@ -13,7 +13,9 @@ public sealed record ApprovalPromptModel(
 
 public sealed record ChatFeedEntry(
     string Role,
-    string Text);
+    string Text,
+    string TurnId = "",
+    int Sequence = 0);
 
 public sealed record ToolCallDisplayModel(
     string Phase,
@@ -87,10 +89,17 @@ public static class BrainEventParsers
                 continue;
             }
 
+            string turnId = GetStringOrEmpty(turn, "id");
+            int seq = turn.TryGetProperty("sequence", out var seqEl)
+                && seqEl.ValueKind == JsonValueKind.Number
+                && seqEl.TryGetInt32(out var seqVal)
+                ? seqVal
+                : 0;
+
             string userText = GetStringOrEmpty(turn, "user_text");
             if (!string.IsNullOrWhiteSpace(userText))
             {
-                entries.Add(new ChatFeedEntry("You", userText));
+                entries.Add(new ChatFeedEntry("You", userText, turnId, seq));
             }
 
             if (turn.TryGetProperty("tools", out var toolsArr) && toolsArr.ValueKind == JsonValueKind.Array)
@@ -115,14 +124,14 @@ public static class BrainEventParsers
                     string text = string.IsNullOrWhiteSpace(preview)
                         ? $"[{name}]"
                         : $"[{name}] {Truncate(preview.Trim(), 160)}";
-                    entries.Add(new ChatFeedEntry("Tool", text));
+                    entries.Add(new ChatFeedEntry("Tool", text, turnId, seq));
                 }
             }
 
             string assistantText = GetStringOrEmpty(turn, "assistant_text");
             if (!string.IsNullOrWhiteSpace(assistantText))
             {
-                entries.Add(new ChatFeedEntry("Capri", assistantText));
+                entries.Add(new ChatFeedEntry("Capri", assistantText, turnId, seq));
             }
         }
 

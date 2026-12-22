@@ -385,6 +385,7 @@ async def test_brain_chat_turn_syncs_avatar_thinking_speaking_idle(tmp_path: Pat
 
     monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.setenv("CAPRI_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
 
     cfg = AppConfig()
     sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")
@@ -407,8 +408,21 @@ async def test_brain_chat_turn_syncs_avatar_thinking_speaking_idle(tmp_path: Pat
     if pending:
         await asyncio.gather(*pending, return_exceptions=True)
 
+    # With TTS enabled, Brain stays in "thinking" on chat.delta so tts.py starts real lip-sync on audio playback
+    assert [st for st, _, _ in avatar_events] == ["thinking", "thinking", "idle"]
+    assert all(txt is None for _, txt, _ in avatar_events)
+
+    # With TTS disabled, Brain emits "speaking" directly during text streaming
+    avatar_events.clear()
+    svc.config.voice.tts_enabled = False
+    req_notts = json.dumps({"v": 1, "request_id": "chat-notts", "method": "chat.send", "params": {"text": "Привет"}}).encode("utf-8")
+    await svc.handle_raw_line("client-a", req_notts, lambda f: (frames.append(f) or True))
+    pending_nt = [t for _, t, _ in svc._active_chats.values()]
+    if pending_nt:
+        await asyncio.gather(*pending_nt, return_exceptions=True)
     assert [st for st, _, _ in avatar_events] == ["thinking", "speaking", "idle"]
     assert all(txt is None for _, txt, _ in avatar_events)
+    svc.config.voice.tts_enabled = True
 
     avatar_events.clear()
 

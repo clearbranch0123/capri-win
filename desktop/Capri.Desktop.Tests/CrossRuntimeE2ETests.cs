@@ -106,9 +106,14 @@ public sealed class CrossRuntimeE2ETests
                 Assert.True(doctor.Result.GetProperty("items").GetArrayLength() >= 3);
 
                 var voiceErr = await Assert.ThrowsAsync<BrainRpcException>(() =>
-                    brain.CallAsync("voice.model_download", new { model_id = "vosk-model-small-ru-0.22" }));
-                Assert.Equal("not_implemented", voiceErr.Code);
+                    brain.CallAsync("voice.model_download", new { model_id = "unsupported-vosk-model" }));
+                Assert.Equal("unknown_model", voiceErr.Code);
                 Assert.False(voiceErr.Retryable);
+
+                var contErr = await Assert.ThrowsAsync<BrainRpcException>(() =>
+                    brain.StartVoiceAsync(mode: "continuous"));
+                Assert.Equal("vosk_model_missing", contErr.Code);
+                Assert.False(contErr.Retryable);
 
                 // ConfigPatchBuilder + SetSecret live round-trip
                 var snap = ConfigPatchBuilder.FromBrainConfig(cfg.Result.GetProperty("config"));

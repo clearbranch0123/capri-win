@@ -12,7 +12,7 @@ from typing import Optional
 
 from .registry import tool
 from ..core.config import load_config
-from ..platform.windows import capture_fullscreen_to_file, capture_screen_region_qt
+from ..platform.windows import capture_fullscreen_to_file
 
 logger = logging.getLogger(__name__)
 
@@ -138,42 +138,14 @@ def capture_screen_region_sync(
     parent=None,
 ) -> tuple[Optional[str], str]:
     """
-    Capture a selected screen region using native PySide6 Qt overlay on Windows 11.
-    Falls back to fullscreen capture if called without an active Qt GUI thread.
+    Capture the fullscreen desktop cleanly in headless Python Brain mode via Pillow ImageGrab.
+    Interactive region snipping is performed by the .NET 10 WPF Desktop Host (`RegionCaptureWindow`)
+    before sending the captured image as an attachment.
     Returns `(file_path, status)` where status is `'ok' | 'cancelled' | 'error'`.
     """
     if cancel_event is not None and cancel_event.is_set():
         return None, "cancelled"
 
-    try:
-        import threading
-        from PySide6.QtCore import QThread, QTimer
-        from PySide6.QtWidgets import QApplication
-
-        app = QApplication.instance()
-        if app is not None and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
-            if QThread.currentThread() == app.thread():
-                return capture_screen_region_qt(parent=parent)
-            # Marshal region selector safely onto the main Qt GUI thread when called from an async worker
-            done = threading.Event()
-            box: dict[str, tuple[Optional[str], str]] = {}
-
-            def _run_on_gui():
-                try:
-                    box["res"] = capture_screen_region_qt(parent=parent)
-                except Exception:
-                    box["res"] = (None, "error")
-                finally:
-                    done.set()
-
-            QTimer.singleShot(0, app, _run_on_gui)
-            if done.wait(timeout=max(5.0, float(timeout))):
-                return box.get("res", (None, "error"))
-            return None, "cancelled"
-    except Exception:
-        pass
-
-    # Headless / worker thread fallback: capture full screen cleanly
     with tempfile.NamedTemporaryFile(prefix="capri_screen_", suffix=".png", delete=False) as tmp:
         tmp_img = tmp.name
     if capture_fullscreen_to_file(tmp_img):

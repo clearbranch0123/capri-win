@@ -416,18 +416,235 @@ def test_brain_chat_cancel_enforces_client_ownership(isolated_brain_server, monk
         assert seen_chat_resp is not None and seen_chat_resp["result"]["status"] == "cancelled"
 
 
-def test_brain_unimplemented_voice_stubs_return_not_implemented(isolated_brain_server):
-    pipe_name, _svc, _cfg_dir = isolated_brain_server
-    with BrainIpcClient(pipe_name=pipe_name) as cl:
-        v_cont = _assert_valid_frame(cl.call("voice.start", {"mode": "continuous"}))
-        assert v_cont["kind"] == "error"
-        assert v_cont["error"]["code"] == "not_implemented"
-        assert v_cont["error"]["retryable"] is False
+def test_brain_continuous_voice_and_model_download_roundtrip(isolated_brain_server, monkeypatch):
+    pipe_name, svc, cfg_dir = isolated_brain_server
+    from capri.voice import wake as wake_mod
 
-        v_dl = _assert_valid_frame(cl.call("voice.model_download", {"model_id": "vosk-model-small-ru-0.22"}))
-        assert v_dl["kind"] == "error"
-        assert v_dl["error"]["code"] == "not_implemented"
-        assert v_dl["error"]["retryable"] is False
+    # 1. Starting continuous voice without Vosk model returns vosk_model_missing
+    with BrainIpcClient(pipe_name=pipe_name) as cl:
+        cfg_before = _assert_valid_frame(cl.call("config.get"))
+        assert cfg_before["result"]["vosk_model_ready"] is False
+        assert cfg_before["result"]["continuous_voice_active"] is False
+
+        v_missing = _assert_valid_frame(cl.call("voice.start", {"mode": "continuous"}))
+        assert v_missing["kind"] == "error"
+        assert v_missing["error"]["code"] == "vosk_model_missing"
+        assert v_missing["error"]["retryable"] is False
+
+        # 2. Unknown model id is rejected
+        v_bad = _assert_valid_frame(cl.call("voice.model_download", {"model_id": "evil-model-../../x"}))
+        assert v_bad["kind"] == "error"
+        assert v_bad["error"]["code"] == "unknown_model"
+
+        # 3. Valid model download writes strictly inside cfg_dir/models/<model_id> and emits progress
+        seen_target_dirs = []
+
+        def _fake_download(target_dir=None, progress_cb=None, cancel_event=None, url=None, expected_sha256=None):
+            td = Path(target_dir)
+            seen_target_dirs.append(td)
+            assert td.resolve().is_relative_to(cfg_dir.resolve())
+            assert url == wake_mod.VOSK_MODEL_URL
+            assert expected_sha256 == wake_mod.VOSK_MODEL_SHA256
+            if progress_cb is not None:
+                progress_cb(50, 100)
+                progress_cb(100, 100)
+            (td / "am").mkdir(parents=True, exist_ok=True)
+            (td / "conf").mkdir(parents=True, exist_ok=True)
+            return True, "downloaded"
+
+        monkeypatch.setattr(wake_mod, "download_vosk_model", _fake_download)
+
+        dl_rid = cl.send_request("voice.model_download", {"model_id": wake_mod.VOSK_MODEL_NAME})
+        dl_events = []
+        dl_resp = None
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and dl_resp is None:
+            fr = _assert_valid_frame(cl.read_frame(timeout=2.0))
+            if fr["request_id"] == dl_rid:
+                if fr["kind"] == "event" and fr["event_type"] == "voice.state":
+                    dl_events.append(fr["data"])
+                elif fr["kind"] == "response":
+                    dl_resp = fr
+
+        assert dl_resp is not None and dl_resp["result"]["ready"] is True
+        assert seen_target_dirs and seen_target_dirs[0].name == wake_mod.VOSK_MODEL_NAME
+        assert any(e.get("state") == "downloading_model" for e in dl_events)
+
+        cfg_after = _assert_valid_frame(cl.call("config.get"))
+        assert cfg_after["result"]["vosk_model_ready"] is True
+
+        # 4. Continuous wake listener starts, broadcasts standby/listening/transcribing/wake_ready, stops cleanly
+        created_listeners = []
+
+        class _FakeWakeListener:
+            def __init__(self, stt_instance=None, on_text_ready=None, on_wake=None, on_transcribing=None, model_path=None, sample_rate=16000, loop=None, wake_words=None):
+                self.on_text_ready = on_text_ready
+                self.on_wake = on_wake
+                self.on_transcribing = on_transcribing
+                self.model_path = model_path
+                self.loop = loop
+                self.running = False
+                self._paused = False
+                created_listeners.append(self)
+
+            def start(self, auto_download=False, cancel_event=None):
+                assert auto_download is False
+                self.running = True
+                return True
+
+            def pause(self):
+                self._paused = True
+
+            def resume(self):
+                self._paused = False
+
+            def stop(self):
+                self.running = False
+
+        monkeypatch.setattr(wake_mod, "WakeWordListener", _FakeWakeListener)
+        svc.config.voice.stt_mode = "groq"
+
+        observed = []
+        v_rid = cl.send_request("voice.start", {"mode": "continuous"})
+        v_cont = None
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and v_cont is None:
+            fr = _assert_valid_frame(cl.read_frame(timeout=2.0))
+            if fr["kind"] == "event" and fr["event_type"] == "voice.state":
+                observed.append(fr["data"])
+            elif fr["request_id"] == v_rid and fr["kind"] == "response":
+                v_cont = fr
+
+        assert v_cont is not None
+        assert v_cont["result"]["active"] is True
+        assert v_cont["result"]["processing"] == "local"
+        assert v_cont["result"]["stt_processing"] == "cloud"
+        assert len(created_listeners) == 1
+        listener = created_listeners[0]
+
+        # Simulate wake lifecycle callbacks on listener thread
+        listener.on_wake()
+        listener.on_transcribing()
+        asyncio.run_coroutine_threadsafe(listener.on_text_ready("проверь погоду"), listener.loop).result(timeout=2.0)
+
+        # Drain unsolicited voice.state events and verify sequence
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not any(e.get("state") == "wake_ready" for e in observed):
+            fr = _assert_valid_frame(cl.read_frame(timeout=2.0))
+            if fr["kind"] == "event" and fr["event_type"] == "voice.state":
+                observed.append(fr["data"])
+
+        states = [e.get("state") for e in observed]
+        assert "standby" in states
+        assert "listening" in states
+        trans_ev = next(e for e in observed if e.get("state") == "transcribing")
+        assert trans_ev.get("processing") == "cloud"
+        wake_ev = next(e for e in observed if e.get("state") == "wake_ready")
+        assert wake_ev.get("text") == "проверь погоду"
+
+        # Stop via voice.stop
+        stop_resp = _assert_valid_frame(cl.call("voice.stop"))
+        assert stop_resp["result"]["stopped"] is True
+        assert listener.running is False
+
+        cfg_stopped = _assert_valid_frame(cl.call("config.get"))
+        assert cfg_stopped["result"]["continuous_voice_active"] is False
+
+        # Re-start and verify voice.wake_toggle(False) also stops listener
+        v_cont2 = _assert_valid_frame(cl.call("voice.start", {"mode": "continuous"}))
+        assert v_cont2["result"]["active"] is True
+        wt_off = _assert_valid_frame(cl.call("voice.wake_toggle", {"enabled": False}))
+        assert wt_off["result"]["wake_word_enabled"] is False
+        assert created_listeners[-1].running is False
+
+        # When wake_word_enabled is False, voice.start(continuous) fails with wake_disabled
+        v_dis = _assert_valid_frame(cl.call("voice.start", {"mode": "continuous"}))
+        assert v_dis["kind"] == "error"
+        assert v_dis["error"]["code"] == "wake_disabled"
+
+        # Re-enable via wake_toggle(True), start, then disable via config.update -> listener stops
+        wt_on = _assert_valid_frame(cl.call("voice.wake_toggle", {"enabled": True}))
+        assert wt_on["result"]["wake_word_enabled"] is True
+        v_cont3 = _assert_valid_frame(cl.call("voice.start", {"mode": "continuous"}))
+        assert v_cont3["result"]["active"] is True
+        cu_off = _assert_valid_frame(cl.call("config.update", {"patch": {"voice": {"wake_word_enabled": False}}}))
+        assert cu_off["result"]["config"]["voice"]["wake_word_enabled"] is False
+        assert created_listeners[-1].running is False
+
+        # Verify no duplicate voice.state frames were delivered to the model_download requester
+        # (re-enable and run one download capturing ALL frames including unsolicited)
+        wt_on2 = _assert_valid_frame(cl.call("voice.wake_toggle", {"enabled": True}))
+        assert wt_on2["result"]["wake_word_enabled"] is True
+        dl2_rid = cl.send_request("voice.model_download", {"model_id": wake_mod.VOSK_MODEL_NAME})
+        dl2_unsol = []
+        dl2_req = []
+        dl2_resp = None
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and dl2_resp is None:
+            fr = _assert_valid_frame(cl.read_frame(timeout=2.0))
+            if fr["kind"] == "event" and fr["event_type"] == "voice.state" and fr["data"].get("source") == "model_download":
+                if fr["request_id"] == dl2_rid:
+                    dl2_req.append(fr["data"])
+                elif fr["request_id"] == "__event__":
+                    dl2_unsol.append(fr["data"])
+            elif fr["request_id"] == dl2_rid and fr["kind"] == "response":
+                dl2_resp = fr
+        assert dl2_resp is not None and dl2_resp["result"]["ready"] is True
+        assert len(dl2_req) >= 1
+        assert dl2_unsol == [], f"Unexpected duplicate broadcast events for download requester: {dl2_unsol}"
+
+
+def test_brain_wake_stop_during_start_cancels_cleanly(isolated_brain_server, monkeypatch):
+    pipe_name, svc, cfg_dir = isolated_brain_server
+    from capri.voice import wake as wake_mod
+
+    model_dir = cfg_dir / "models" / wake_mod.VOSK_MODEL_NAME
+    (model_dir / "am").mkdir(parents=True, exist_ok=True)
+    (model_dir / "conf").mkdir(parents=True, exist_ok=True)
+    svc.config.voice.wake_word_enabled = True
+
+    start_entered = threading.Event()
+    stopped_flag = threading.Event()
+
+    class _SlowStartListener:
+        def __init__(self, **_kwargs):
+            self.running = False
+
+        def start(self, auto_download=False, cancel_event=None):
+            start_entered.set()
+            if cancel_event is not None:
+                cancel_event.wait(timeout=3.0)
+                if cancel_event.is_set():
+                    return False
+            self.running = True
+            return True
+
+        def stop(self):
+            stopped_flag.set()
+            self.running = False
+
+    monkeypatch.setattr(wake_mod, "WakeWordListener", _SlowStartListener)
+
+    with BrainIpcClient(pipe_name=pipe_name) as cl:
+        start_rid = cl.send_request("voice.start", {"mode": "continuous"})
+        assert start_entered.wait(timeout=2.0), "WakeWordListener.start was not entered"
+
+        # Stop while start is still loading model -> start must cancel cleanly and never leak listener
+        stop_rid = cl.send_request("voice.stop")
+        seen_start = None
+        seen_stop = None
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline and (seen_start is None or seen_stop is None):
+            fr = _assert_valid_frame(cl.read_frame(timeout=2.0))
+            if fr["request_id"] == start_rid and fr["kind"] == "error":
+                seen_start = fr
+            elif fr["request_id"] == stop_rid and fr["kind"] == "response":
+                seen_stop = fr
+
+        assert seen_stop is not None and seen_stop["result"]["stopped"] is True
+        assert seen_start is not None and seen_start["error"]["code"] == "cancelled"
+        assert svc._wake_listener is None
+        assert svc._wake_starting is False
 
 
 def test_brain_voice_start_stop_and_transcribe_roundtrip(isolated_brain_server, monkeypatch):
@@ -534,3 +751,61 @@ def test_brain_chat_send_processes_text_attachment(isolated_brain_server, monkey
         assert len(seen_prompts) == 1
         assert "SECRET_DIAG_TOKEN_42" in seen_prompts[0]
         assert "check attached file" in seen_prompts[0]
+
+
+def test_brain_session_delete_turn_and_rewind_rpc(isolated_brain_server):
+    pipe_name, svc, _cfg_dir = isolated_brain_server
+    sess = svc.agent.start_new_session(title="Turn Mutation Test")
+    t1 = svc.session_manager.add_turn(sess.id, "First Q", "First A")
+    t2 = svc.session_manager.add_turn(sess.id, "Second Q", "Second A")
+    t3 = svc.session_manager.add_turn(sess.id, "Third Q", "Third A")
+    svc.agent.resume_session(sess.id)
+
+    with BrainIpcClient(pipe_name=pipe_name) as cl:
+        # 1. Rewind non-inclusive from t2 removes t3 and reloads agent.history
+        r1 = cl.send_request("session.rewind", {"session_id": sess.id, "turn_id": t2.id, "inclusive": False})
+        f1 = _assert_valid_frame(cl.read_frame(timeout=3.0))
+        assert f1["request_id"] == r1 and f1["kind"] == "response"
+        assert f1["result"]["deleted_count"] == 1
+        assert [t["id"] for t in f1["result"]["turns"]] == [t1.id, t2.id]
+        assert [m["content"] for m in svc.agent.history[1:]] == ["First Q", "First A", "Second Q", "Second A"]
+
+        # 2. Delete t2 removes it from SQLite and agent.history
+        r2 = cl.send_request("session.delete_turn", {"session_id": sess.id, "turn_id": t2.id})
+        f2 = _assert_valid_frame(cl.read_frame(timeout=3.0))
+        assert f2["request_id"] == r2 and f2["kind"] == "response"
+        assert f2["result"]["remaining_turns"] == 1
+        assert [t["id"] for t in f2["result"]["turns"]] == [t1.id]
+        assert [m["content"] for m in svc.agent.history[1:]] == ["First Q", "First A"]
+
+        # 3. Missing turn fails cleanly with turn_not_found
+        r3 = cl.send_request("session.delete_turn", {"session_id": sess.id, "turn_id": t3.id})
+        f3 = _assert_valid_frame(cl.read_frame(timeout=3.0))
+        assert f3["request_id"] == r3 and f3["kind"] == "error"
+        assert f3["error"]["code"] == "turn_not_found"
+
+        # 4. Mutating or switching/creating/deleting sessions while streaming returns chat_busy
+        svc._active_chats["fake-stream-id"] = None  # type: ignore[assignment]
+        try:
+            for method, params in (
+                ("session.rewind", {"session_id": sess.id, "turn_id": t1.id, "inclusive": True}),
+                ("session.delete_turn", {"session_id": sess.id, "turn_id": t1.id}),
+                ("session.load", {"session_id": sess.id}),
+                ("session.create", {"title": "Blocked"}),
+                ("session.delete", {"session_id": sess.id}),
+            ):
+                rb = cl.send_request(method, params)
+                fb = _assert_valid_frame(cl.read_frame(timeout=3.0))
+                assert fb["request_id"] == rb and fb["kind"] == "error", f"{method} should fail with chat_busy"
+                assert fb["error"]["code"] == "chat_busy", f"{method} returned {fb['error']}"
+        finally:
+            svc._active_chats.pop("fake-stream-id", None)
+
+        # 5. Inclusive rewind on t1 clears session and agent.history cleanly
+        r5 = cl.send_request("session.rewind", {"session_id": sess.id, "turn_id": t1.id, "inclusive": True})
+        f5 = _assert_valid_frame(cl.read_frame(timeout=3.0))
+        assert f5["request_id"] == r5 and f5["kind"] == "response"
+        assert f5["result"]["remaining_turns"] == 0
+        assert f5["result"]["target_user_text"] == "First Q"
+        assert f5["result"]["turns"] == []
+        assert len(svc.agent.history) == 1  # system prompt only

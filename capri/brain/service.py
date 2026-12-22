@@ -14,6 +14,7 @@ import inspect
 import logging
 import os
 import threading
+import time
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -109,6 +110,14 @@ class CapriBrainService:
         self._active_chats: dict[str, tuple[str, asyncio.Task[Any], Callable[[dict[str, Any]], bool]]] = {}
         # Active voice capture tasks keyed by `client_id`: (stop_event, asyncio.Task)
         self._active_voice: dict[str, tuple[threading.Event, asyncio.Task[Any]]] = {}
+        # Active continuous Wake-Word listener (singleton across service)
+        self._wake_listener: Optional[Any] = None
+        self._wake_owner_client_id: Optional[str] = None
+        self._wake_lock = asyncio.Lock()
+        self._wake_starting = False
+        self._wake_start_cancel: Optional[threading.Event] = None
+        # Active Vosk model download: (owner_client_id, cancel_event, asyncio.Task)
+        self._active_model_download: Optional[tuple[str, threading.Event, asyncio.Task[Any]]] = None
         # Pending ASK approvals keyed by `approval_id`: (client_id, request_id, tool_name, Future)
         self._pending_approvals: dict[str, tuple[str, str, str, asyncio.Future[bool]]] = {}
         # Connected pipe client senders keyed by `client_id` for unsolicited broadcast events
@@ -118,20 +127,62 @@ class CapriBrainService:
         if hasattr(self.agent, "set_situational_context_provider"):
             self.agent.set_situational_context_provider(self.living.get_situational_summary)
         if hasattr(self.agent, "set_tts_state_callback"):
-            self.agent.set_tts_state_callback(
-                lambda active: self.broadcast_event(
+            def _on_tts_state(active: bool) -> None:
+                listener = self._wake_listener
+                if listener is not None:
+                    try:
+                        if hasattr(listener, "set_pause_reason"):
+                            listener.set_pause_reason("tts", bool(active), wait_closed=False)
+                        else:
+                            listener._paused = bool(active)
+                    except Exception:
+                        pass
+                self.broadcast_event(
                     "voice.state",
                     {"state": "speaking" if active else "idle", "source": "tts", "speaking": bool(active)},
                 )
+
+            self.agent.set_tts_state_callback(_on_tts_state)
+
+    def _stt_processing_mode(self) -> str:
+        raw = str(getattr(getattr(self.config, "voice", None), "stt_mode", "groq") or "").strip().lower()
+        return "local" if raw == "local" else "cloud"
+
+    async def _stop_wake_listener(self, *, broadcast_idle: bool = True) -> bool:
+        pending_cancel = self._wake_start_cancel
+        if pending_cancel is not None:
+            pending_cancel.set()
+        async with self._wake_lock:
+            listener = self._wake_listener
+            self._wake_listener = None
+            self._wake_owner_client_id = None
+            if listener is not None:
+                try:
+                    await asyncio.to_thread(listener.stop)
+                except Exception as exc:
+                    logger.warning("Failed to stop WakeWordListener cleanly: %s", exc)
+        if broadcast_idle:
+            self.broadcast_event(
+                "voice.state",
+                {"state": "idle", "mode": "continuous", "source": "wake", "processing": "idle"},
             )
+        return listener is not None or pending_cancel is not None
 
     def is_busy(self) -> bool:
         return self._turn_lock.locked() or bool(self._active_chats)
 
-    def broadcast_event(self, event_type: str, data: dict[str, Any]) -> int:
+    def broadcast_event(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        exclude_client_id: Optional[str] = None,
+    ) -> int:
         frame = make_event(UNSOLICITED_REQUEST_ID, event_type, data)
         delivered = 0
         for cid, sender in list(self._client_senders.items()):
+            if exclude_client_id is not None and cid == exclude_client_id:
+                continue
             try:
                 if sender(frame):
                     delivered += 1
@@ -197,6 +248,11 @@ class CapriBrainService:
             return
 
         if method == "shutdown":
+            if self._wake_listener is not None or self._wake_starting:
+                await self._stop_wake_listener(broadcast_idle=False)
+            dl = self._active_model_download
+            if dl is not None:
+                dl[1].set()
             if hasattr(self.agent, "stop_speaking"):
                 self.agent.stop_speaking()
             send_fn(make_response(request_id, {"shutting_down": True}))
@@ -205,7 +261,7 @@ class CapriBrainService:
             return
 
         if method == "chat.send":
-            if self._turn_lock.locked() or self._active_chats:
+            if self.is_busy():
                 send_fn(
                     make_error(
                         request_id,
@@ -274,12 +330,18 @@ class CapriBrainService:
             return
 
         if method == "session.create":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
             title = params.get("title")
             sess = self.agent.start_new_session(title=title)
             send_fn(make_response(request_id, {"session": asdict(sess)}))
             return
 
         if method == "session.load":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
             sid = params["session_id"]
             sess = self.session_manager.get_session(sid)
             if sess is None or getattr(sess, "is_deleted", False):
@@ -302,6 +364,9 @@ class CapriBrainService:
             return
 
         if method == "session.delete":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
             sid = params["session_id"]
             was_current = sid == self.agent.current_session_id
             deleted = bool(self.session_manager.soft_delete_session(sid))
@@ -322,13 +387,59 @@ class CapriBrainService:
             )
             return
 
+        if method == "session.delete_turn":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
+            sid = params["session_id"]
+            tid = params["turn_id"]
+            res = self.session_manager.delete_turn_in_session(sid, tid)
+            if res is None:
+                send_fn(make_error(request_id, "turn_not_found", f"Turn '{tid}' not found in session '{sid}'"))
+                return
+            if sid == self.agent.current_session_id:
+                self.agent.resume_session(sid)
+            sess = self.session_manager.get_session(sid)
+            turns = self.session_manager.get_turns(sid)
+            res["session"] = asdict(sess) if sess else None
+            res["turns"] = [asdict(t) for t in turns]
+            send_fn(make_response(request_id, res))
+            return
+
+        if method == "session.rewind":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
+            sid = params["session_id"]
+            tid = params["turn_id"]
+            inclusive = bool(params.get("inclusive", True))
+            res = self.session_manager.rewind_session(sid, tid, inclusive=inclusive)
+            if res is None:
+                send_fn(make_error(request_id, "turn_not_found", f"Turn '{tid}' not found in session '{sid}'"))
+                return
+            if sid == self.agent.current_session_id:
+                self.agent.resume_session(sid)
+            sess = self.session_manager.get_session(sid)
+            turns = self.session_manager.get_turns(sid)
+            res["session"] = asdict(sess) if sess else None
+            res["turns"] = [asdict(t) for t in turns]
+            send_fn(make_response(request_id, res))
+            return
+
         if method == "config.get":
+            from ..voice import wake as wake_mod
+
+            model_dir = self._cfg_dir / "models" / wake_mod.VOSK_MODEL_NAME
             send_fn(
                 make_response(
                     request_id,
                     {
                         "config": scrub_config_secrets(self.config.model_dump()),
                         "providers": list(PROVIDER_DEFAULTS.keys()),
+                        "vosk_model_ready": bool(wake_mod.is_vosk_model_ready(model_dir)),
+                        "continuous_voice_active": bool(
+                            self._wake_listener is not None and getattr(self._wake_listener, "running", False)
+                        ),
                     },
                 )
             )
@@ -372,6 +483,10 @@ class CapriBrainService:
 
             self.config = new_cfg
             self.agent.reload_config(new_cfg)
+            if not getattr(new_cfg.voice, "wake_word_enabled", True) and (
+                self._wake_listener is not None or self._wake_starting
+            ):
+                await self._stop_wake_listener(broadcast_idle=True)
             send_fn(make_response(request_id, {"config": scrub_config_secrets(self.config.model_dump())}))
             return
 
@@ -396,16 +511,233 @@ class CapriBrainService:
 
         if method == "voice.start":
             mode = str(params.get("mode", "ptt"))
-            if mode != "ptt":
+            if mode == "continuous":
+                from ..voice import wake as wake_mod
+                from ..voice.stt import SpeechRecognizer
+
+                if self._active_voice:
+                    send_fn(
+                        make_error(
+                            request_id,
+                            "voice_busy",
+                            "Push-to-Talk voice capture is currently active",
+                            retryable=True,
+                        )
+                    )
+                    return
+
+                if not getattr(getattr(self.config, "voice", None), "wake_word_enabled", True):
+                    send_fn(
+                        make_error(
+                            request_id,
+                            "wake_disabled",
+                            "Wake-Word is disabled in settings",
+                            retryable=False,
+                        )
+                    )
+                    return
+
+                if self._wake_starting:
+                    send_fn(
+                        make_error(
+                            request_id,
+                            "voice_already_running",
+                            "Continuous voice listener is already starting",
+                            retryable=True,
+                        )
+                    )
+                    return
+
+                async with self._wake_lock:
+                    if self._wake_listener is not None and getattr(self._wake_listener, "running", False):
+                        send_fn(
+                            make_response(
+                                request_id,
+                                {
+                                    "mode": "continuous",
+                                    "active": True,
+                                    "already_running": True,
+                                    "processing": "local",
+                                    "stt_processing": self._stt_processing_mode(),
+                                },
+                            )
+                        )
+                        return
+
+                    if not getattr(getattr(self.config, "voice", None), "wake_word_enabled", True):
+                        send_fn(
+                            make_error(
+                                request_id,
+                                "wake_disabled",
+                                "Wake-Word is disabled in settings",
+                                retryable=False,
+                            )
+                        )
+                        return
+
+                    model_dir = (self._cfg_dir / "models" / wake_mod.VOSK_MODEL_NAME).resolve()
+                    if not wake_mod.is_vosk_model_ready(model_dir):
+                        send_fn(
+                            make_error(
+                                request_id,
+                                "vosk_model_missing",
+                                "Offline Vosk wake-word model is not installed. Download it first via voice.model_download.",
+                                retryable=False,
+                            )
+                        )
+                        return
+
+                    loop = asyncio.get_running_loop()
+                    stt = SpeechRecognizer(self.config.voice)
+                    start_cancel = threading.Event()
+                    self._wake_starting = True
+                    self._wake_start_cancel = start_cancel
+                    self._wake_owner_client_id = client_id
+                    listener_ref: list[Any] = [None]
+
+                    def _emit_listening() -> None:
+                        active_l = listener_ref[0]
+                        if active_l is None:
+                            return
+                        if not (
+                            self._wake_listener is active_l
+                            or (self._wake_starting and not start_cancel.is_set())
+                        ) or not getattr(active_l, "running", False):
+                            return
+                        self.living.emit_avatar_state("listening", text=None)
+                        self.broadcast_event(
+                            "voice.state",
+                            {"state": "listening", "mode": "continuous", "source": "wake", "processing": "local"},
+                        )
+
+                    def _emit_transcribing() -> None:
+                        active_l = listener_ref[0]
+                        if active_l is None:
+                            return
+                        if not (
+                            self._wake_listener is active_l
+                            or (self._wake_starting and not start_cancel.is_set())
+                        ) or not getattr(active_l, "running", False):
+                            return
+                        self.broadcast_event(
+                            "voice.state",
+                            {
+                                "state": "transcribing",
+                                "mode": "continuous",
+                                "source": "wake",
+                                "processing": self._stt_processing_mode(),
+                            },
+                        )
+
+                    async def _on_wake_text(text: str) -> None:
+                        active_l = listener_ref[0]
+                        if active_l is None or self._wake_listener is not active_l or not getattr(active_l, "running", False):
+                            return
+                        cleaned = (text or "").strip()
+                        if cleaned:
+                            self.broadcast_event(
+                                "voice.state",
+                                {
+                                    "state": "wake_ready",
+                                    "mode": "continuous",
+                                    "source": "wake",
+                                    "processing": self._stt_processing_mode(),
+                                    "text": cleaned,
+                                },
+                            )
+                        if self._wake_listener is active_l and getattr(active_l, "running", False):
+                            self.broadcast_event(
+                                "voice.state",
+                                {"state": "standby", "mode": "continuous", "source": "wake", "processing": "local"},
+                            )
+
+                    def _safe_schedule(fn: Callable[[], None]) -> None:
+                        try:
+                            loop.call_soon_threadsafe(fn)
+                        except RuntimeError:
+                            pass
+
+                    listener = wake_mod.WakeWordListener(
+                        stt_instance=stt,
+                        on_text_ready=_on_wake_text,
+                        on_wake=lambda: _safe_schedule(_emit_listening),
+                        on_transcribing=lambda: _safe_schedule(_emit_transcribing),
+                        model_path=model_dir,
+                        loop=loop,
+                        wake_words=list(getattr(self.config.voice, "wake_words", []) or []),
+                    )
+                    listener_ref[0] = listener
+                    try:
+                        started = await asyncio.to_thread(
+                            listener.start, auto_download=False, cancel_event=start_cancel
+                        )
+                        if start_cancel.is_set() or client_id not in self._client_senders:
+                            if started:
+                                try:
+                                    await asyncio.to_thread(listener.stop)
+                                except Exception:
+                                    pass
+                            send_fn(
+                                make_error(
+                                    request_id,
+                                    "cancelled",
+                                    "Continuous voice start was cancelled",
+                                    retryable=True,
+                                )
+                            )
+                            return
+
+                        if not started:
+                            send_fn(
+                                make_error(
+                                    request_id,
+                                    "wake_start_failed",
+                                    "Failed to start offline wake-word listener (check vosk installation and audio input device).",
+                                    retryable=True,
+                                )
+                            )
+                            return
+
+                        self._wake_listener = listener
+                        self._wake_owner_client_id = client_id
+                        if self._active_voice and hasattr(listener, "set_pause_reason"):
+                            for ptt_cid in list(self._active_voice.keys()):
+                                listener.set_pause_reason(f"ptt:{ptt_cid}", True, False)
+                    finally:
+                        self._wake_starting = False
+                        if self._wake_listener is None and self._wake_owner_client_id == client_id:
+                            self._wake_owner_client_id = None
+                        if self._wake_start_cancel is start_cancel:
+                            self._wake_start_cancel = None
+
+                self.broadcast_event(
+                    "voice.state",
+                    {"state": "standby", "mode": "continuous", "source": "wake", "processing": "local"},
+                )
                 send_fn(
-                    make_error(
+                    make_response(
                         request_id,
-                        "not_implemented",
-                        "Continuous voice listening is not implemented yet; use mode='ptt'",
-                        retryable=False,
+                        {
+                            "mode": "continuous",
+                            "active": True,
+                            "processing": "local",
+                            "stt_processing": self._stt_processing_mode(),
+                        },
                     )
                 )
                 return
+
+            if self._wake_starting:
+                send_fn(
+                    make_error(
+                        request_id,
+                        "voice_busy",
+                        "Continuous voice listener is currently starting",
+                        retryable=True,
+                    )
+                )
+                return
+
             if client_id in self._active_voice:
                 send_fn(
                     make_error(
@@ -435,6 +767,8 @@ class CapriBrainService:
             if active is not None:
                 stop_ev, _vtask = active
                 stop_ev.set()
+            if (self._wake_listener is not None or self._wake_starting) and self._wake_owner_client_id in (None, client_id):
+                await self._stop_wake_listener(broadcast_idle=True)
             if hasattr(self.agent, "stop_speaking"):
                 self.agent.stop_speaking(notify_idle=True)
             elif getattr(self.agent, "tts", None) is not None:
@@ -446,18 +780,60 @@ class CapriBrainService:
             enabled = bool(params["enabled"])
             self.config.voice.wake_word_enabled = enabled
             save_config(self.config, self._config_file_path())
+            if not enabled and (self._wake_listener is not None or self._wake_starting):
+                await self._stop_wake_listener(broadcast_idle=True)
             send_fn(make_response(request_id, {"wake_word_enabled": enabled}))
             return
 
         if method == "voice.model_download":
-            send_fn(
-                make_error(
-                    request_id,
-                    "not_implemented",
-                    "Headless Brain Vosk model downloader is not implemented yet in Phase 1",
-                    retryable=False,
+            from ..voice import wake as wake_mod
+
+            model_id = str(params.get("model_id") or wake_mod.VOSK_MODEL_NAME).strip()
+            spec = wake_mod.SUPPORTED_VOSK_MODELS.get(model_id)
+            if spec is None:
+                send_fn(
+                    make_error(
+                        request_id,
+                        "unknown_model",
+                        f"Unsupported Vosk model '{model_id}'",
+                        retryable=False,
+                    )
                 )
+                return
+
+            if self._active_model_download is not None and not self._active_model_download[2].done():
+                send_fn(
+                    make_error(
+                        request_id,
+                        "download_in_progress",
+                        "Model download is already running",
+                        retryable=True,
+                    )
+                )
+                return
+
+            cfg_root = self._cfg_dir.resolve()
+            dest_dir = (cfg_root / "models" / model_id).resolve()
+            try:
+                dest_dir.relative_to(cfg_root)
+            except ValueError:
+                send_fn(make_error(request_id, "invalid_params", "Invalid model destination path", retryable=False))
+                return
+
+            cancel_ev = threading.Event()
+            task = asyncio.create_task(
+                self._run_model_download(
+                    client_id=client_id,
+                    request_id=request_id,
+                    model_id=model_id,
+                    dest_dir=dest_dir,
+                    spec=spec,
+                    cancel_ev=cancel_ev,
+                    send_fn=send_fn,
+                ),
+                name=f"capri-vosk-dl-{request_id[:8]}",
             )
+            self._active_model_download = (client_id, cancel_ev, task)
             return
 
         if method == "command.run":
@@ -746,6 +1122,8 @@ class CapriBrainService:
             finally:
                 self._pending_approvals.pop(approval_id, None)
 
+        turn_session_id = ""
+        prev_turn_id: Optional[str] = None
         async with self._turn_lock:
             avatar_turn_active = False
             speaking_emitted = False
@@ -763,6 +1141,10 @@ class CapriBrainService:
                     cur_sess = self.session_manager.get_session(cur_sid) if cur_sid else None
                     if cur_sess is None or getattr(cur_sess, "is_deleted", False):
                         self.agent.start_new_session()
+
+                turn_session_id = str(getattr(self.agent, "current_session_id", "") or "")
+                prev_turn = self.session_manager.get_latest_turn(turn_session_id) if turn_session_id else None
+                prev_turn_id = prev_turn.id if prev_turn is not None else None
 
                 avatar_turn_active = True
                 init_mood = str(getattr(getattr(self.agent, "emotions", None), "mood", "neutral") or "neutral")
@@ -829,7 +1211,10 @@ class CapriBrainService:
                                     stream_mood = str(
                                         getattr(getattr(self.agent, "emotions", None), "mood", "neutral") or "neutral"
                                     )
-                                    self.living.emit_avatar_state("speaking", text=None, metadata={"mood": stream_mood})
+                                    # When TTS is enabled, wait for real audio playback in tts.py to emit "speaking"
+                                    # so the avatar mouth never flaps silently while tokens are still streaming.
+                                    stream_state = "thinking" if speak_enabled else "speaking"
+                                    self.living.emit_avatar_state(stream_state, text=None, metadata={"mood": stream_mood})
                                 send_fn(make_event(request_id, "chat.delta", {"text": chunk}))
                     elif ev.type in ("tool_start", "tool_result"):
                         send_fn(
@@ -863,37 +1248,51 @@ class CapriBrainService:
                         )
                         self.living.emit_avatar_state("idle", text=None, metadata={"mood": final_mood})
 
+        effective_sid = turn_session_id or str(getattr(self.agent, "current_session_id", "") or "")
+        latest_turn = (
+            self.session_manager.get_latest_turn(effective_sid)
+            if effective_sid
+            else None
+        )
+        new_turn = (
+            latest_turn
+            if (latest_turn is not None and latest_turn.id != prev_turn_id)
+            else None
+        )
+
         if cancelled or getattr(self.agent, "_abort_requested", False):
-            send_fn(make_event(request_id, "chat.cancelled", {"reason": "cancelled"}))
-            send_fn(
-                make_response(
-                    request_id,
-                    {
-                        "session_id": self.agent.current_session_id,
-                        "status": "cancelled",
-                        "text": final_text,
-                    },
-                )
-            )
+            cancel_event_data: dict[str, Any] = {"reason": "cancelled"}
+            cancel_resp_payload: dict[str, Any] = {
+                "session_id": effective_sid,
+                "status": "cancelled",
+                "text": final_text,
+            }
+            if new_turn is not None:
+                cancel_event_data["turn_id"] = new_turn.id
+                cancel_event_data["sequence"] = new_turn.sequence
+                cancel_resp_payload["turn_id"] = new_turn.id
+                cancel_resp_payload["sequence"] = new_turn.sequence
+            send_fn(make_event(request_id, "chat.cancelled", cancel_event_data))
+            send_fn(make_response(request_id, cancel_resp_payload))
             return
 
-        send_fn(
-            make_event(
-                request_id,
-                "chat.done",
-                {"session_id": self.agent.current_session_id, "text": final_text},
-            )
-        )
-        send_fn(
-            make_response(
-                request_id,
-                {
-                    "session_id": self.agent.current_session_id,
-                    "status": "completed",
-                    "text": final_text,
-                },
-            )
-        )
+        done_payload: dict[str, Any] = {
+            "session_id": effective_sid,
+            "text": final_text,
+        }
+        resp_payload: dict[str, Any] = {
+            "session_id": effective_sid,
+            "status": "completed",
+            "text": final_text,
+        }
+        if new_turn is not None:
+            done_payload["turn_id"] = new_turn.id
+            done_payload["sequence"] = new_turn.sequence
+            resp_payload["turn_id"] = new_turn.id
+            resp_payload["sequence"] = new_turn.sequence
+
+        send_fn(make_event(request_id, "chat.done", done_payload))
+        send_fn(make_response(request_id, resp_payload))
 
     def _resolve_approval(
         self,
@@ -975,6 +1374,135 @@ class CapriBrainService:
             except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
                 pass
 
+        # 4. Stop continuous wake listener / model download owned by this client
+        if (self._wake_listener is not None or self._wake_starting) and self._wake_owner_client_id in (None, client_id):
+            await self._stop_wake_listener(broadcast_idle=True)
+        dl = self._active_model_download
+        if dl is not None and dl[0] == client_id:
+            _dl_cid, dl_cancel_ev, dl_task = dl
+            dl_cancel_ev.set()
+            if not dl_task.done():
+                dl_task.cancel()
+            try:
+                await asyncio.wait_for(asyncio.shield(dl_task), timeout=2.0)
+            except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                pass
+
+    async def _run_model_download(
+        self,
+        *,
+        client_id: str,
+        request_id: str,
+        model_id: str,
+        dest_dir: Path,
+        spec: dict[str, Any],
+        cancel_ev: threading.Event,
+        send_fn: Callable[[dict[str, Any]], bool],
+    ) -> None:
+        from ..voice import wake as wake_mod
+
+        loop = asyncio.get_running_loop()
+        last_ts = 0.0
+        last_pct = -1
+
+        def _emit_progress(dl_bytes: int, total_bytes: int) -> None:
+            nonlocal last_ts, last_pct
+            now = time.monotonic()
+            total = max(int(total_bytes), 1)
+            pct = min(100, int((int(dl_bytes) * 100) / total))
+            if pct < 100 and last_pct >= 0 and (now - last_ts) < 0.2 and (pct - last_pct) < 5:
+                return
+            last_ts = now
+            last_pct = pct
+            payload = {
+                "state": "downloading_model",
+                "source": "model_download",
+                "model_id": model_id,
+                "downloaded_bytes": int(dl_bytes),
+                "total_bytes": int(total_bytes),
+                "percent": pct,
+            }
+
+            def _send() -> None:
+                send_fn(make_event(request_id, "voice.state", payload))
+                self.broadcast_event("voice.state", payload, exclude_client_id=client_id)
+
+            try:
+                loop.call_soon_threadsafe(_send)
+            except RuntimeError:
+                pass
+
+        try:
+            _emit_progress(0, int(spec.get("archive_bytes", wake_mod.VOSK_MODEL_ARCHIVE_BYTES)))
+            ok, status = await asyncio.to_thread(
+                wake_mod.download_vosk_model,
+                target_dir=dest_dir,
+                progress_cb=_emit_progress,
+                cancel_event=cancel_ev,
+                url=str(spec["url"]),
+                expected_sha256=str(spec["sha256"]),
+            )
+            if ok:
+                ready_payload = {
+                    "state": "idle",
+                    "source": "model_download",
+                    "model_id": model_id,
+                    "vosk_model_ready": True,
+                }
+                send_fn(make_event(request_id, "voice.state", ready_payload))
+                self.broadcast_event("voice.state", ready_payload, exclude_client_id=client_id)
+                send_fn(
+                    make_response(
+                        request_id,
+                        {
+                            "model_id": model_id,
+                            "status": status,
+                            "ready": True,
+                            "path": str(dest_dir),
+                        },
+                    )
+                )
+            else:
+                err_payload = {
+                    "state": "error",
+                    "source": "model_download",
+                    "model_id": model_id,
+                    "message": status,
+                }
+                send_fn(make_event(request_id, "voice.state", err_payload))
+                self.broadcast_event("voice.state", err_payload, exclude_client_id=client_id)
+                non_retryable = status in (
+                    "checksum_mismatch",
+                    "insecure_url",
+                    "insecure_redirect",
+                    "missing_checksum",
+                    "archive_too_large",
+                )
+                send_fn(
+                    make_error(
+                        request_id,
+                        "model_download_failed",
+                        f"Vosk model download failed: {status}",
+                        retryable=not non_retryable,
+                    )
+                )
+        except asyncio.CancelledError:
+            cancel_ev.set()
+            send_fn(make_error(request_id, "model_download_failed", "Vosk model download failed: cancelled", retryable=True))
+        except Exception as exc:
+            logger.exception("Vosk model download failed (%s): %s", request_id, exc)
+            err_payload = {
+                "state": "error",
+                "source": "model_download",
+                "model_id": model_id,
+                "message": str(exc),
+            }
+            send_fn(make_event(request_id, "voice.state", err_payload))
+            send_fn(make_error(request_id, "model_download_failed", str(exc), retryable=True))
+        finally:
+            if self._active_model_download is not None and self._active_model_download[1] is cancel_ev:
+                self._active_model_download = None
+
     async def _run_voice_capture(
         self,
         *,
@@ -984,9 +1512,25 @@ class CapriBrainService:
         stop_ev: threading.Event,
         send_fn: Callable[[dict[str, Any]], bool],
     ) -> None:
+        paused_wake_listener: Optional[Any] = None
+        ptt_reason = f"ptt:{client_id}"
         try:
+            wl = self._wake_listener
+            if wl is not None and getattr(wl, "running", False):
+                if hasattr(wl, "set_pause_reason"):
+                    await asyncio.to_thread(wl.set_pause_reason, ptt_reason, True, True)
+                else:
+                    await asyncio.to_thread(wl.pause)
+                paused_wake_listener = wl
+
             self.living.emit_avatar_state("listening", text=None)
-            send_fn(make_event(request_id, "voice.state", {"state": "listening", "mode": mode}))
+            send_fn(
+                make_event(
+                    request_id,
+                    "voice.state",
+                    {"state": "listening", "mode": mode, "source": "ptt", "processing": "local"},
+                )
+            )
             from ..voice.stt import SpeechRecognizer
 
             stt = SpeechRecognizer(self.config.voice)
@@ -998,7 +1542,13 @@ class CapriBrainService:
             )
 
             if audio is None or len(audio) == 0:
-                send_fn(make_event(request_id, "voice.state", {"state": "idle", "mode": mode}))
+                send_fn(
+                    make_event(
+                        request_id,
+                        "voice.state",
+                        {"state": "idle", "mode": mode, "source": "ptt", "processing": "idle"},
+                    )
+                )
                 send_fn(
                     make_response(
                         request_id,
@@ -1007,9 +1557,26 @@ class CapriBrainService:
                 )
                 return
 
-            send_fn(make_event(request_id, "voice.state", {"state": "transcribing", "mode": mode}))
+            send_fn(
+                make_event(
+                    request_id,
+                    "voice.state",
+                    {
+                        "state": "transcribing",
+                        "mode": mode,
+                        "source": "ptt",
+                        "processing": self._stt_processing_mode(),
+                    },
+                )
+            )
             text = await stt.transcribe_audio_array(audio)
-            send_fn(make_event(request_id, "voice.state", {"state": "idle", "mode": mode}))
+            send_fn(
+                make_event(
+                    request_id,
+                    "voice.state",
+                    {"state": "idle", "mode": mode, "source": "ptt", "processing": "idle"},
+                )
+            )
             send_fn(
                 make_response(
                     request_id,
@@ -1017,12 +1584,27 @@ class CapriBrainService:
                 )
             )
         except asyncio.CancelledError:
-            send_fn(make_event(request_id, "voice.state", {"state": "idle", "mode": mode}))
+            send_fn(
+                make_event(
+                    request_id,
+                    "voice.state",
+                    {"state": "idle", "mode": mode, "source": "ptt", "processing": "idle"},
+                )
+            )
             send_fn(make_response(request_id, {"text": "", "cancelled": True, "mode": mode}))
         except Exception as exc:
             logger.exception("Voice capture failed (%s): %s", request_id, exc)
-            send_fn(make_event(request_id, "voice.state", {"state": "error", "message": str(exc)}))
+            send_fn(make_event(request_id, "voice.state", {"state": "error", "source": "ptt", "message": str(exc)}))
             send_fn(make_error(request_id, "voice_capture_failed", str(exc), retryable=True))
         finally:
+            target_wl = paused_wake_listener or self._wake_listener
+            if target_wl is not None:
+                try:
+                    if hasattr(target_wl, "set_pause_reason"):
+                        target_wl.set_pause_reason(ptt_reason, False, False)
+                    elif paused_wake_listener is not None:
+                        target_wl.resume()
+                except Exception:
+                    pass
             self.living.emit_avatar_state("idle", text=None)
             self._active_voice.pop(client_id, None)

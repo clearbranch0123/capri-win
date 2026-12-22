@@ -5,7 +5,6 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from PySide6.QtWidgets import QApplication
 from capri.core.config import AppConfig
 from capri.core.context import ContextStore
 from capri.core.emotions import EmotionEngine
@@ -18,7 +17,6 @@ from capri.tools.initiative import (
     set_shared_initiative_engine,
 )
 from capri.core.agent import CapriAgent
-from capri.ui.cyberdeck import CapriCyberdeckWindow
 
 
 @pytest.fixture
@@ -240,44 +238,3 @@ async def test_initiative_tools(tmp_path, monkeypatch):
     status_card = await get_initiative_status()
     assert "ДВИЖОК ИНИЦИАТИВЫ CAPRI" in status_card
     assert "PROACTIVE" in status_card
-
-
-def test_cyberdeck_initiative_commands_and_tick(tmp_path, monkeypatch):
-    app = QApplication.instance() or QApplication([])
-    test_file = tmp_path / "deck_initiative.json"
-    monkeypatch.setattr("capri.core.initiative.INITIATIVE_FILE", test_file)
-
-    cfg = AppConfig()
-    cfg.voice.wake_word_enabled = False
-    cfg.voice.tts_enabled = False
-    cfg.ui.avatar_enabled = False
-
-    with patch("capri.ui.cyberdeck.notify_avatar", return_value=True), patch("capri.ui.cyberdeck.save_config", return_value=True):
-        deck = CapriCyberdeckWindow(config=cfg)
-        deck.agent.initiative_engine = InitiativeEngine(test_file)
-
-        # 1. /initiative (статус)
-        deck._handle_command("/initiative")
-
-        # 2. /initiative level subtle
-        deck._handle_command("/initiative level subtle")
-        assert deck.agent.initiative_engine.settings.level == "subtle"
-
-        # 3. /initiative cooldown 15
-        deck._handle_command("/initiative cooldown 15")
-        assert deck.agent.initiative_engine.settings.cooldown_seconds == 900
-
-        # 4. /initiative off
-        deck._handle_command("/initiative off")
-        assert deck.agent.initiative_engine.settings.enabled is False
-
-        # 5. /initiative on
-        deck._handle_command("/initiative on")
-        assert deck.agent.initiative_engine.settings.enabled is True
-
-        # 6. /initiative trigger (принудительное срабатывание)
-        deck._handle_command("/initiative trigger")
-        # Проверяем, что в истории появилась инициатива
-        assert len(deck.agent.initiative_engine.history) >= 1
-
-        deck.close()

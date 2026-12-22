@@ -475,6 +475,12 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public Task<BrainResponse> DeleteSessionAsync(string sessionId, CancellationToken ct = default) =>
         CallAsync("session.delete", new { session_id = sessionId }, ct: ct);
 
+    public Task<BrainResponse> DeleteTurnAsync(string sessionId, string turnId, CancellationToken ct = default) =>
+        CallAsync("session.delete_turn", new { session_id = sessionId, turn_id = turnId }, ct: ct);
+
+    public Task<BrainResponse> RewindSessionAsync(string sessionId, string turnId, bool inclusive = true, CancellationToken ct = default) =>
+        CallAsync("session.rewind", new { session_id = sessionId, turn_id = turnId, inclusive }, ct: ct);
+
     public Task<BrainResponse> GetConfigAsync(CancellationToken ct = default) =>
         CallAsync("config.get", ct: ct);
 
@@ -519,6 +525,21 @@ public sealed class BrainIpcClient : IAsyncDisposable
 
     public Task<BrainResponse> ToggleWakeWordAsync(bool enabled, CancellationToken ct = default) =>
         CallAsync("voice.wake_toggle", new { enabled }, timeoutMs: 5000, ct: ct);
+
+    public Task<BrainResponse> DownloadVoiceModelAsync(
+        string? modelId = null,
+        Action<BrainEvent>? onEvent = null,
+        CancellationToken ct = default)
+    {
+        object? p = string.IsNullOrWhiteSpace(modelId) ? null : new { model_id = modelId.Trim() };
+        return CallAsync(
+            "voice.model_download",
+            p,
+            timeoutMs: 300_000,
+            onEvent: onEvent,
+            isStreaming: true,
+            ct: ct);
+    }
 
     public Task<BrainResponse> GetMemorySnapshotAsync(CancellationToken ct = default) =>
         CallAsync("memory.snapshot", ct: ct);

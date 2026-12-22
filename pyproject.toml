@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capri-win"
-version = "0.4.2"
+version = "0.5.0"
 description = "Cyberpunk AI Companion for Windows 11 (.NET 10 WPF Desktop Host, Zero-Qt Brain, Native Rust Win32 Avatar)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,7 +12,7 @@ license = "MIT"
 authors = [
     { name = "Capri Project Contributors" }
 ]
-keywords = ["cyberpunk", "ai", "assistant", "companion", "windows", "windows11", "pyside6", "desktop-pet"]
+keywords = ["cyberpunk", "ai", "assistant", "companion", "windows", "windows11", "wpf", "rust", "desktop-pet"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: End Users/Desktop",
@@ -32,7 +32,6 @@ dependencies = [
     "pillow>=10.0.0",
     "pycaw>=20240210",
     "pydantic>=2.0.0",
-    "pyside6>=6.6.0",
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0.0",
     "rich>=13.0.0",
@@ -86,8 +85,6 @@ build = [
 [project.scripts]
 capri = "capri.cli:cli_main"
 capri-brain = "capri.brain.server:main"
-capri-deck = "capri.ui.cyberdeck:launch_cyberdeck"
-capri-avatar = "capri.ui.overlay:launch_avatar"
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -106,10 +103,5 @@ include = ["capri*"]
     "assets/capri_reset_*.png",
     "assets/capri_voice_clean.wav",
     "assets/capri_voice_reference.wav",
-    "assets/sprites/*",
     "assets/sprites_v2/*",
-    "assets/3d/qml/*",
-    "assets/3d/qml/maps/*",
-    "assets/3d/qml/meshes/*",
-    "assets/3d/textures/*",
 ]

@@ -25,7 +25,7 @@ public partial class App : System.Windows.Application
                 .FirstOrDefault()?.InformationalVersion;
             var ver = !string.IsNullOrWhiteSpace(info)
                 ? info.Split('+')[0]
-                : (asm.GetName().Version?.ToString(3) ?? "0.4.2");
+                : (asm.GetName().Version?.ToString(3) ?? "0.5.0");
             return $"capri-desktop {ver}";
         }
     }
@@ -537,6 +537,11 @@ public partial class App : System.Windows.Application
                     _mainWindow?.SetBackgroundSpeechActive(speaking);
                     _quickAskWindow?.SetBackgroundSpeechActive(speaking);
                 });
+            }
+            else if (ev.Data.ValueKind == JsonValueKind.Object)
+            {
+                var payload = ev.Data.Clone();
+                Dispatcher.InvokeAsync(() => _mainWindow?.HandleVoiceStateEvent(payload));
             }
             return;
         }

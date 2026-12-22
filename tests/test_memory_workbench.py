@@ -6,7 +6,6 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from PySide6.QtWidgets import QApplication
 from capri.core.config import AppConfig
 from capri.core.memory import MemoryStore, MemoryEntry, CATEGORIES, CATEGORY_LABELS
 from capri.tools.memory import (
@@ -20,7 +19,6 @@ from capri.tools.memory import (
     set_shared_memory_store,
 )
 from capri.core.agent import CapriAgent
-from capri.ui.cyberdeck import CapriCyberdeckWindow, CapriMemoryWorkbenchDialog, CapriMemoryEditDialog
 
 
 @pytest.fixture
@@ -217,58 +215,3 @@ def test_agent_memory_store_integration(tmp_path, monkeypatch):
     full_prompt = agent._build_full_prompt()
     assert "ДОЛГОВРЕМЕННАЯ ПАМЯТЬ" in full_prompt
     assert "Relic Engram" in full_prompt
-
-
-def test_cyberdeck_memory_workbench_commands(tmp_path, monkeypatch):
-    app = QApplication.instance() or QApplication([])
-    test_file = tmp_path / "deck_wb_memory.json"
-    monkeypatch.setattr("capri.core.memory.MEMORY_FILE", test_file)
-
-    cfg = AppConfig()
-    cfg.voice.wake_word_enabled = False
-    cfg.ui.avatar_enabled = False
-
-    with patch("capri.ui.cyberdeck.notify_avatar", return_value=True), patch("capri.ui.cyberdeck.save_config", return_value=True):
-        deck = CapriCyberdeckWindow(config=cfg)
-        deck.agent.memory_store = MemoryStore(test_file)
-
-        # 1. /memory (карточка дашборда)
-        deck._handle_command("/memory")
-
-        # 2. /memory add
-        deck.agent.memory_store.add_or_update("stack", "Python, PySide6, SQLite", category="preferences", importance=5, tags=["dev"])
-        assert "stack" in deck.agent.memory_store.entries
-        assert deck.agent.memory_store.entries["stack"].fact == "Python, PySide6, SQLite"
-
-        # 3. /memory edit - должен сохранить категорию, приоритет и теги!
-        deck._handle_command("/memory edit stack Python 3.12, PySide6, SQLite")
-        updated_e = deck.agent.memory_store.entries["stack"]
-        assert updated_e.fact == "Python 3.12, PySide6, SQLite"
-        assert updated_e.category == "preferences"
-        assert updated_e.importance == 5
-        assert updated_e.tags == ["dev"]
-
-        # 4. /memory search
-        deck._handle_command("/memory search sqlite")
-
-        # 5. /memory cat
-        deck._handle_command("/memory cat general")
-
-        # 6. /forget
-        deck._handle_command("/forget stack")
-        assert "stack" not in deck.agent.memory_store.entries
-
-        # 7. /memory export (изолируем в tmp_path и CAPRI_CONFIG_DIR)
-        import os
-        with patch("pathlib.Path.home", return_value=tmp_path), patch.dict(
-            os.environ, {"CAPRI_CONFIG_DIR": str(tmp_path / "AppData" / "Roaming" / "Capri")}, clear=False
-        ):
-            deck._handle_command("/memory export")
-            export_files = list((tmp_path / "AppData" / "Roaming" / "Capri" / "backups").glob("memory_export_*.json"))
-            assert len(export_files) == 1
-
-        # 8. /memory clear
-        deck._handle_command("/memory clear")
-        assert len(deck.agent.memory_store.entries) == 0
-
-        deck.close()

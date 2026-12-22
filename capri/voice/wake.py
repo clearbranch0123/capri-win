@@ -14,10 +14,11 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Callable, Optional, List
+from typing import Any, Callable, Optional, List
 
 import numpy as np
 try:
@@ -58,6 +59,27 @@ VOSK_MODEL_NAME = "vosk-model-small-ru-0.22"
 VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
 VOSK_MODEL_SHA256 = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
 VOSK_MODEL_ARCHIVE_BYTES = 46_236_750
+
+_ORIG_URLOPEN = urllib.request.urlopen
+
+
+class _InsecureRedirectError(ValueError):
+    """Raised when an HTTPS download attempts to redirect over plain HTTP."""
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlparse(newurl).scheme.lower() != "https":
+            raise _InsecureRedirectError(f"Insecure redirect blocked: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+SUPPORTED_VOSK_MODELS: dict[str, dict[str, Any]] = {
+    VOSK_MODEL_NAME: {
+        "url": VOSK_MODEL_URL,
+        "sha256": VOSK_MODEL_SHA256,
+        "archive_bytes": VOSK_MODEL_ARCHIVE_BYTES,
+    }
+}
 
 
 def get_vosk_model_dir() -> Path:
@@ -120,6 +142,14 @@ def download_vosk_model(
             progress_cb(VOSK_MODEL_ARCHIVE_BYTES, VOSK_MODEL_ARCHIVE_BYTES)
         return True, "ready"
 
+    if urllib.parse.urlparse(url).scheme.lower() != "https":
+        logger.error(f"Refusing insecure non-HTTPS Vosk model URL: {url}")
+        return False, "insecure_url"
+
+    if not expected_sha256 or not str(expected_sha256).strip():
+        logger.error("Refusing Vosk model download without an expected SHA-256 checksum")
+        return False, "missing_checksum"
+
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
     part_path = dest_dir.parent / f".{dest_dir.name}.zip.part.{os.getpid()}.{threading.get_ident()}"
     staging_dir = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.stage.", dir=str(dest_dir.parent)))
@@ -156,15 +186,28 @@ def download_vosk_model(
             threading.Thread(target=_cancel_watcher, daemon=True, name="CapriVoskCancelWatch").start()
 
         logger.info("Downloading offline Vosk Small RU model (~44 MB)...")
+        max_archive_bytes = int(VOSK_MODEL_ARCHIVE_BYTES * 1.25)
         try:
-            with urllib.request.urlopen(req, timeout=chunk_timeout) as resp:
+            open_cm = (
+                urllib.request.build_opener(_HttpsOnlyRedirectHandler()).open(req, timeout=chunk_timeout)
+                if urllib.request.urlopen is _ORIG_URLOPEN
+                else urllib.request.urlopen(req, timeout=chunk_timeout)
+            )
+            with open_cm as resp:
                 with resp_lock:
                     active_resp_box[0] = resp
+                if hasattr(resp, "geturl"):
+                    final_url = resp.geturl()
+                    if isinstance(final_url, str) and final_url and urllib.parse.urlparse(final_url).scheme.lower() != "https":
+                        logger.error(f"Refusing insecure redirect for Vosk model download: {final_url}")
+                        return False, "insecure_redirect"
                 if cancel_event is not None and cancel_event.is_set():
                     return False, "cancelled"
                 cl = resp.headers.get("Content-Length") if hasattr(resp, "headers") and resp.headers else None
                 if cl and cl.isdigit():
                     total_bytes = int(cl)
+                    if total_bytes > max_archive_bytes:
+                        return False, "archive_too_large"
                 last_progress_ts = time.monotonic()
                 with open(part_path, "wb") as out_f:
                     while True:
@@ -185,9 +228,12 @@ def download_vosk_model(
                         if not chunk:
                             break
                         last_progress_ts = time.monotonic()
+                        downloaded += len(chunk)
+                        if downloaded > max_archive_bytes:
+                            logger.error(f"Vosk archive exceeded size limit ({downloaded} > {max_archive_bytes})")
+                            return False, "archive_too_large"
                         out_f.write(chunk)
                         hasher.update(chunk)
-                        downloaded += len(chunk)
                         if progress_cb is not None:
                             try:
                                 progress_cb(downloaded, max(total_bytes, downloaded))
@@ -224,6 +270,9 @@ def download_vosk_model(
         if not is_vosk_model_ready(dest_dir):
             return False, "activation_failed"
         return True, "downloaded"
+    except _InsecureRedirectError as e:
+        logger.error(f"Refusing insecure redirect for Vosk model download: {e}")
+        return False, "insecure_redirect"
     except Exception as e:
         logger.warning(f"Failed to download offline Vosk model: {e}")
         return False, str(e)
@@ -284,6 +333,7 @@ class WakeWordListener:
         stt_instance=None,
         on_text_ready: Optional[Callable[[str], None]] = None,
         on_wake: Optional[Callable[[], None]] = None,
+        on_transcribing: Optional[Callable[[], None]] = None,
         model_path: Optional[str | Path] = None,
         sample_rate: int = 16000,
         loop: Optional[asyncio.AbstractEventLoop] = None,
@@ -292,6 +342,7 @@ class WakeWordListener:
         self.stt = stt_instance
         self.on_text_ready = on_text_ready
         self.on_wake = on_wake
+        self.on_transcribing = on_transcribing
         self.sample_rate = sample_rate
         self.loop = loop
         self.wake_words = wake_words or ["капри", "эй капри", "привет капри"]
@@ -311,13 +362,34 @@ class WakeWordListener:
 
         self.running = False
         self.thread: Optional[threading.Thread] = None
-        self._paused = False
+        self._pause_lock = threading.Lock()
+        self._pause_reasons: set[str] = set()
+        self._transcribe_future: Optional[Any] = None
         self._lifecycle_lock = threading.RLock()
         self._start_generation: int = 0
         self._stream_closed_event = threading.Event()
         self._stream_closed_event.set()
         self._cancel_wake_event = threading.Event()
         self.is_recording_command = False
+
+    @property
+    def _paused(self) -> bool:
+        with self._pause_lock:
+            return bool(self._pause_reasons)
+
+    @_paused.setter
+    def _paused(self, value: bool) -> None:
+        self.set_pause_reason("manual", bool(value), wait_closed=False)
+
+    def set_pause_reason(self, reason: str, active: bool, wait_closed: bool = False) -> None:
+        """Track independent pause reasons ('tts', 'ptt', 'stopped', 'manual') under a lock."""
+        with self._pause_lock:
+            if active:
+                self._pause_reasons.add(reason)
+            else:
+                self._pause_reasons.discard(reason)
+        if active and wait_closed:
+            self._stream_closed_event.wait(timeout=0.5)
 
     def cancel_active_recording(self):
         """Немедленно отменяет активную запись команды после срабатывания wake-word."""
@@ -333,15 +405,13 @@ class WakeWordListener:
             return ensure_vosk_model(self.model_path)
         return False
 
-    def pause(self):
+    def pause(self, reason: str = "manual"):
         """Временная пауза (когда активен PTT, /listen или говорит Капри) с ожиданием закрытия потока микрофона."""
-        self._paused = True
-        # Ожидаем завершения текущего 125мс чанка и закрытия потока без конфликтов PortAudio
-        self._stream_closed_event.wait(timeout=0.5)
+        self.set_pause_reason(reason, True, wait_closed=True)
 
-    def resume(self):
-        """Возобновление фонового прослушивания."""
-        self._paused = False
+    def resume(self, reason: str = "manual"):
+        """Возобновление фонового прослушивания для указанной причины паузы."""
+        self.set_pause_reason(reason, False, wait_closed=False)
 
     def start(self, auto_download: bool = False, cancel_event: Optional[threading.Event] = None) -> bool:
         with self._lifecycle_lock:
@@ -409,7 +479,8 @@ class WakeWordListener:
             self.model = loaded_model
             self.recognizer = loaded_recognizer
             self.running = True
-            self._paused = False
+            with self._pause_lock:
+                self._pause_reasons.clear()
             self.thread = threading.Thread(
                 target=self._listen_loop,
                 args=(my_gen,),
@@ -423,10 +494,17 @@ class WakeWordListener:
         with self._lifecycle_lock:
             self._start_generation += 1
             self.running = False
-            self._paused = True
+            self.set_pause_reason("stopped", True, wait_closed=False)
             self._cancel_wake_event.set()
             worker = self.thread
             self.thread = None
+            fut = self._transcribe_future
+            self._transcribe_future = None
+        if fut is not None and not fut.done():
+            try:
+                fut.cancel()
+            except Exception:
+                pass
         if worker and worker.is_alive() and worker is not threading.current_thread():
             worker.join(timeout=1.5)
         self._stream_closed_event.set()
@@ -607,6 +685,11 @@ class WakeWordListener:
                 return
 
             notify_avatar("thinking", "Распознаю...")
+            if self.on_transcribing:
+                try:
+                    self.on_transcribing()
+                except Exception:
+                    pass
 
             # 3. Отправка в Groq Whisper (STT)
             if not self.stt or not self.on_text_ready or self._cancel_wake_event.is_set():
@@ -614,7 +697,13 @@ class WakeWordListener:
                 return
 
             if self.loop:
-                asyncio.run_coroutine_threadsafe(self._transcribe_and_dispatch(audio), self.loop)
+                try:
+                    self._transcribe_future = asyncio.run_coroutine_threadsafe(
+                        self._transcribe_and_dispatch(audio), self.loop
+                    )
+                except RuntimeError:
+                    logger.debug("Wake event loop closed before STT dispatch")
+                    notify_avatar("idle")
             else:
                 try:
                     loop = asyncio.new_event_loop()

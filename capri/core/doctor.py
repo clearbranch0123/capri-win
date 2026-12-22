@@ -187,9 +187,9 @@ def _check_smtc_and_audio() -> DiagnosticItem:
 def _check_vision_and_clipboard() -> DiagnosticItem:
     try:
         from PIL import ImageGrab  # noqa: F401
-        return DiagnosticItem("Vision / Скриншоты", "OK", "Qt6 + Pillow ImageGrab готовы (/look, 👁 Область, Ctrl+V)")
+        return DiagnosticItem("Vision / Скриншоты", "OK", "Pillow ImageGrab готов (/look, Snip, Ctrl+V)")
     except Exception:
-        return DiagnosticItem("Vision / Скриншоты", "WARN", "Pillow ImageGrab недоступен (используется Qt6)")
+        return DiagnosticItem("Vision / Скриншоты", "WARN", "Pillow ImageGrab недоступен (скриншоты экрана ограничены)")
 
 
 def _check_mcp(config: AppConfig) -> DiagnosticItem:

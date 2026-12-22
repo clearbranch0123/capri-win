@@ -221,3 +221,48 @@ def test_agent_rollback_to_turn(tmp_path):
     assert len(remaining) == 1
     assert remaining[0].user_text == "Q1"
 
+
+def test_delete_turn_in_session_and_rewind_session(tmp_path):
+    db_file = tmp_path / "mutate_sessions.db"
+    sm = SessionManager(db_file)
+    s1 = sm.create_session("S1")
+    s2 = sm.create_session("S2")
+
+    t1 = sm.add_turn(s1.id, "Alpha question", "Alpha answer")
+    t2 = sm.add_turn(s1.id, "Beta question", "Beta answer")
+    t3 = sm.add_turn(s1.id, "Gamma question", "Gamma answer")
+    other = sm.add_turn(s2.id, "Other", "Other answer")
+
+    latest = sm.get_latest_turn(s1.id)
+    assert latest is not None and latest.id == t3.id and latest.sequence == 3
+
+    # Cross-session guard: cannot delete or rewind turn belonging to another session
+    assert sm.delete_turn_in_session(s1.id, other.id) is None
+    assert sm.rewind_session(s1.id, other.id, inclusive=True) is None
+
+    # Non-inclusive rewind keeps t2 and removes t3
+    rew_keep = sm.rewind_session(s1.id, t2.id, inclusive=False)
+    assert rew_keep is not None
+    assert rew_keep["deleted_count"] == 1
+    assert rew_keep["remaining_turns"] == 2
+    assert rew_keep["target_user_text"] == "Beta question"
+    assert [t.id for t in sm.get_turns(s1.id)] == [t1.id, t2.id]
+    assert sm.search_sessions("Gamma") == []
+
+    # Delete t2 within session -> preview & FTS5 stay consistent
+    del_res = sm.delete_turn_in_session(s1.id, t2.id)
+    assert del_res is not None
+    assert del_res["deleted_turn_id"] == t2.id
+    assert del_res["remaining_turns"] == 1
+    assert sm.get_session(s1.id).preview.startswith("Alpha answer")
+    assert sm.search_sessions("Beta") == []
+
+    # Inclusive rewind on t1 removes remaining turn and empties session cleanly
+    rew_all = sm.rewind_session(s1.id, t1.id, inclusive=True)
+    assert rew_all is not None
+    assert rew_all["deleted_count"] == 1
+    assert rew_all["remaining_turns"] == 0
+    assert rew_all["target_user_text"] == "Alpha question"
+    assert sm.get_latest_turn(s1.id) is None
+    assert sm.get_session(s1.id).preview == ""
+

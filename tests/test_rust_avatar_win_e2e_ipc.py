@@ -30,9 +30,6 @@ def test_build_avatar_spawn_argv_defaults_to_rust_when_built():
     assert "--layer" in argv_rust and "normal" in argv_rust
     assert "--lang" in argv_rust and "en" in argv_rust
 
-    argv_py = build_avatar_spawn_argv(mode="2d", parent_pid=1234, backend="python")
-    assert "capri.ui.overlay" in argv_py or "--avatar" in argv_py
-
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows Named Pipe E2E test")
 def test_rust_avatar_win_named_pipe_e2e_ipc(tmp_path):

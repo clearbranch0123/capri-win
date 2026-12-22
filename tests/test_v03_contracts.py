@@ -98,3 +98,30 @@ def test_v1_contract_valid_and_invalid_fixtures_with_real_jsonschema():
     oversized = {"v": 1, "request_id": "req-big", "method": "ping", "params": {"blob": "x" * 300_000}}
     max_brain = int(schemas["brain"]["x-capri-transport"]["max_line_bytes"])
     assert len((json.dumps(oversized) + "\n").encode("utf-8")) > max_brain
+
+
+def test_session_mutation_methods_schema_and_protocol():
+    from capri.brain.protocol import validate_brain_request
+
+    brain_validator = Draft202012Validator(_load_schema("brain_ipc.v1.schema.json"))
+
+    valid_frames = [
+        {"v": 1, "request_id": "r1", "method": "session.delete_turn", "params": {"session_id": "s1", "turn_id": "t1"}},
+        {"v": 1, "request_id": "r2", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1"}},
+        {"v": 1, "request_id": "r3", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1", "inclusive": False}},
+    ]
+    for frame in valid_frames:
+        brain_validator.validate(frame)
+        parsed, err = validate_brain_request((json.dumps(frame) + "\n").encode("utf-8"))
+        assert err is None and parsed is not None
+
+    invalid_frames = [
+        {"v": 1, "request_id": "x1", "method": "session.delete_turn", "params": {"session_id": "s1"}},
+        {"v": 1, "request_id": "x2", "method": "session.delete_turn", "params": {"session_id": "s1", "turn_id": "t1", "extra": 1}},
+        {"v": 1, "request_id": "x3", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1", "inclusive": "yes"}},
+        {"v": 1, "request_id": "x4", "method": "session.rewind", "params": {"session_id": "", "turn_id": "t1"}},
+    ]
+    for frame in invalid_frames:
+        assert not brain_validator.is_valid(frame)
+        parsed, err = validate_brain_request((json.dumps(frame) + "\n").encode("utf-8"))
+        assert parsed is None and err is not None

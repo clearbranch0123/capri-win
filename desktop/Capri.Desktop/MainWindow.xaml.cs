@@ -77,6 +77,10 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     private static readonly SolidColorBrush ToolDoneDot = FrozenBrush(0xFF, 0x00, 0xF5, 0xA0);
 
     private string _text = string.Empty;
+    private string _turnId = string.Empty;
+    private int _turnSequence;
+    private bool _isEditing;
+    private string _editDraft = string.Empty;
     private string _toolName = string.Empty;
     private string _toolSummary = string.Empty;
     private string _toolDetail = string.Empty;
@@ -87,6 +91,64 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     public string Role { get; init; } = "Capri";
     public string TimestampLabel { get; init; } = DateTime.Now.ToString("HH:mm");
 
+    public string TurnId
+    {
+        get => _turnId;
+        set
+        {
+            if (_turnId != value)
+            {
+                _turnId = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanEditVisibility));
+                OnPropertyChanged(nameof(CanRegenerateVisibility));
+                OnPropertyChanged(nameof(CanMutateTurnVisibility));
+            }
+        }
+    }
+
+    public int TurnSequence
+    {
+        get => _turnSequence;
+        set
+        {
+            if (_turnSequence != value)
+            {
+                _turnSequence = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool IsEditing
+    {
+        get => _isEditing;
+        set
+        {
+            if (_isEditing != value)
+            {
+                _isEditing = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(BlocksVisibility));
+                OnPropertyChanged(nameof(EditPanelVisibility));
+                OnPropertyChanged(nameof(CanEditVisibility));
+            }
+        }
+    }
+
+    public string EditDraft
+    {
+        get => _editDraft;
+        set
+        {
+            if (_editDraft != value)
+            {
+                _editDraft = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool IsToolCard => string.Equals(Role, "Tool", StringComparison.Ordinal);
 
     public Visibility ToolPillVisibility => IsToolCard ? Visibility.Visible : Visibility.Collapsed;
@@ -95,6 +157,34 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         !IsToolCard && (!string.Equals(Role, "Capri", StringComparison.Ordinal) || !string.IsNullOrEmpty(_text))
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+    public Visibility CanCopyVisibility =>
+        (string.Equals(Role, "You", StringComparison.Ordinal) || string.Equals(Role, "Capri", StringComparison.Ordinal))
+        && !string.IsNullOrEmpty(_text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public Visibility CanEditVisibility =>
+        string.Equals(Role, "You", StringComparison.Ordinal)
+        && !string.IsNullOrEmpty(_turnId)
+        && !_isEditing
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public Visibility CanRegenerateVisibility =>
+        string.Equals(Role, "Capri", StringComparison.Ordinal)
+        && !string.IsNullOrEmpty(_turnId)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public Visibility CanMutateTurnVisibility =>
+        (string.Equals(Role, "You", StringComparison.Ordinal) || string.Equals(Role, "Capri", StringComparison.Ordinal))
+        && !string.IsNullOrEmpty(_turnId)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public Visibility BlocksVisibility => _isEditing ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility EditPanelVisibility => _isEditing ? Visibility.Visible : Visibility.Collapsed;
 
     public string ToolName
     {
@@ -184,7 +274,13 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     {
         if (!string.Equals(entry.Role, "Tool", StringComparison.Ordinal))
         {
-            return new ChatMessageItem { Role = entry.Role, Text = entry.Text };
+            return new ChatMessageItem
+            {
+                Role = entry.Role,
+                Text = entry.Text,
+                TurnId = entry.TurnId,
+                TurnSequence = entry.Sequence,
+            };
         }
         var raw = (entry.Text ?? string.Empty).Trim();
         string name = "tool";
@@ -194,7 +290,10 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
             name = raw[1..close].Replace(" result", "", StringComparison.OrdinalIgnoreCase).Trim();
             detail = raw[(close + 1)..].Trim();
         }
-        return CreateToolCall(name, detail, running: false);
+        var card = CreateToolCall(name, detail, running: false);
+        card.TurnId = entry.TurnId;
+        card.TurnSequence = entry.Sequence;
+        return card;
     }
 
     public void ApplyToolResult(string detail)
@@ -285,6 +384,7 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(Blocks));
                 OnPropertyChanged(nameof(StandardBubbleVisibility));
+                OnPropertyChanged(nameof(CanCopyVisibility));
             }
         }
     }
@@ -312,7 +412,7 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public sealed record SessionSummaryItem(string Id, string Title);
+public sealed record SessionSummaryItem(string Id, string Title, int TurnCount = 0);
 
 public sealed record ComposerAttachmentItem(string Label, string FullPath, string Kind);
 
@@ -346,7 +446,18 @@ public partial class MainWindow : Window
     private string? _latestTurnId;
     private string _latestTurnText = string.Empty;
     private bool _isStreamingTurn;
+    private bool _isHistoryMutationInFlight;
+
+    private void UpdateSessionControlsEnabled()
+    {
+        bool busy = _isStreamingTurn || _isHistoryMutationInFlight;
+        SessionListBox.IsEnabled = !busy;
+        NewChatButton.IsEnabled = !busy;
+    }
     private bool _voiceActive;
+    private bool _continuousVoiceActive;
+    private bool _voskModelReady;
+    private bool _voskDownloadInFlight;
     private bool _bgSpeechActive;
     private bool _realClose;
     private bool _initialized;
@@ -450,6 +561,7 @@ public partial class MainWindow : Window
         {
             MicButton.Content = UiStrings.T("Chat.VoiceBtn");
         }
+        UpdateWakeAndVoskUi();
         MemTurnsText.Text = UiStrings.F("Memory.Interactions", _lastMemoryTurns);
         MemCountText.Text = FormatFactCount(_memoryEntries.Count);
         if (string.IsNullOrWhiteSpace(_lastRelationshipLabel))
@@ -499,6 +611,251 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateWakeAndVoskUi()
+    {
+        HeaderWakeToggleBtn.Content = _continuousVoiceActive ? UiStrings.T("Header.WakeOn") : UiStrings.T("Header.WakeOff");
+        HeaderWakeToggleBtn.Foreground = _continuousVoiceActive
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
+            : NavIdleFg;
+        if (!_voskDownloadInFlight)
+        {
+            VoskModelStatusText.Text = _voskModelReady
+                ? UiStrings.T("Settings.VoskReady")
+                : UiStrings.T("Settings.VoskMissing");
+            VoskModelStatusText.Foreground = _voskModelReady
+                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
+                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+            DownloadVoskButton.IsEnabled = !_voskModelReady;
+            DownloadVoskButton.Visibility = _voskModelReady ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (!_continuousVoiceActive && !_voiceActive && !_voskDownloadInFlight)
+        {
+            MicIndicatorPill.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void SetMicIndicator(string label, System.Windows.Media.Color dotColor, string? tooltip = null)
+    {
+        MicIndicatorText.Text = label;
+        MicIndicatorDot.Fill = new SolidColorBrush(dotColor);
+        MicIndicatorPill.ToolTip = tooltip;
+        MicIndicatorPill.Visibility = Visibility.Visible;
+    }
+
+    public void HandleVoiceStateEvent(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object) return;
+        string state = data.TryGetProperty("state", out var stP) && stP.ValueKind == JsonValueKind.String
+            ? stP.GetString() ?? string.Empty
+            : string.Empty;
+        string source = data.TryGetProperty("source", out var srcP) && srcP.ValueKind == JsonValueKind.String
+            ? srcP.GetString() ?? string.Empty
+            : string.Empty;
+        string processing = data.TryGetProperty("processing", out var prP) && prP.ValueKind == JsonValueKind.String
+            ? prP.GetString() ?? string.Empty
+            : string.Empty;
+
+        switch (state)
+        {
+            case "standby":
+                _continuousVoiceActive = true;
+                UpdateWakeAndVoskUi();
+                SetMicIndicator(
+                    UiStrings.T("Header.MicLocalStandby"),
+                    System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
+                    UiStrings.T("Header.MicTipLocal"));
+                break;
+
+            case "listening":
+                SetMicIndicator(
+                    UiStrings.T("Header.MicListening"),
+                    System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D),
+                    UiStrings.T("Header.MicTipLocal"));
+                break;
+
+            case "transcribing":
+                bool isLocal = string.Equals(processing, "local", StringComparison.OrdinalIgnoreCase);
+                SetMicIndicator(
+                    isLocal ? UiStrings.T("Header.MicSttLocal") : UiStrings.T("Header.MicSttCloud"),
+                    isLocal
+                        ? System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0)
+                        : System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24),
+                    isLocal ? UiStrings.T("Header.MicTipLocal") : UiStrings.T("Header.MicTipCloud"));
+                break;
+
+            case "downloading_model":
+                int pct = data.TryGetProperty("percent", out var pctP)
+                    && pctP.ValueKind == JsonValueKind.Number
+                    && pctP.TryGetInt32(out var pv)
+                    ? Math.Clamp(pv, 0, 100)
+                    : 0;
+                VoskDownloadProgress.Visibility = Visibility.Visible;
+                VoskDownloadProgress.Value = pct;
+                VoskModelStatusText.Text = UiStrings.F("Settings.VoskDownloading", pct);
+                SetMicIndicator(
+                    $"VOSK {pct}%",
+                    System.Windows.Media.Color.FromRgb(0x38, 0xBD, 0xF8),
+                    UiStrings.F("Settings.VoskDownloading", pct));
+                break;
+
+            case "wake_ready":
+                if (data.TryGetProperty("text", out var wtP) && wtP.ValueKind == JsonValueKind.String)
+                {
+                    var wakeText = (wtP.GetString() ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(wakeText))
+                    {
+                        if (!_isStreamingTurn
+                            && !_isHistoryMutationInFlight
+                            && _activeRequestId is null)
+                        {
+                            _ = StreamChatTurnAsync(
+                                wakeText,
+                                source: "voice",
+                                attachments: Array.Empty<ChatAttachment>(),
+                                previewCallback: null);
+                        }
+                        else
+                        {
+                            InputBox.Text = string.IsNullOrWhiteSpace(InputBox.Text)
+                                ? wakeText
+                                : $"{InputBox.Text} {wakeText}";
+                            InputBox.CaretIndex = InputBox.Text.Length;
+                        }
+                    }
+                }
+                break;
+
+            case "idle":
+                if (data.TryGetProperty("vosk_model_ready", out var vmP)
+                    && (vmP.ValueKind == JsonValueKind.True || vmP.ValueKind == JsonValueKind.False))
+                {
+                    _voskModelReady = vmP.GetBoolean();
+                }
+                if (string.Equals(source, "wake", StringComparison.Ordinal))
+                {
+                    _continuousVoiceActive = false;
+                }
+                UpdateWakeAndVoskUi();
+                if (_continuousVoiceActive && !string.Equals(source, "wake", StringComparison.Ordinal))
+                {
+                    SetMicIndicator(
+                        UiStrings.T("Header.MicLocalStandby"),
+                        System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
+                        UiStrings.T("Header.MicTipLocal"));
+                }
+                else if (!_voiceActive && !_voskDownloadInFlight)
+                {
+                    MicIndicatorPill.Visibility = Visibility.Collapsed;
+                }
+                break;
+
+            case "error":
+                if (_continuousVoiceActive)
+                {
+                    SetMicIndicator(
+                        UiStrings.T("Header.MicLocalStandby"),
+                        System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
+                        UiStrings.T("Header.MicTipLocal"));
+                }
+                else if (!_voiceActive && !_voskDownloadInFlight)
+                {
+                    MicIndicatorPill.Visibility = Visibility.Collapsed;
+                }
+                UpdateWakeAndVoskUi();
+                break;
+        }
+    }
+
+    private async void OnHeaderWakeToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (!_brain.IsConnected) return;
+        HeaderWakeToggleBtn.IsEnabled = false;
+        try
+        {
+            if (_continuousVoiceActive)
+            {
+                await _brain.StopVoiceAsync().ConfigureAwait(true);
+                _continuousVoiceActive = false;
+                UpdateWakeAndVoskUi();
+                MicIndicatorPill.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                if (!_settingsSnap.WakeWordEnabled)
+                {
+                    await _brain.ToggleWakeWordAsync(true).ConfigureAwait(true);
+                    _settingsSnap.WakeWordEnabled = true;
+                    WakeWordCheck.IsChecked = true;
+                }
+                var resp = await _brain.StartVoiceAsync(mode: "continuous").ConfigureAwait(true);
+                bool active = resp.Result.TryGetProperty("active", out var actP) && actP.ValueKind == JsonValueKind.True;
+                _continuousVoiceActive = active;
+                UpdateWakeAndVoskUi();
+                if (active)
+                {
+                    SetMicIndicator(
+                        UiStrings.T("Header.MicLocalStandby"),
+                        System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
+                        UiStrings.T("Header.MicTipLocal"));
+                }
+            }
+        }
+        catch (BrainRpcException rpcEx) when (string.Equals(rpcEx.Code, "vosk_model_missing", StringComparison.Ordinal))
+        {
+            AppendSystemNotice(UiStrings.T("Chat.WakeNeedModel"));
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.VoiceError", ex.Message));
+        }
+        finally
+        {
+            HeaderWakeToggleBtn.IsEnabled = true;
+        }
+    }
+
+    private async void OnDownloadVoskClick(object sender, RoutedEventArgs e)
+    {
+        if (!_brain.IsConnected || _voskDownloadInFlight) return;
+        _voskDownloadInFlight = true;
+        DownloadVoskButton.IsEnabled = false;
+        VoskDownloadProgress.Visibility = Visibility.Visible;
+        VoskDownloadProgress.Value = 0;
+        VoskModelStatusText.Text = UiStrings.F("Settings.VoskDownloading", 0);
+        try
+        {
+            var resp = await _brain.DownloadVoiceModelAsync(
+                onEvent: ev =>
+                {
+                    if (ev.EventType == "voice.state")
+                    {
+                        var payload = ev.Data.Clone();
+                        Dispatcher.InvokeAsync(() => HandleVoiceStateEvent(payload));
+                    }
+                }).ConfigureAwait(true);
+            bool ready = resp.Result.TryGetProperty("ready", out var rP) && rP.ValueKind == JsonValueKind.True;
+            _voskModelReady = ready;
+            if (ready)
+            {
+                AppendSystemNotice(UiStrings.T("Settings.VoskDownloadOk"));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Settings.VoskDownloadErr", ex.Message));
+        }
+        finally
+        {
+            _voskDownloadInFlight = false;
+            VoskDownloadProgress.Visibility = Visibility.Collapsed;
+            UpdateWakeAndVoskUi();
+            if (!_continuousVoiceActive && !_voiceActive)
+            {
+                MicIndicatorPill.Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         _sidecar.WindowWidth = Width;
@@ -528,11 +885,24 @@ public partial class MainWindow : Window
 
     public void SelectSection(CyberdeckSection section, bool reloadIfSettings = true)
     {
+        bool changed = _activeSection != section;
         _activeSection = section;
         ChatSectionView.Visibility = section == CyberdeckSection.Chat ? Visibility.Visible : Visibility.Collapsed;
         HubSectionView.Visibility = section == CyberdeckSection.Hub ? Visibility.Visible : Visibility.Collapsed;
         MemorySectionView.Visibility = section == CyberdeckSection.Memory ? Visibility.Visible : Visibility.Collapsed;
         SettingsSectionView.Visibility = section == CyberdeckSection.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+        if (changed)
+        {
+            UIElement activeView = section switch
+            {
+                CyberdeckSection.Chat => ChatSectionView,
+                CyberdeckSection.Hub => HubSectionView,
+                CyberdeckSection.Memory => MemorySectionView,
+                _ => SettingsSectionView,
+            };
+            AnimateSectionEntrance(activeView);
+        }
 
         HighlightNavButton(NavChatBtn, section == CyberdeckSection.Chat);
         HighlightNavButton(NavHubBtn, section == CyberdeckSection.Hub);
@@ -547,6 +917,16 @@ public partial class MainWindow : Window
         {
             _ = LoadMemorySnapshotAsync();
         }
+    }
+
+    private static void AnimateSectionEntrance(UIElement view)
+    {
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+        var shift = new TranslateTransform(0, 8);
+        view.RenderTransform = shift;
+        view.BeginAnimation(OpacityProperty, fade);
+        shift.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
     }
 
     private async Task SafeLoadSettingsAsync()
@@ -698,6 +1078,16 @@ public partial class MainWindow : Window
             if (!cfgResp.Result.TryGetProperty("config", out var cfgObj)) return;
 
             _settingsSnap = ConfigPatchBuilder.FromBrainConfig(cfgObj);
+            if (cfgResp.Result.TryGetProperty("vosk_model_ready", out var vmrP)
+                && (vmrP.ValueKind == JsonValueKind.True || vmrP.ValueKind == JsonValueKind.False))
+            {
+                _voskModelReady = vmrP.GetBoolean();
+            }
+            if (cfgResp.Result.TryGetProperty("continuous_voice_active", out var cvaP)
+                && (cvaP.ValueKind == JsonValueKind.True || cvaP.ValueKind == JsonValueKind.False))
+            {
+                _continuousVoiceActive = cvaP.GetBoolean();
+            }
 
             bool firstRunFallbackKeepEn = false;
             if (_autoDetectFirstRunEnglish && !_firstRunLangChecked)
@@ -773,6 +1163,7 @@ public partial class MainWindow : Window
         HeaderTtsToggleBtn.Foreground = snap.TtsEnabled
             ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
             : NavIdleFg;
+        UpdateWakeAndVoskUi();
         SelectLayerCombo(snap.AvatarLayer);
         HighlightHubMode(snap.CompanionMode);
 
@@ -857,9 +1248,14 @@ public partial class MainWindow : Window
                     var title = item.TryGetProperty("title", out var tP)
                         ? tP.GetString() ?? UiStrings.T("Chat.DefaultSessionTitle")
                         : UiStrings.T("Chat.DefaultSessionTitle");
+                    int turnCount = item.TryGetProperty("turn_count", out var tcP)
+                        && tcP.ValueKind == JsonValueKind.Number
+                        && tcP.TryGetInt32(out var tcV)
+                        ? tcV
+                        : 0;
                     if (!string.IsNullOrEmpty(id))
                     {
-                        _sessions.Add(new SessionSummaryItem(id, title));
+                        _sessions.Add(new SessionSummaryItem(id, title, turnCount));
                     }
                 }
             }
@@ -900,6 +1296,19 @@ public partial class MainWindow : Window
     private async void OnSessionSelected(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressSessionSelection || SessionListBox.SelectedItem is not SessionSummaryItem sel) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null)
+        {
+            _suppressSessionSelection = true;
+            try
+            {
+                SessionListBox.SelectedItem = _sessions.FirstOrDefault(s => s.Id == _activeSessionId);
+            }
+            finally
+            {
+                _suppressSessionSelection = false;
+            }
+            return;
+        }
         try
         {
             var resp = await _brain.LoadSessionAsync(sel.Id).ConfigureAwait(true);
@@ -921,6 +1330,7 @@ public partial class MainWindow : Window
     private async void OnDeleteSessionClick(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
         if (sender is not System.Windows.Controls.Button { Tag: string sid }) return;
         try
         {
@@ -966,6 +1376,24 @@ public partial class MainWindow : Window
 
     private async Task CreateNewSessionAsync()
     {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        // Reuse the current empty chat or an existing empty draft instead of spawning infinite empty chats
+        if (!string.IsNullOrEmpty(_activeSessionId) && _messages.Count == 0)
+        {
+            SelectSection(CyberdeckSection.Chat);
+            InputBox.Focus();
+            return;
+        }
+        var existingEmpty = _sessions.FirstOrDefault(s => s.TurnCount == 0);
+        if (existingEmpty is not null)
+        {
+            SelectSection(CyberdeckSection.Chat);
+            SessionListBox.SelectedItem = existingEmpty;
+            InputBox.Focus();
+            return;
+        }
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
         try
         {
             var resp = await _brain.CreateSessionAsync(UiStrings.T("Chat.NewSessionTitle")).ConfigureAwait(true);
@@ -978,11 +1406,17 @@ public partial class MainWindow : Window
                 _latestTurnText = string.Empty;
                 EmitActiveChatPreview();
                 await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+                InputBox.Focus();
             }
         }
         catch (Exception ex)
         {
             AppendSystemNotice(UiStrings.F("Chat.CreateSessionError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
         }
     }
 
@@ -1418,6 +1852,18 @@ public partial class MainWindow : Window
             _settingsSnap.AutonomousLife = AutonomousCheck.IsChecked == true;
 
             await _brain.UpdateConfigAsync(ConfigPatchBuilder.BuildPatch(_settingsSnap)).ConfigureAwait(true);
+            if (!_settingsSnap.WakeWordEnabled && _continuousVoiceActive)
+            {
+                try
+                {
+                    await _brain.StopVoiceAsync().ConfigureAwait(true);
+                }
+                catch
+                {
+                }
+                _continuousVoiceActive = false;
+                UpdateWakeAndVoskUi();
+            }
 
             var llmKey = LlmApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(llmKey))
@@ -1599,18 +2045,22 @@ public partial class MainWindow : Window
                 mode: "ptt",
                 onEvent: ev =>
                 {
-                    if (ev.EventType == "voice.state" &&
-                        ev.Data.TryGetProperty("state", out var stP))
+                    if (ev.EventType == "voice.state")
                     {
-                        var st = stP.GetString() ?? "listening";
+                        var payload = ev.Data.Clone();
                         Dispatcher.InvokeAsync(() =>
                         {
-                            MicButton.Content = st switch
+                            HandleVoiceStateEvent(payload);
+                            if (payload.TryGetProperty("state", out var stP))
                             {
-                                "transcribing" => "STT...",
-                                "listening" => UiStrings.T("Chat.VoiceStop"),
-                                _ => UiStrings.T("Chat.VoiceBtn"),
-                            };
+                                var st = stP.GetString() ?? "listening";
+                                MicButton.Content = st switch
+                                {
+                                    "transcribing" => "STT...",
+                                    "listening" => UiStrings.T("Chat.VoiceStop"),
+                                    _ => UiStrings.T("Chat.VoiceBtn"),
+                                };
+                            }
                         });
                     }
                 }).ConfigureAwait(true);
@@ -1631,6 +2081,7 @@ public partial class MainWindow : Window
         {
             _voiceActive = false;
             MicButton.Content = UiStrings.T("Chat.VoiceBtn");
+            UpdateWakeAndVoskUi();
         }
     }
 
@@ -1735,7 +2186,10 @@ public partial class MainWindow : Window
     private async Task SendCurrentInputAsync()
     {
         var text = InputBox.Text.Trim();
-        if ((string.IsNullOrEmpty(text) && _attachments.Count == 0) || _activeRequestId is not null)
+        if ((string.IsNullOrEmpty(text) && _attachments.Count == 0)
+            || _isStreamingTurn
+            || _isHistoryMutationInFlight
+            || _activeRequestId is not null)
         {
             return;
         }
@@ -1768,7 +2222,7 @@ public partial class MainWindow : Window
     public Task RunQuickAskAsync(string text, IReadOnlyList<ChatAttachment> attachments, Action<string> previewCallback) =>
         StreamChatTurnAsync(text, source: "quick_ask", attachments: attachments, previewCallback: previewCallback);
 
-    private async Task StreamChatTurnAsync(
+    private async Task<bool> StreamChatTurnAsync(
         string text,
         string source,
         IReadOnlyList<ChatAttachment> attachments,
@@ -1777,7 +2231,8 @@ public partial class MainWindow : Window
         var userLabel = attachments.Count == 0
             ? text
             : $"{text}\n\n" + string.Join(" · ", attachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
-        _messages.Add(new ChatMessageItem { Role = "You", Text = userLabel });
+        var userItem = new ChatMessageItem { Role = "You", Text = userLabel };
+        _messages.Add(userItem);
         var replyItem = new ChatMessageItem { Role = "Capri", Text = "" };
         _messages.Add(replyItem);
         FeedScroll.ScrollToEnd();
@@ -1788,6 +2243,7 @@ public partial class MainWindow : Window
         _latestTurnText = string.Empty;
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
+        UpdateSessionControlsEnabled();
 
         try
         {
@@ -1801,7 +2257,7 @@ public partial class MainWindow : Window
                     _activeRequestId = rid;
                     _latestTurnId = rid;
                 },
-                onEvent: ev => _ = HandleStreamEventAsync(ev, sb, replyItem, previewCallback)).ConfigureAwait(true);
+                onEvent: ev => _ = HandleStreamEventAsync(ev, sb, userItem, replyItem, previewCallback)).ConfigureAwait(true);
             if (chatResp.Result.TryGetProperty("session_id", out var sidProp) && sidProp.ValueKind == JsonValueKind.String)
             {
                 var resolvedSid = sidProp.GetString();
@@ -1810,7 +2266,9 @@ public partial class MainWindow : Window
                     _activeSessionId = resolvedSid;
                 }
             }
+            StampTurnMetadataFromJson(chatResp.Result, userItem, replyItem);
             await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+            return true;
         }
         catch (Exception ex)
         {
@@ -1823,6 +2281,7 @@ public partial class MainWindow : Window
             {
                 ReplySpeechPreviewAvailable?.Invoke(_latestTurnId, errText, true);
             }
+            return false;
         }
         finally
         {
@@ -1835,6 +2294,7 @@ public partial class MainWindow : Window
             _activeRequestId = null;
             SendButton.IsEnabled = true;
             CancelButton.Visibility = _bgSpeechActive ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSessionControlsEnabled();
             FeedScroll.ScrollToEnd();
             StreamingTurnEnded?.Invoke();
         }
@@ -1858,6 +2318,7 @@ public partial class MainWindow : Window
     private async Task HandleStreamEventAsync(
         BrainEvent ev,
         StringBuilder sb,
+        ChatMessageItem userItem,
         ChatMessageItem replyItem,
         Action<string>? previewCallback)
     {
@@ -1936,6 +2397,7 @@ public partial class MainWindow : Window
                 {
                     FinalizeRunningToolCards(replyItem);
                     replyItem.Text = cancelledText;
+                    StampTurnMetadataFromJson(ev.Data, userItem, replyItem);
                 });
                 break;
 
@@ -1948,6 +2410,7 @@ public partial class MainWindow : Window
                         await Dispatcher.InvokeAsync(() => _activeSessionId = doneSid);
                     }
                 }
+                await Dispatcher.InvokeAsync(() => StampTurnMetadataFromJson(ev.Data, userItem, replyItem));
                 _isStreamingTurn = false;
                 if (ev.Data.TryGetProperty("text", out var doneText))
                 {
@@ -1995,6 +2458,321 @@ public partial class MainWindow : Window
         if (sender is System.Windows.Controls.Button { Tag: ChatMessageItem item })
         {
             item.IsToolExpanded = !item.IsToolExpanded;
+        }
+    }
+
+    private void StampTurnMetadataFromJson(JsonElement payload, ChatMessageItem userItem, ChatMessageItem replyItem)
+    {
+        if (payload.ValueKind != JsonValueKind.Object) return;
+        string turnId = payload.TryGetProperty("turn_id", out var tidP) && tidP.ValueKind == JsonValueKind.String
+            ? tidP.GetString() ?? string.Empty
+            : string.Empty;
+        if (string.IsNullOrEmpty(turnId)) return;
+
+        int seq = payload.TryGetProperty("sequence", out var seqP)
+            && seqP.ValueKind == JsonValueKind.Number
+            && seqP.TryGetInt32(out var seqV)
+            ? seqV
+            : 0;
+
+        userItem.TurnId = turnId;
+        userItem.TurnSequence = seq;
+        replyItem.TurnId = turnId;
+        replyItem.TurnSequence = seq;
+
+        int replyIdx = _messages.IndexOf(replyItem);
+        for (int i = replyIdx - 1; i >= 0; i--)
+        {
+            var cand = _messages[i];
+            if (!cand.IsToolCard) break;
+            cand.TurnId = turnId;
+            cand.TurnSequence = seq;
+        }
+    }
+
+    private void ApplyTurnsFromResult(JsonElement result, string? expectedSessionId = null)
+    {
+        if (!string.IsNullOrEmpty(expectedSessionId)
+            && !string.Equals(_activeSessionId, expectedSessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (result.TryGetProperty("session", out var sObj)
+            && sObj.ValueKind == JsonValueKind.Object
+            && sObj.TryGetProperty("id", out var sidP)
+            && sidP.ValueKind == JsonValueKind.String
+            && !string.Equals(sidP.GetString(), _activeSessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _messages.Clear();
+        string lastCapriText = string.Empty;
+        string lastTurnId = string.Empty;
+        foreach (var entry in BrainEventParsers.ParseSessionTurns(result))
+        {
+            _messages.Add(ChatMessageItem.CreateFromFeedEntry(entry));
+            if (string.Equals(entry.Role, "Capri", StringComparison.Ordinal) && !string.IsNullOrEmpty(entry.Text))
+            {
+                lastCapriText = entry.Text;
+                lastTurnId = entry.TurnId;
+            }
+        }
+        _latestTurnText = lastCapriText;
+        _latestTurnId = string.IsNullOrEmpty(lastTurnId) ? null : lastTurnId;
+        FeedScroll.ScrollToEnd();
+        EmitActiveChatPreview();
+    }
+
+    private static readonly Geometry MsgCopyIconGeometry = Geometry.Parse("M 4 4 H 10 V 10 H 4 Z M 2 7 V 2 H 7");
+    private static readonly Geometry MsgCheckIconGeometry = Geometry.Parse("M 2 6.5 L 5 9.5 L 10.5 3");
+    private static readonly SolidColorBrush MsgCopiedIconBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+
+    private async void OnCopyMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: ChatMessageItem item } btn || string.IsNullOrEmpty(item.Text))
+        {
+            return;
+        }
+        try
+        {
+            System.Windows.Clipboard.SetText(item.Text);
+            if (btn.Content is System.Windows.Shapes.Path path)
+            {
+                path.Data = MsgCheckIconGeometry;
+                path.Stroke = MsgCopiedIconBrush;
+                btn.ToolTip = UiStrings.T("Chat.MsgCopied");
+                await Task.Delay(1200).ConfigureAwait(true);
+                path.Data = MsgCopyIconGeometry;
+                path.SetBinding(
+                    System.Windows.Shapes.Shape.StrokeProperty,
+                    new System.Windows.Data.Binding("Foreground")
+                    {
+                        RelativeSource = new System.Windows.Data.RelativeSource(
+                            System.Windows.Data.RelativeSourceMode.FindAncestor,
+                            typeof(System.Windows.Controls.Button),
+                            1),
+                    });
+                btn.SetResourceReference(FrameworkElement.ToolTipProperty, "Str.Chat.MsgCopy");
+            }
+            else
+            {
+                btn.ToolTip = UiStrings.T("Chat.MsgCopied");
+                await Task.Delay(1200).ConfigureAwait(true);
+                btn.SetResourceReference(FrameworkElement.ToolTipProperty, "Str.Chat.MsgCopy");
+            }
+        }
+        catch
+        {
+            // Ignore clipboard contention
+        }
+    }
+
+    private void OnEditMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        if (sender is not System.Windows.Controls.Button { Tag: ChatMessageItem item } || string.IsNullOrEmpty(item.TurnId))
+        {
+            return;
+        }
+        foreach (var msg in _messages)
+        {
+            if (!ReferenceEquals(msg, item) && msg.IsEditing)
+            {
+                msg.IsEditing = false;
+            }
+        }
+        item.EditDraft = item.Text;
+        item.IsEditing = true;
+    }
+
+    private void OnCancelEditClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: ChatMessageItem item })
+        {
+            item.IsEditing = false;
+        }
+    }
+
+    private async void OnInlineEditKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox { Tag: ChatMessageItem item }) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            item.IsEditing = false;
+        }
+        else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+        {
+            e.Handled = true;
+            await CommitEditAndResendAsync(item).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnSaveEditClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: ChatMessageItem item })
+        {
+            await CommitEditAndResendAsync(item).ConfigureAwait(true);
+        }
+    }
+
+    private async Task CommitEditAndResendAsync(ChatMessageItem item)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrEmpty(item.TurnId))
+        {
+            return;
+        }
+        var newText = (item.EditDraft ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(newText))
+        {
+            item.IsEditing = false;
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        item.IsEditing = false;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        string? promptToSend = null;
+        try
+        {
+            var resp = await _brain.RewindSessionAsync(targetSessionId, item.TurnId, inclusive: true).ConfigureAwait(true);
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+            if (!string.Equals(_activeSessionId, targetSessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+            promptToSend = newText;
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+        if (!string.IsNullOrEmpty(promptToSend))
+        {
+            bool ok = await StreamChatTurnAsync(promptToSend, source: "cyberdeck", attachments: Array.Empty<ChatAttachment>(), previewCallback: null).ConfigureAwait(true);
+            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text))
+            {
+                InputBox.Text = promptToSend;
+            }
+        }
+    }
+
+    private async void OnRegenerateMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null || string.IsNullOrEmpty(_activeSessionId))
+        {
+            return;
+        }
+        if (sender is not System.Windows.Controls.Button { Tag: ChatMessageItem item } || string.IsNullOrEmpty(item.TurnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        string? promptToSend = null;
+        try
+        {
+            var resp = await _brain.RewindSessionAsync(targetSessionId, item.TurnId, inclusive: true).ConfigureAwait(true);
+            var targetPrompt = resp.Result.TryGetProperty("target_user_text", out var up) && up.ValueKind == JsonValueKind.String
+                ? (up.GetString() ?? string.Empty).Trim()
+                : string.Empty;
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+            if (!string.Equals(_activeSessionId, targetSessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+            if (string.IsNullOrEmpty(targetPrompt))
+            {
+                AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", "empty prompt"));
+                return;
+            }
+            promptToSend = targetPrompt;
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+        if (!string.IsNullOrEmpty(promptToSend))
+        {
+            bool ok = await StreamChatTurnAsync(promptToSend, source: "cyberdeck", attachments: Array.Empty<ChatAttachment>(), previewCallback: null).ConfigureAwait(true);
+            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text))
+            {
+                InputBox.Text = promptToSend;
+            }
+        }
+    }
+
+    private async void OnRewindMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null || string.IsNullOrEmpty(_activeSessionId))
+        {
+            return;
+        }
+        if (sender is not System.Windows.Controls.Button { Tag: ChatMessageItem item } || string.IsNullOrEmpty(item.TurnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        try
+        {
+            var resp = await _brain.RewindSessionAsync(targetSessionId, item.TurnId, inclusive: false).ConfigureAwait(true);
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+    }
+
+    private async void OnDeleteMessageClick(object sender, RoutedEventArgs e)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null || string.IsNullOrEmpty(_activeSessionId))
+        {
+            return;
+        }
+        if (sender is not System.Windows.Controls.Button { Tag: ChatMessageItem item } || string.IsNullOrEmpty(item.TurnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        try
+        {
+            var resp = await _brain.DeleteTurnAsync(targetSessionId, item.TurnId).ConfigureAwait(true);
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
         }
     }
 }
