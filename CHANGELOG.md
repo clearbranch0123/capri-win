@@ -4,21 +4,21 @@
 
 ## v0.5.0 (Zero-Qt Core, Chat Message Management & Continuous Wake-Word Voice)
 
-A major foundation and usability release completing the transition to a 100% Zero-Qt Python Brain, introducing full chat message controls across SQLite and Cyberdeck, shipping verified continuous Wake-Word voice with a live local/cloud microphone indicator, and polishing avatar visor emotions and lip-sync.
+A major foundation and usability release completing the transition to a 100% Zero-Qt Python Brain, introducing full chat message controls across SQLite and Cyberdeck, shipping verified continuous Wake-Word voice with a live local/cloud microphone indicator, and polishing Cyberdeck UI animations and avatar visor, lip-sync, and speech-bubble behavior.
 
-### Chat Message Management (Cyberdeck & SQLite)
-- **Hover-only message controls:** Copy (with brief `Copied` feedback), inline Edit & Resend (`Enter` / `Shift+Enter` / `Esc`), Regenerate reply, Rewind session to a selected message (non-inclusive), and Delete turn directly from any chat bubble.
+### Chat Message Management & Cyberdeck Polish
+- **Vector icon hover actions on chat bubbles:** Copy (with green checkmark feedback), inline Edit & Resend (`Enter` / `Shift+Enter` / `Esc`), Regenerate reply, Rewind session to a selected message (non-inclusive), and Delete turn directly from any chat bubble with localized tooltips.
 - **Synced SQLite & Brain IPC `v1`:** new `session.delete_turn` and `session.rewind` RPCs with cross-session/soft-delete guards, atomic FTS5 & compaction consistency, `agent.resume_session` reload, and unified `is_busy()` (`chat_busy`) concurrency protection across `session.create` / `load` / `delete` / `delete_turn` / `rewind`.
-- **Resilient WPF state:** pinned `turn_session_id` during streaming, `_isHistoryMutationInFlight` reentrancy lock, disabled session switcher/new-chat during streaming or mutations, prompt restoration into `InputBox` if resend fails after rewind, and `turn_id` stamping for cancelled turns.
+- **Resilient & responsive WPF UI:** pinned `turn_session_id` during streaming, `_isHistoryMutationInFlight` reentrancy lock, dark disabled controls during active turns or mutations, empty draft chat reuse (no duplicate blank chats), smooth 60 FPS button/list/section micro-animations, prompt restoration into `InputBox` if resend fails after rewind, and `turn_id` stamping for cancelled turns.
 
 ### Continuous Wake-Word Voice, Verified Vosk Downloader & Mic Indicator
 - **Continuous listening (`voice.start`, `mode="continuous"`):** offline Wake-Word detection (`WAKE ON/OFF` toggle in Cyberdeck header) with `vosk_model_missing` / `wake_disabled` guards, `cancel_event`-safe start/stop lifecycle locking, multi-reason pause tracking (`tts` vs `ptt` vs `stopped`), and automatic stop when Wake-Word is disabled in Settings.
 - **Hardened on-demand Vosk downloader (`voice.model_download`):** allowlisted `SUPPORTED_VOSK_MODELS`, strict per-hop HTTPS-only redirect handler, mandatory SHA-256 verification (fail-closed on missing/mismatched checksum), archive size cap, Zip Slip protection, single-flight progress throttling strictly inside `%APPDATA%\Capri\models\`, and clean cancellation on disconnect/shutdown.
 - **Live microphone indicator (`MicIndicatorPill`):** displays active mic state and processing origin (`MIC · LOCAL`, `LISTENING · LOCAL`, `STT · LOCAL` vs `STT · CLOUD`, `VOSK N%`) for both PTT and Continuous Wake-Word, with busy-chat `wake_ready` drafts preserved in `InputBox`.
 
-### Zero-Qt Core, Avatar Emotions & Lip-Sync Polish
+### Zero-Qt Core, Avatar Emotions, Lip-Sync & Speech Bubble
 - **100% Zero-Qt Python codebase:** removed legacy `PySide6` dependency, 20 legacy `capri/ui/*` modules, unused `capri/assets/sprites/*` & `3d/*` & `icons/*` packs, and obsolete scripts (`-24,429` lines net); updated `ASSETS_NOTICE.md`, `CONTRIBUTING.md`, `capri_brain.spec`, and `doctor` diagnostics.
-- **Visor emotions & lip-sync:** fixed furrowed upper eyelids lingering after `sarcastic` replies, added natural silent pauses during live-audio lip-sync, and aligned upper-screen window perch teleports.
+- **Visor, mouth & speech-bubble polish:** fixed furrowed upper eyelids lingering after `sarcastic` replies, unified vector speaking mouth across `idle` and `perch` with natural silent pauses, sanitized/clamped avatar speech bubbles inside visible screen bounds, and aligned upper-screen window perch teleports.
 
 ## v0.4.2 (Original Capri 2D Avatar Model, Live Visor Eyes & Cyberdeck Tool/Approval Polish)
 
