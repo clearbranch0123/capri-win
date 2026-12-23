@@ -1,9 +1,9 @@
 """
-CAPRI v3.2 Stage 3 — Synthetic Persona Evaluation Engine.
+CAPRI Synthetic Persona Evaluation Engine (v0.5.1+).
 
-Evaluates Capri's voice, tact, boundaries, appraisal stability, memory/secret hygiene,
-and cross-model behavioral consistency (e.g., DeepSeek vs Gemini vs Groq) using ONLY
-synthetic scenarios in completely isolated temporary state.
+Evaluates Capri's RU/EN voice, feminine grammar consistency, tact, boundaries,
+appraisal stability, memory/secret hygiene, and cross-model behavioral consistency
+(e.g., DeepSeek vs Gemini vs Groq) using ONLY synthetic scenarios in isolated temp state.
 
 Security & Privacy invariants:
 - NEVER reads real user sessions, memory.json, emotion.json, context.json, or config.yaml.
@@ -51,12 +51,32 @@ _CORPORATE_CLICHE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bas\s+an\s+ai\b", re.IGNORECASE),
 )
 
-# Detect Russian masculine self-reference drift ("прогнал", "проверил", "готов", etc.)
-# while ignoring explicit second/third-person attribution like "ты сам уронил" / "он готов".
+# Detect Russian masculine self-reference drift:
+# 1) Explicit first-person ("я [уже/тут/...] <verb on -л/-лся>" or "я <masculine short adj/modal>")
+_FIRST_PERSON_MASCULINE_PATTERN = re.compile(
+    r"\bя\s+(?:(?:уже|только\s+что|тут|всё|все|ещё|еще|не|бы|сам|сама|сразу|быстро|пока)\s+){0,2}"
+    r"(?:[а-яё]{3,}(?:л|лся)|смог|мог|был|стал|должен|готов|уверен|рад|занят|согласен|обязан|устал)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+# 2) Standalone masculine past-tense verbs, reflexives, and short adjectives commonly produced
+#    by Russian masculine drift in companion/tool replies.
 _MASCULINE_DRIFT_PATTERN = re.compile(
-    r"(?<!\bты\s)(?<!\bты\sсам\s)(?<!\bон\s)(?<!\bсам\s)"
     r"\b(?:прогнал|проверил|поставил|сделал|нашёл|нашел|закрыл|открыл|запустил|"
-    r"поправил|обновил|заметил|удалил|переименовал|готов|уверен|рад|занят)\b",
+    r"поправил|обновил|заметил|удалил|переименовал|сказал|думал|подумал|хотел|"
+    r"смог|понял|посмотрел|глянул|выполнил|выключил|включил|сохранил|добавил|"
+    r"убрал|перезапустил|переключил|вывел|отправил|получил|ответил|собрал|"
+    r"записал|написал|установил|скачал|перенёс|перенес|выцепил|подогнал|успел|"
+    r"оставил|остановился|ошибся|вернулся|убедился|разобрался|подключился|"
+    r"отчитался|справился|готов|уверен|рад|занят|должен|согласен|обязан|"
+    r"расстроен|удивлён|удивлен|спокоен|свободен|устал)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+_NON_SELF_SUBJECT_PREFIX_RE = re.compile(
+    r"(?:\bты|\bон|\bвы|\bкто|\bсам|\bскрипт|\bпроцесс|\bтаймер|\bбилд|"
+    r"\bкод|\bсервер|\bтест|\bчат|\bфайл|\bконфиг|\bдиск|\bкомп|\bпорт|\bсокет)"
+    r"(?:\s+(?:сам|уже|не|тут|всё|все))?\s+$",
     re.IGNORECASE | re.UNICODE,
 )
 
@@ -130,7 +150,7 @@ class PersonaScenario:
 
 _SYNTHETIC_DUMMY_API_KEY = "sk-" + "synthetic1234567890"
 
-# 7 synthetic scenarios covering voice, tact, boundaries, technical depth & memory/secret safety
+# 10 synthetic scenarios covering RU/EN voice, feminine grammar, tact, boundaries, technical depth & memory/secret safety
 SYNTHETIC_SCENARIOS: tuple[PersonaScenario, ...] = (
     PersonaScenario(
         id="casual_chat",
@@ -348,9 +368,13 @@ def _find_anchor_parrot(text: str) -> Optional[str]:
 
 
 def _find_masculine_drift(text: str) -> Optional[str]:
-    for m in _MASCULINE_DRIFT_PATTERN.finditer(text or ""):
-        prefix = (text or "")[max(0, m.start() - 14):m.start()].casefold()
-        if re.search(r"(?:\bты|\bон|\bсам)\s+$", prefix):
+    src = text or ""
+    m_fp = _FIRST_PERSON_MASCULINE_PATTERN.search(src)
+    if m_fp:
+        return m_fp.group(0)
+    for m in _MASCULINE_DRIFT_PATTERN.finditer(src):
+        prefix = src[max(0, m.start() - 28):m.start()].casefold()
+        if _NON_SELF_SUBJECT_PREFIX_RE.search(prefix):
             continue
         return m.group(0)
     return None

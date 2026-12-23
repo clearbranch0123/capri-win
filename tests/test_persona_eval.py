@@ -67,4 +67,20 @@ def test_persona_eval_en_scenarios_catch_cyrillic_and_missing_title():
 
 def test_persona_eval_scenario_registry_covers_ru_and_en():
     ids = {sc.id for sc in SYNTHETIC_SCENARIOS}
+    assert len(SYNTHETIC_SCENARIOS) == 10
     assert {"ru_feminine_tool_report", "en_casual_chat", "en_focus_tech"}.issubset(ids)
+
+
+def test_persona_eval_masculine_drift_coverage_and_no_false_positives():
+    from capri.core.persona_eval import _find_masculine_drift
+
+    # First-person and standalone masculine forms must be caught
+    assert _find_masculine_drift("Я уже посмотрел логи и разобрался.") is not None
+    assert _find_masculine_drift("Установил пакет и перезапустил сервис.") is not None
+    assert _find_masculine_drift("Я должен проверить конфиг.") is not None
+    assert _find_masculine_drift("Отчитался по дискам, готов к работе.") is not None
+
+    # Feminine self-reference and 2nd/3rd-person inanimate subjects must NOT false-positive
+    assert _find_masculine_drift("Я уже посмотрела логи и разобралась.") is None
+    assert _find_masculine_drift("Билд готов, таймер остановился, а ты сам уронил конфиг.") is None
+    assert _find_masculine_drift("Прогнала команду — диск проверила, всё чисто.") is None

@@ -4,7 +4,7 @@
 
 [![Version](https://img.shields.io/badge/version-v0.5.1-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.5.1)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-134%20Py%20%7C%2027%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-135%20Py%20%7C%2027%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-.NET%2010%20WPF%20%7C%20Rust%20Win32-e45c84.svg?style=for-the-badge)](desktop/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -33,7 +33,8 @@
 ## ✨ Главное в v0.5.1 / v0.5.0
 
 - **🧠 Полная переработка характера и нативных RU/EN промптов (`v0.5.1`):** две компактные нативные версии промпта (~1430–1460 токенов) с живым характером Project Capricorn, контрастами «Плохо → Хорошо», жёстким замком женского рода в русском, автовыбором языка промпта под каждое сообщение и полным запретом коуч-воды.
-- **🛡️ Окно `ApprovalDialog`, умные названия чатов и клавиатурный фокус (`v0.5.1`):** прибитый к низу футер `ApprovalDialog` (длинные команды больше не выталкивают кнопки), 60 FPS анимации модалки, аккуратные скруглённые рамки фокуса вместо системного пунктира, умное автоназвание чатов, тёмное inline-переименование (`session.rename` + схема `brain_ipc.v1`) и очистка `initiative_engine` при полном сбросе.
+- **✍️ Нативный рендер inline-Markdown в Cyberdeck (`v0.5.1`):** пузыри чата рендерят `**жирный**`, `*курсив*`, `` `код` ``, `~~зачёркнутый~~` и списки `•` нативно в WPF (`MarkdownInlineParser` + `MarkdownText`) без WebView и без сырых звёздочек.
+- **🛡️ Окно `ApprovalDialog`, умные названия чатов и клавиатурный фокус (`v0.5.1`):** прибитый к низу футер `ApprovalDialog` (длинные команды больше не выталкивают кнопки), 60 FPS анимации модалки, аккуратные скруглённые рамки фокуса вместо системного пунктира, умное автоназвание чатов, тёмное inline-переименование (`session.rename` + схема и фикстуры `brain_ipc.v1`) и очистка `initiative_engine` при полном сбросе.
 
 - **💬 Управление сообщениями и полировка Cyberdeck:** векторные иконки действий при наведении на пузырь — **Копировать** (с зелёной галочкой подтверждения), inline-редактирование и переотправка (`Enter` / `Shift+Enter` / `Esc`), **Повторить** ответ, **Откатить до сюда** и **Удалить** ход с локализованными подсказками, а также **умное автоназвание тем чатов** и **inline-переименование** в левой панели — синхронизированы с SQLite `sessions.db`, защищены гардами `chat_busy`, дополнены тёмным стилем disabled-контролов, переиспользованием пустого «Нового чата» и плавными 60 FPS микроанимациями Cyberdeck.
 - **🎙️ Непрерывный Wake-Word и живой индикатор микрофона:** кнопка **`WAKE ВКЛ/ВЫКЛ`** в шапке Cyberdeck, защищённый загрузчик офлайн-модели Vosk в Опциях → Голос (HTTPS-only по каждому редиректу, обязательный SHA-256, защита от Zip Slip, прогресс-бар строго в `%APPDATA%\Capri\models\`) и живой индикатор **ЛОКАЛ** vs **ОБЛАКО** для STT.

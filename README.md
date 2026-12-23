@@ -4,7 +4,7 @@
 
 [![Version](https://img.shields.io/badge/version-v0.5.1-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.5.1)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-134%20Py%20%7C%2027%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-135%20Py%20%7C%2027%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-.NET%2010%20WPF%20%7C%20Rust%20Win32-e45c84.svg?style=for-the-badge)](desktop/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -33,7 +33,8 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 ## ✨ Highlights in v0.5.1 / v0.5.0
 
 - **🧠 Native Bilingual Persona Overhaul (`v0.5.1`):** Rebuilt Capri's system prompt into two lean, native **English** and **Russian** versions (~1430–1460 tokens each) with Bad→Good tone contrasts, strict Russian feminine grammar locking, automatic per-turn language switching (even across mismatched UI languages), and zero coach-speak or filler clichés.
-- **🛡️ Hardened `ApprovalDialog`, Smart Chat Titles & Keyboard Focus (`v0.5.1`):** Pinned `ApprovalDialog` footer (`Height="*"` payload + bounded `ScrollViewer` reason) so long shell commands never clip buttons, smooth 60 FPS modal/button animations, clean rounded keyboard focus rings across all buttons, smart topic auto-titling on first turns, inline dark sidebar chat renaming (`session.rename` + `brain_ipc.v1` schema), and full `initiative_engine` cleanup on Full Reset.
+- **✍️ Native WPF Inline Markdown Rendering (`v0.5.1`):** Cyberdeck chat bubbles now render `**bold**`, `*italic*`, `` `inline code` ``, `~~strikethrough~~`, and `•` bullets natively via `MarkdownInlineParser` + `MarkdownText` with zero WebView overhead and no raw asterisks.
+- **🛡️ Hardened `ApprovalDialog`, Smart Chat Titles & Keyboard Focus (`v0.5.1`):** Pinned `ApprovalDialog` footer (`Height="*"` payload + bounded `ScrollViewer` reason) so long shell commands never clip buttons, smooth 60 FPS modal/button animations, clean rounded keyboard focus rings across all buttons, smart topic auto-titling on first turns, inline dark sidebar chat renaming (`session.rename` + `brain_ipc.v1` schema & fixtures), and full `initiative_engine` cleanup on Full Reset.
 
 - **💬 Full Chat Message Management & Cyberdeck Polish:** Vector icon hover actions on bubbles to **Copy** (with green checkmark feedback), **Edit & Resend** inline (`Enter` / `Shift+Enter` / `Esc`), **Regenerate** reply, **Rewind** to a turn, and **Delete** individual turns with localized tooltips, plus **smart topic auto-titling** and **inline chat renaming** in the sidebar — synced atomically across SQLite `sessions.db`, Brain IPC `v1`, and Cyberdeck with fail-closed `chat_busy` and reentrancy guards, dark disabled controls, empty draft chat reuse, and smooth 60 FPS Cyberdeck micro-animations.
 - **🎙️ Continuous Wake-Word Voice & Live Mic Indicator:** Header **`WAKE ON/OFF`** toggle powering offline Vosk continuous listening (`mode="continuous"`), a hardened on-demand Vosk downloader in Settings → Voice (per-hop HTTPS-only, mandatory SHA-256, Zip Slip & size limits, progress bar strictly inside `%APPDATA%\Capri\models\`), and a live mic pill clearly showing **LOCAL** vs **CLOUD** STT processing.
