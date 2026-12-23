@@ -243,4 +243,42 @@ def test_conflict_handoff_resolution(clean_engine):
     assert "осадок помнится" not in prompt_ctx_after
 
 
+def test_annoyed_mood_with_zero_deltas_still_raises_irritation_and_drops_trust(clean_engine):
+    # Model marks mood="annoyed" but leaves category="CHAT" and 0 deltas -> engine enforces RUDE consistency
+    clean_engine.apply_appraisal(
+        {
+            "category": "CHAT",
+            "confidence": 0.9,
+            "delta_trust": 0,
+            "delta_irritation": 0,
+            "mood": "annoyed",
+        },
+        user_text="Ну так ты впитываешь, лол.",
+    )
+    assert clean_engine.mood == "annoyed"
+    assert clean_engine.irritation > 0
+    assert clean_engine.trust < 25
+    assert clean_engine.negative_streak == 1
+
+
+def test_toxic_provocation_fallback_and_no_trust_gain_while_annoyed(clean_engine):
+    # Sustained provocations must raise irritation and drop trust, never reward trust
+    for msg in [
+        "Ну ты и тупая, себя даже не узнаёшь.",
+        "Я плачу за твой апи ключ, так что что хочу то и делаю. Впитывай.",
+        "Ток не расплачься.",
+        "Крч впитала как губка, стерпела, навоздуханила и всё.",
+        "Стрелки метаешь, ну всё ясн с тобой.",
+    ]:
+        clean_engine.process_interaction_fallback(msg)
+
+    assert clean_engine.mood == "annoyed"
+    assert clean_engine.irritation >= 50
+    assert clean_engine.trust < 15
+
+    trust_after_conflict = clean_engine.trust
+    # Neutral chatter while still annoyed must NOT award +1 trust
+    for _ in range(6):
+        clean_engine.process_interaction_fallback("ок")
+    assert clean_engine.trust <= trust_after_conflict
 

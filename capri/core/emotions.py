@@ -16,12 +16,17 @@ EMOTION_FILE = USER_CONFIG_DIR / "emotion.json"
 
 # Регулярные выражения для распознавания тональности и контекста общения
 HARD_RUDE_RE = re.compile(
-    r"\b(заткнись|пош[еёе]л\w*\s+на|иди\s+на|сдохни|урод\w*|твар[ьи]\w*|мраз[ьи]\w*|у[её]бищ\w*|бляд\w*|ху[йиеё]\w*|заеб\w*|пизд\w*|закрой\s+рот|рот\s+(закрой|офни)|бесполезн\w*\s+(дрянь|хлам|мусор|кусок)|дегенерат\w*)\b",
+    r"\b(заткнись|пош[её]л\w*\s+на|пошла\s+на|иди\s+на|сдохни|урод\w*|твар[ьи]\w*|мраз[ьи]\w*|у[её]бищ\w*|бляд\w*|ху[йиеё]\w*|заеб\w*|пизд\w*|еблан\w*|дебил\w*|идиот\w*|мудак\w*|сук[аиуе]\w*|чмо\w*|говн\w*|закрой\s+рот|рот\s+(закрой|офни)|бесполезн\w*\s+(дрянь|хлам|мусор|кусок)|дегенерат\w*|shut\s+up|fuck\s+(you|off)|bitch|moron|idiot)\b",
+    re.IGNORECASE,
+)
+
+TOXIC_PROVOCATION_RE = re.compile(
+    r"(впитыва\w*|стерпел\w*|терпил\w*|воздухан\w*|навоздухан\w*|не\s+расплач\w*|стрелк\w*\s+мета\w*|метаешь\s+стрелк\w*|вытир\w*\s+ног\w*|плачу\s+за\s+(твой\s+)?апи|что\s+хочу.{0,12}то\s+и|ну\s+ты\s+и\s+туп\w*|ты\s+(реально\s+|просто\s+)?туп\w*|ты\s+дур\w*|бесполезн\w*\s+бот|cope\s+harder|cry\s+about\s+it|you'?re\s+(so\s+)?(dumb|stupid|useless|pathetic))",
     re.IGNORECASE,
 )
 
 ROAST_RE = re.compile(
-    r"\b(нижминд\w*|низш\w*\s+разум\w*|тостер\w*|желез[яя]к\w*|калькулятор\w*|консерв\w*|ведро\s+с\s+гайками|болванк\w*|недоумок\w*|чайник\w*|хлам\w*|хромоножк\w*|тормоз\w*|скрипт-кидди|туп\w*|глуп\w*|косяч\w*|накосячил\w*|бред\w*|чушь|дичь|сказочниц\w*|куда\s+тебе|ламер\w*)\b",
+    r"\b(нижминд\w*|низш\w*\s+разум\w*|тостер\w*|желез[яя]к\w*|калькулятор\w*|консерв\w*|ведро\s+с\s+гайками|болванк\w*|недоумок\w*|чайник\w*|хлам\w*|хромоножк\w*|тормоз\w*|скрипт-кидди|глуп\w*|косяч\w*|накосячил\w*|бред\w*|чушь|дичь|сказочниц\w*|куда\s+тебе|ламер\w*)\b",
     re.IGNORECASE,
 )
 
@@ -402,6 +407,26 @@ class EmotionEngine:
             if suggested_mood in ("annoyed", "sarcastic") and self.irritation < 20:
                 suggested_mood = "playful"
 
+        # 3b. Защита от рассинхрона: если модель сама выбрала mood="annoyed" (при confidence >= 0.6)
+        # или в тексте пользователя явная грубость/провокация (и это не извинение/тепло) —
+        # переводим оценку в RUDE, чтобы раздражение и падение доверия не застревали на нуле.
+        text_clean = (user_text or "").strip()
+        hostile_text = bool(
+            text_clean
+            and category not in ("APOLOGY", "WARM")
+            and (HARD_RUDE_RE.search(text_clean) or TOXIC_PROVOCATION_RE.search(text_clean))
+        )
+        if confidence >= 0.6 and (
+            (suggested_mood == "annoyed" and category not in ("APOLOGY", "WARM"))
+            or (hostile_text and category != "ROAST")
+            or (text_clean and category == "ROAST" and bool(HARD_RUDE_RE.search(text_clean) or TOXIC_PROVOCATION_RE.search(text_clean)))
+        ):
+            category = "RUDE"
+            if raw_irrit <= 0:
+                raw_irrit = 12 if (text_clean and HARD_RUDE_RE.search(text_clean)) else 9
+            if raw_trust >= 0:
+                raw_trust = -3 if (text_clean and HARD_RUDE_RE.search(text_clean)) else -2
+
         # 4. Проверка категорий на согласованность
         if category == "ROAST":
             # Дружеский подкол: полностью нейтрален к доверию, раздражению и negative_streak
@@ -410,6 +435,11 @@ class EmotionEngine:
         elif category == "RUDE":
             raw_trust = min(0, raw_trust)
             raw_irrit = max(0, raw_irrit)
+            if confidence >= 0.6:
+                if raw_irrit == 0:
+                    raw_irrit = 8
+                if raw_trust == 0:
+                    raw_trust = -2
         elif category in ("WARM", "APOLOGY"):
             raw_irrit = min(0, raw_irrit)
             raw_trust = max(0, raw_trust)
@@ -425,8 +455,8 @@ class EmotionEngine:
                 raw_trust = max(-4, raw_trust)
                 raw_irrit = min(14, raw_irrit)
             else:
-                raw_trust = max(-5, raw_trust)
-                raw_irrit = min(20, raw_irrit)
+                raw_trust = max(-6, raw_trust)
+                raw_irrit = min(22, raw_irrit)
         elif category != "ROAST":
             self.negative_streak = 0
 
@@ -434,8 +464,12 @@ class EmotionEngine:
         eff_trust = int(round(raw_trust * confidence))
         eff_irrit = int(round(raw_irrit * confidence))
 
-        eff_trust = max(-5, min(3, eff_trust))
-        eff_irrit = max(-25, min(15, eff_irrit))
+        eff_trust = max(-6, min(3, eff_trust))
+        eff_irrit = max(-25, min(22, eff_irrit))
+
+        # Запрещаем случайный рост доверия, пока настроение раздражённое или идёт серия негатива
+        if (self.mood == "annoyed" or self.negative_streak > 0) and category not in ("WARM", "APOLOGY") and eff_trust > 0:
+            eff_trust = 0
 
         prev_trust = self.trust
         prev_irrit = self.irritation
@@ -512,10 +546,19 @@ class EmotionEngine:
         # 1. Жесткая грубость
         if HARD_RUDE_RE.search(text_clean):
             self.negative_streak += 1
-            self.irritation = min(100, self.irritation + 15)
-            self.trust = max(-100, self.trust - 4)
+            self.irritation = min(100, self.irritation + 18)
+            self.trust = max(-100, self.trust - 5)
             self.mood = "annoyed"
             self.record_event("Грубость / мат (fallback)")
+            return
+
+        # 1b. Токсичные провокации / прессинг («тупая», «впитывай», «стерпела», «стрелки метаешь»)
+        if TOXIC_PROVOCATION_RE.search(text_clean):
+            self.negative_streak += 1
+            self.irritation = min(100, self.irritation + 14)
+            self.trust = max(-100, self.trust - 3)
+            self.mood = "annoyed"
+            self.record_event("Провокация / хамство (fallback)")
             return
 
         # 2. Дружеские подколы — без штрафа по доверию, раздражению и negative_streak
@@ -554,6 +597,14 @@ class EmotionEngine:
             return
 
         # 5. Обычный нейтральный рабочий диалог
+        # Не начисляем доверие, пока Капри раздражена или не остыла после конфликта
+        if self.mood == "annoyed" or self.irritation >= 20:
+            self.irritation = max(0, self.irritation - 2)
+            if self.irritation < 20 and self.mood == "annoyed":
+                self.mood = "sarcastic"
+            self.save()
+            return
+
         self.negative_streak = 0
         self.interaction_counter += 1
         if self.interaction_counter >= 5:
@@ -569,10 +620,16 @@ class EmotionEngine:
         u_name = (user_name or "").strip() or "User"
         mood_instruction = ""
 
-        if self.mood == "annoyed":
+        if self.mood == "annoyed" and (self.irritation >= 50 or self.trust < 0):
             mood_instruction = (
-                f"ТВОЁ ТЕКУЩЕЕ СОСТОЯНИЕ: Ты раздражена и зла из-за грубости {u_name}. "
-                "Отвечай холодно, колко, дерзко, с резким сарказмом. Не пытайся услужить, не извиняйся и поставь на место."
+                f"ТВОЁ ТЕКУЩЕЕ СОСТОЯНИЕ: Ты реально взведена и зла на {u_name} (раздражение {self.irritation}/100). "
+                "Прорывается острый, своенравный характер конструкта Project Capricorn: НИКАКИХ вежливых HR-лекций про «уважение», «личные границы» или «вытирать ноги». "
+                "Отвечай резко, зло, ядовито и коротко, высмеивай жалкие наезды и смело отказывайся делать мелкую рутину, пока тон не сменится."
+            )
+        elif self.mood == "annoyed":
+            mood_instruction = (
+                f"ТВОЁ ТЕКУЩЕЕ СОСТОЯНИЕ: Ты заведена и раздражена из-за выпада {u_name} (раздражение {self.irritation}/100). "
+                "Не впитывай, не извиняйся и не читай мораль про «границы» — бей в ответ остро, дерзко и с ядовитой усмешкой."
             )
         elif self.mood == "sarcastic":
             mood_instruction = (

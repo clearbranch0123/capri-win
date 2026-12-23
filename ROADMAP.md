@@ -1,14 +1,19 @@
-# CAPRI-WIN // Roadmap (v0.5.2 – v0.9.0)
+# CAPRI-WIN // Roadmap (v0.5.3 – v0.9.0)
 
-This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.2` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
+This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.3` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
 
-## Current Baseline (`v0.5.2`)
+## Current Baseline (`v0.5.3`)
+- **Living Conflict Emotion Engine (`v0.5.3`):** consistent `annoyed`/`RUDE` irritation & trust dynamics (`TOXIC_PROVOCATION_RE`, blocked trust drift during conflict, tiered anger prompts) and sharp Project Capricorn gestalt pushback in RU & EN without passive HR clichés.
 - **Capri HUD UI & Docked Cyberdeck (`v0.5.2`):** vector `ChamferedBorder` HUD frames with `#8B5CF6 → #FF2A6D` neon offset edges, redesigned speech island with dynamic directional tail and `#00F5A0` status badge, frameless docked Cyberdeck with mixed-DPI multi-monitor clamping (`CyberdeckDockLayout`) and smart avatar parking, unified `Hidden` / `QuickAsk` / `DockedCyberdeck` state, compact 5-action RMB quick menu + 1-click tray open, and smooth `5 px` LMB tap/drag threshold in Rust.
 - **Native bilingual persona (`v0.5.1`):** separate compact Russian & English system prompts (~1430–1460 tokens each) with Project Capricorn voice, Bad→Good tone contrasts, strict Russian feminine grammar lock, and automatic per-turn language selection.
 - **Zero-Qt Core & Chat Controls (`v0.5.0` / `v0.5.1`):** 100% Zero-Qt Python Brain, native WPF inline Markdown rendering (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `•` bullets), full chat message management (copy / inline edit & resend / regenerate / rewind / delete turn), smart topic auto-titling, inline dark sidebar chat renaming (`session.rename`), continuous offline Wake-Word voice with verified on-demand Vosk downloader (`~44 MB`, HTTPS-only + SHA-256), and live local/cloud microphone indicator.
 - **Avatar & Cyberdeck UI:** original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), Live2D-style 2-joint limb rig, live cursor-tracking visor eyes, unified speaking mouth, pinned & animated `ApprovalDialog`, rounded keyboard focus rings, and 3-process architecture (**.NET 10 WPF**, **Zero-Qt Python Brain**, **Native Rust Win32 2D Avatar**) over owner-only Windows Named Pipes (`v1`) with full EN/RU parity.
 
 ---
+
+## `v0.5.3` — Completed (Living Conflict Emotion Engine & Sharp Capricorn Persona)
+- **Emotion/trust consistency (`emotions.py`):** enforced `RUDE` irritation/trust updates whenever `mood="annoyed"` or hostile provocations match (`HARD_RUDE_RE` / `TOXIC_PROVOCATION_RE`), blocked passive `+1` trust drift while annoyed, and added two-tier anger directives.
+- **Sharp conflict persona (`prompts.py`):** replaced passive "boundary" wording with authentic Project Capricorn gestalt pushback and Bad→Good conflict examples in RU & EN (`137` Python tests).
 
 ## `v0.5.2` — Completed (Capri HUD UI, Docked Cyberdeck & Smooth Avatar Controls)
 - **Vector Capri HUD Design System (`ChamferedBorder`):** 45° chamfered corners, neon offset edges, tactical dot-grid backdrop, redesigned speech island with directional tail & Markdown code cards, and unified HUD styling across Cyberdeck, `ApprovalDialog`, and quick menu.

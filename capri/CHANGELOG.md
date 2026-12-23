@@ -2,6 +2,19 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.5.3 (Living Conflict Emotion Engine & Sharp Capricorn Persona)
+
+A focused behavioral and emotional accuracy patch fixing emotion/trust desynchronization under provocation and sharpening Capri's Project Capricorn persona so she bites back authentically instead of reciting passive corporate boundary scripts.
+
+### Emotion Engine Fixes (`capri/core/emotions.py`)
+- **Enforced `mood="annoyed"` / `RUDE` consistency:** when the LLM sets `mood: "annoyed"` (confidence ≥ 0.6) or the user message matches hostile/provocative patterns (`HARD_RUDE_RE` / `TOXIC_PROVOCATION_RE`), `apply_appraisal()` guarantees `category="RUDE"`, nonzero irritation gain, and trust reduction — eliminating `ANNOYED` at `0/100` irritation.
+- **Provocation fallback & trust-gain lock:** added `TOXIC_PROVOCATION_RE` (RU & EN mockery/taunts), scaled sustained hostility (`negative_streak >= 3` up to `+22` irritation / `-6` trust), and blocked passive `+1` trust drift while `mood == "annoyed"` or `irritation >= 20`.
+- **Tiered anger directives:** `get_prompt_context()` distinguishes sharp pushback (`irritation < 50`) from full Project Capricorn venom (`irritation >= 50` or `trust < 0`).
+
+### Conflict Persona Overhaul (`capri/core/prompts.py`)
+- **Authentic Project Capricorn gestalt voice (RU & EN):** removed passive "set boundaries" phrasing that triggered HR-style lectures, added Bad→Good conflict examples, and tightened `<appraisal>` rules for `RUDE`.
+- **Expanded unit tests (`tests/test_emotions.py`):** added tests for `annoyed`-with-zero-deltas consistency, sustained provocation escalation, and blocked trust drift (`137` Python tests total).
+
 ## v0.5.2 (Capri HUD UI, Docked Cyberdeck & Smooth Avatar Controls)
 
 A visual and UX overhaul unifying the speech bubble, Cyberdeck, approval dialog, and quick menu under a sharp chamfered cyberpunk HUD design system, docking Cyberdeck cleanly beside Capri, and polishing avatar interaction.
