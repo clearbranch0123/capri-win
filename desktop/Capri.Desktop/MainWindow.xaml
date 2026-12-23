@@ -438,7 +438,6 @@
                                             <TextBox Grid.Column="0"
                                                      Text="{Binding DraftTitle, UpdateSourceTrigger=PropertyChanged}"
                                                      Visibility="{Binding RenameVisibility}"
-                                                     Style="{StaticResource CapriTextBox}"
                                                      FontSize="12"
                                                      Padding="6,2"
                                                      Margin="0,0,4,0"
