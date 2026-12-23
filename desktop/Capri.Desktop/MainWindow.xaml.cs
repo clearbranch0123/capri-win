@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using Capri.Desktop.Core.Config;
 using Capri.Desktop.Core.Formatting;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Supervision;
 using Capri.Desktop.Native;
@@ -57,21 +58,34 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         return br;
     }
 
-    private static readonly SolidColorBrush YouBg = FrozenBrush(0xD8, 0x1D, 0x12, 0x20);
-    private static readonly SolidColorBrush YouBorder = FrozenBrush(0x62, 0xFF, 0x2A, 0x6D);
-    private static readonly SolidColorBrush YouAccent = FrozenBrush(0xFF, 0xFF, 0x75, 0x9F);
+    private static readonly SolidColorBrush YouBg = FrozenBrush(0xE2, 0x1E, 0x0F, 0x1D);
+    private static readonly SolidColorBrush YouBorder = FrozenBrush(0x78, 0xFF, 0x2A, 0x6D);
+    private static readonly SolidColorBrush YouAccent = FrozenBrush(0xFF, 0xFF, 0x5C, 0x93);
 
-    private static readonly SolidColorBrush CapriBg = FrozenBrush(0xD8, 0x10, 0x15, 0x24);
-    private static readonly SolidColorBrush CapriBorder = FrozenBrush(0xFF, 0x25, 0x32, 0x4B);
+    private static readonly SolidColorBrush CapriBg = FrozenBrush(0xE4, 0x10, 0x11, 0x20);
+    private static readonly SolidColorBrush CapriBorder = FrozenBrush(0x55, 0x8B, 0x5C, 0xF6);
     private static readonly SolidColorBrush CapriAccent = FrozenBrush(0xFF, 0x00, 0xF5, 0xA0);
 
-    private static readonly SolidColorBrush ToolBg = FrozenBrush(0xCC, 0x0C, 0x12, 0x1D);
-    private static readonly SolidColorBrush ToolBorder = FrozenBrush(0xFF, 0x22, 0x33, 0x4E);
+    private static readonly SolidColorBrush ToolBg = FrozenBrush(0xD8, 0x0A, 0x0C, 0x18);
+    private static readonly SolidColorBrush ToolBorder = FrozenBrush(0x44, 0x8B, 0x5C, 0xF6);
     private static readonly SolidColorBrush ToolAccent = FrozenBrush(0xFF, 0x38, 0xBD, 0xF8);
 
-    private static readonly SolidColorBrush SysBg = FrozenBrush(0xCC, 0x18, 0x14, 0x1B);
+    private static readonly SolidColorBrush SysBg = FrozenBrush(0xD4, 0x18, 0x13, 0x1C);
     private static readonly SolidColorBrush SysBorder = FrozenBrush(0x88, 0xF5, 0x9E, 0x0B);
     private static readonly SolidColorBrush SysAccent = FrozenBrush(0xFF, 0xFB, 0xBF, 0x24);
+
+    private static readonly System.Windows.Media.Brush CapriOffset = CreateFrozenGradient(
+        System.Windows.Media.Color.FromArgb(0x99, 0x8B, 0x5C, 0xF6),
+        System.Windows.Media.Color.FromArgb(0xBB, 0xFF, 0x2A, 0x6D));
+    private static readonly SolidColorBrush YouOffset = FrozenBrush(0x88, 0xFF, 0x2A, 0x6D);
+    private static readonly SolidColorBrush SysOffset = FrozenBrush(0x77, 0xF5, 0x9E, 0x0B);
+
+    private static LinearGradientBrush CreateFrozenGradient(System.Windows.Media.Color a, System.Windows.Media.Color b)
+    {
+        var g = new LinearGradientBrush(a, b, new System.Windows.Point(0, 0), new System.Windows.Point(1, 1));
+        g.Freeze();
+        return g;
+    }
 
     private static readonly SolidColorBrush ToolRunningDot = FrozenBrush(0xFF, 0xFB, 0xBF, 0x24);
     private static readonly SolidColorBrush ToolDoneDot = FrozenBrush(0xFF, 0x00, 0xF5, 0xA0);
@@ -363,6 +377,13 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         _ => CapriAccent,
     };
 
+    public System.Windows.Media.Brush BubbleOffsetBrush => Role switch
+    {
+        "You" => YouOffset,
+        "System" => SysOffset,
+        _ => CapriOffset,
+    };
+
     public System.Windows.HorizontalAlignment BubbleAlignment =>
         Role == "You" ? System.Windows.HorizontalAlignment.Right : System.Windows.HorizontalAlignment.Stretch;
 
@@ -523,6 +544,8 @@ public partial class MainWindow : Window
     private bool _savingSettings;
     private bool _loadingMemory;
     private bool _suppressSessionSelection;
+    private bool _isExpanded;
+    private Rect _savedDockedBounds = new(0, 0, CyberdeckDockLayout.DefaultDockedWidth, CyberdeckDockLayout.DefaultDockedHeight);
 
     private readonly bool _autoDetectFirstRunEnglish;
     private bool _firstRunLangChecked;
@@ -561,14 +584,12 @@ public partial class MainWindow : Window
 
         InitializeComponent();
 
-        if (_sidecar.WindowWidth >= 860) Width = _sidecar.WindowWidth;
-        if (_sidecar.WindowHeight >= 560) Height = _sidecar.WindowHeight;
-        if (_sidecar.WindowLeft is { } l && _sidecar.WindowTop is { } t)
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = l;
-            Top = t;
-        }
+        Width = CyberdeckDockLayout.DefaultDockedWidth;
+        Height = CyberdeckDockLayout.DefaultDockedHeight;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        var wa = SystemParameters.WorkArea;
+        Left = Math.Max(wa.Left + 16, wa.Right - Width - 16);
+        Top = Math.Max(wa.Top + 16, wa.Bottom - Height - 16);
 
         MessagesControl.ItemsSource = _messages;
         SessionListBox.ItemsSource = _sessions;
@@ -586,7 +607,6 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        Win32Backdrop.ApplyDarkMica(this, _sidecar.ThemeBackdrop);
         UpdateMaximizedLayout();
     }
 
@@ -601,10 +621,116 @@ public partial class MainWindow : Window
 
     private void UpdateMaximizedLayout()
     {
-        bool maximized = WindowState == WindowState.Maximized;
-        RootShellGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
-        MaxGlyph.Data = Geometry.Parse(maximized ? "M 2 0 H 9 V 7 M 0 2 H 7 V 9 H 0 Z" : "M 0 0 H 9 V 9 H 0 Z");
-        MaximizeBtn.ToolTip = maximized ? UiStrings.T("Header.RestoreTip") : UiStrings.T("Header.MaximizeTip");
+        bool expanded = _isExpanded || WindowState == WindowState.Maximized;
+        MaxGlyph.Data = Geometry.Parse(expanded ? "M 2 0 H 9 V 7 M 0 2 H 7 V 9 H 0 Z" : "M 0 0 H 9 V 9 H 0 Z");
+        MaximizeBtn.ToolTip = expanded ? UiStrings.T("Header.RestoreTip") : UiStrings.T("Header.MaximizeTip");
+    }
+
+    public CyberdeckDockResult? DockNearAvatar(AvatarBoundsSnapshot? bounds)
+    {
+        _isExpanded = false;
+        if (WindowState == WindowState.Maximized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        if (bounds is not null)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var dock = CyberdeckDockLayout.Compute(
+                bounds,
+                CyberdeckDockLayout.DefaultDockedWidth,
+                CyberdeckDockLayout.DefaultDockedHeight,
+                dpi.DpiScaleX,
+                dpi.DpiScaleY);
+            Width = dock.DeckWidth;
+            Height = dock.DeckHeight;
+            Left = dock.DeckLeft;
+            Top = dock.DeckTop;
+            _savedDockedBounds = new Rect(Left, Top, Width, Height);
+            UpdateMaximizedLayout();
+            return dock;
+        }
+
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(CyberdeckDockLayout.DefaultDockedWidth, Math.Max(720.0, wa.Width - 32.0));
+        Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(480.0, wa.Height - 32.0));
+        Left = Math.Max(wa.Left + 16.0, wa.Right - Width - 24.0);
+        Top = Math.Max(wa.Top + 16.0, wa.Bottom - Height - 24.0);
+        _savedDockedBounds = new Rect(Left, Top, Width, Height);
+        UpdateMaximizedLayout();
+        return null;
+    }
+
+    public void AnimateDeckEntrance()
+    {
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
+        var slide = new System.Windows.Media.Animation.DoubleAnimation(10.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
+        DeckHull.BeginAnimation(OpacityProperty, fade);
+        DeckSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+    }
+
+    public void HideToCompanion(bool notifyHidden = true)
+    {
+        if (!IsVisible) return;
+        Hide();
+        if (notifyHidden)
+        {
+            CyberdeckHiddenOrMinimized?.Invoke();
+        }
+    }
+
+    private void OnTitleBarMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (e.ClickCount == 2)
+        {
+            ToggleExpandedLayout();
+            return;
+        }
+        try
+        {
+            DragMove();
+        }
+        catch
+        {
+        }
+    }
+
+    private void ToggleExpandedLayout()
+    {
+        if (_isExpanded)
+        {
+            _isExpanded = false;
+            Left = _savedDockedBounds.Left;
+            Top = _savedDockedBounds.Top;
+            Width = _savedDockedBounds.Width;
+            Height = _savedDockedBounds.Height;
+        }
+        else
+        {
+            _savedDockedBounds = new Rect(Left, Top, Width, Height);
+            _isExpanded = true;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double sx = dpi.DpiScaleX is >= 0.5 and <= 5.0 ? dpi.DpiScaleX : 1.0;
+            double sy = dpi.DpiScaleY is >= 0.5 and <= 5.0 ? dpi.DpiScaleY : 1.0;
+            var centerPhys = new System.Drawing.Point(
+                (int)Math.Round((Left + Width * 0.5) * sx),
+                (int)Math.Round((Top + Height * 0.5) * sy));
+            var waPhys = System.Windows.Forms.Screen.FromPoint(centerPhys).WorkingArea;
+            double waLeft = waPhys.Left / sx;
+            double waTop = waPhys.Top / sy;
+            double waWidth = waPhys.Width / sx;
+            double waHeight = waPhys.Height / sy;
+            double padX = Math.Min(8.0, waWidth * 0.05);
+            double padY = Math.Min(8.0, waHeight * 0.05);
+            Left = waLeft + padX;
+            Top = waTop + padY;
+            Width = Math.Max(320.0, waWidth - padX * 2.0);
+            Height = Math.Max(320.0, waHeight - padY * 2.0);
+        }
+        UpdateMaximizedLayout();
     }
 
     public void RefreshLocalizedRuntimeStrings()
@@ -643,12 +769,11 @@ public partial class MainWindow : Window
             : Visibility.Collapsed;
     }
 
-    private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => HideToCompanion(notifyHidden: true);
 
-    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) => ToggleExpandedLayout();
 
-    private void OnCloseWindowClick(object sender, RoutedEventArgs e) => Close();
+    private void OnCloseWindowClick(object sender, RoutedEventArgs e) => HideToCompanion(notifyHidden: true);
 
     private async void OnHeaderTtsToggleClick(object sender, RoutedEventArgs e)
     {
@@ -1033,6 +1158,7 @@ public partial class MainWindow : Window
 
     private static void HighlightNavButton(System.Windows.Controls.Button btn, bool active)
     {
+        btn.Tag = active ? "active" : null;
         btn.Background = active ? NavActiveBg : System.Windows.Media.Brushes.Transparent;
         btn.BorderBrush = active ? NavActiveBorder : System.Windows.Media.Brushes.Transparent;
         btn.Foreground = active ? System.Windows.Media.Brushes.White : NavIdleFg;
@@ -2111,8 +2237,36 @@ public partial class MainWindow : Window
     // INPUT, ATTACHMENTS, VOICE & CHAT STREAMING
     // =========================================================================
 
+    private static bool IsAnyComboBoxDropDownOpen(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.ComboBox cb && cb.IsDropDownOpen)
+            {
+                return true;
+            }
+            if (IsAnyComboBoxDropDownOpen(child))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            if (_sessions.Any(s => s.IsRenaming) || _messages.Any(m => m.IsEditing) || IsAnyComboBoxDropDownOpen(this))
+            {
+                return;
+            }
+            e.Handled = true;
+            HideToCompanion(notifyHidden: true);
+            return;
+        }
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             if (e.Key == Key.N)

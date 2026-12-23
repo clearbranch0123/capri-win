@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Capri.Desktop.Controls;
 using Capri.Desktop.Core.Formatting;
 using Capri.Desktop.Core.Ipc;
 using Capri.Desktop.Core.Layout;
@@ -65,7 +66,24 @@ public partial class QuickAskWindow : Window
     }
 
     private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+    private static readonly SolidColorBrush ReadyStatusFg = new(System.Windows.Media.Color.FromRgb(0x04, 0x15, 0x10));
     private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
+    private static readonly SolidColorBrush BusyStatusFg = new(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush MutedTagBrush = new(System.Windows.Media.Color.FromRgb(0x7C, 0x87, 0xA6));
+    private static readonly SolidColorBrush AttachTagBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x75, 0x9F));
+
+    private void SetHudStatus(bool busy, string? label = null)
+    {
+        StatusBadgeBorder.Background = busy ? BusyStatusBrush : ReadyStatusBrush;
+        StatusBadgeText.Foreground = busy ? BusyStatusFg : ReadyStatusFg;
+        StatusBadgeText.Text = label ?? (busy ? "SYNC" : "READY");
+    }
+
+    private void ResetAttachBadge()
+    {
+        AttachBadgeText.Text = "HUD-LINK";
+        AttachBadgeText.Foreground = MutedTagBrush;
+    }
 
     public bool IsPassiveMode => _passiveMode;
 
@@ -156,7 +174,7 @@ public partial class QuickAskWindow : Window
             return;
         }
         _passiveStreaming = false;
-        StatusDot.Fill = ReadyStatusBrush;
+        SetHudStatus(busy: false);
         UpdateStopButtonsVisibility();
         if (_passiveMode && IsVisible && !_bgSpeechActive && !_isMouseInside)
         {
@@ -175,7 +193,7 @@ public partial class QuickAskWindow : Window
                     _tempTracker.DeleteIfTemp(att.Path);
                 }
                 _attachments.Clear();
-                AttachBadgeText.Text = string.Empty;
+                ResetAttachBadge();
             }
             _passiveStreaming = false;
             _dismissedActiveTurnWithoutId = false;
@@ -388,7 +406,7 @@ public partial class QuickAskWindow : Window
         _hiddenForAvatarMotion = false;
         _currentPassiveTurnId = null;
         SetCompactPassiveVisuals(true);
-        StatusDot.Fill = ReadyStatusBrush;
+        SetHudStatus(busy: false);
         _showingDefaultPrompt = false;
         SetReplyContent(text.Trim());
         ReplyScroll.ScrollToTop();
@@ -439,7 +457,7 @@ public partial class QuickAskWindow : Window
         _passiveStreaming = !isFinal;
         _currentPassiveTurnId = turnId;
         SetCompactPassiveVisuals(true);
-        StatusDot.Fill = isFinal ? ReadyStatusBrush : BusyStatusBrush;
+        SetHudStatus(busy: !isFinal);
         _showingDefaultPrompt = false;
         SetReplyContent(text.Trim());
         ReplyScroll.ScrollToEnd();
@@ -506,10 +524,14 @@ public partial class QuickAskWindow : Window
 
     private void HighlightAnchorSide(BubblePlacement placement)
     {
-        AnchorBarTop.Visibility = placement == BubblePlacement.Below ? Visibility.Visible : Visibility.Collapsed;
-        AnchorBarBottom.Visibility = placement == BubblePlacement.Above ? Visibility.Visible : Visibility.Collapsed;
-        AnchorBarLeft.Visibility = placement == BubblePlacement.Right ? Visibility.Visible : Visibility.Collapsed;
-        AnchorBarRight.Visibility = placement == BubblePlacement.Left ? Visibility.Visible : Visibility.Collapsed;
+        BubbleCard.TailSide = placement switch
+        {
+            BubblePlacement.Above => HudTailSide.BottomRight,
+            BubblePlacement.Below => HudTailSide.Top,
+            BubblePlacement.Left => HudTailSide.Right,
+            BubblePlacement.Right => HudTailSide.Left,
+            _ => HudTailSide.BottomRight,
+        };
     }
 
     public void AttachImage(string filePath, bool isTemp = false) =>
@@ -534,6 +556,7 @@ public partial class QuickAskWindow : Window
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         var kind = kindOverride ?? (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" ? "image" : "file");
         _attachments.Add(new ChatAttachment(filePath, kind));
+        AttachBadgeText.Foreground = AttachTagBrush;
         AttachBadgeText.Text = _attachments.Count == 1
             ? $"[{Path.GetFileName(filePath)}]"
             : UiStrings.FormatCount(
@@ -703,7 +726,7 @@ public partial class QuickAskWindow : Window
         _voiceActive = true;
         MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
         MicButton.BorderBrush = BusyStatusBrush;
-        StatusDot.Fill = BusyStatusBrush;
+        SetHudStatus(busy: true, label: "REC");
         _showingDefaultPrompt = false;
         SetReplyContent(UiStrings.T("QuickAsk.Listening"));
         try
@@ -742,7 +765,7 @@ public partial class QuickAskWindow : Window
             _voiceActive = false;
             MicButton.Content = "Mic";
             MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
-            StatusDot.Fill = ReadyStatusBrush;
+            SetHudStatus(busy: false);
         }
     }
 
@@ -771,11 +794,11 @@ public partial class QuickAskWindow : Window
         var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
         var atts = _attachments.ToArray();
         _attachments.Clear();
-        AttachBadgeText.Text = string.Empty;
+        ResetAttachBadge();
         QueryBox.Clear();
 
         _busy = true;
-        StatusDot.Fill = BusyStatusBrush;
+        SetHudStatus(busy: true);
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
         _showingDefaultPrompt = false;
@@ -799,7 +822,7 @@ public partial class QuickAskWindow : Window
         finally
         {
             _busy = false;
-            StatusDot.Fill = ReadyStatusBrush;
+            SetHudStatus(busy: false);
             SendButton.IsEnabled = true;
             UpdateStopButtonsVisibility();
         }

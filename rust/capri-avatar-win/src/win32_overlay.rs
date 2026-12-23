@@ -536,7 +536,16 @@ impl OverlayApp {
                     let (hx, hy) = self.physics.home_position(self.work_area);
                     self.physics.glide_to(hx, hy);
                 }
-                LocomotionRequest::Come { target_x, target_y } => {
+                LocomotionRequest::Come {
+                    target_x,
+                    target_y,
+                    respect_pin,
+                } => {
+                    if self.visual.power_saver_active
+                        || (respect_pin && (self.physics.pinned || self.visual.peeking))
+                    {
+                        return;
+                    }
                     self.clear_peek_if_active();
                     let mut pt = POINT { x: 0, y: 0 };
                     unsafe {
@@ -1006,21 +1015,25 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             app.drag_moved = false;
             app.drag_offset_x = pt.x as f64 - app.physics.x;
             app.drag_offset_y = pt.y as f64 - app.physics.y;
-            app.visual.wake_up(&mut app.sprites);
-            let now_s = app.now_secs();
-            app.physics.begin_grab(app.physics.x, app.physics.y, now_s);
-            app.sync_perched_hwnd_atomic();
             SetCapture(hwnd);
-            app.present_frame();
             0
         }
         WM_MOUSEMOVE => {
             if app.dragging {
                 let mut pt = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut pt);
-                if (pt.x - app.drag_start_pt.0).abs() > 5 || (pt.y - app.drag_start_pt.1).abs() > 5 {
+                if !app.drag_moved {
+                    if (pt.x - app.drag_start_pt.0).abs() <= 5
+                        && (pt.y - app.drag_start_pt.1).abs() <= 5
+                    {
+                        return 0;
+                    }
                     app.drag_moved = true;
                     app.clear_peek_if_active();
+                    app.visual.wake_up(&mut app.sprites);
+                    let now_s = app.now_secs();
+                    app.physics.begin_grab(app.physics.x, app.physics.y, now_s);
+                    app.sync_perched_hwnd_atomic();
                 }
                 let nx = pt.x as f64 - app.drag_offset_x;
                 let ny = pt.y as f64 - app.drag_offset_y;
@@ -1061,11 +1074,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     if app.visual.peeking {
                         app.execute_peek(Some(false));
                     } else {
-                        app.physics.state = PhysicsState::Idle;
                         app.visual.trigger_tap_reaction(&mut app.sprites, &mut app.physics);
                         app.emit_interaction("tap", Some(1.0));
                     }
-                } else {
+                } else if !app.drag_moved && shift_down {
+                    app.physics.pinned = !app.physics.pinned;
+                } else if app.drag_moved {
                     let now_s = app.now_secs();
                     app.clear_peek_if_active();
                     app.physics
@@ -1087,15 +1101,22 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             if app.dragging {
+                let was_grabbed = app.drag_moved;
                 app.dragging = false;
-                app.clear_peek_if_active();
-                let now_s = app.now_secs();
-                app.physics
-                    .release_grab(false, now_s, app.work_area, &app.shelves);
-                app.sync_perched_hwnd_atomic();
-                app.maybe_emit_bounds(true);
-                app.last_frame_at = Instant::now();
-                app.present_frame();
+                app.drag_moved = false;
+                if msg == WM_CANCELMODE {
+                    ReleaseCapture();
+                }
+                if was_grabbed {
+                    app.clear_peek_if_active();
+                    let now_s = app.now_secs();
+                    app.physics
+                        .release_grab(false, now_s, app.work_area, &app.shelves);
+                    app.sync_perched_hwnd_atomic();
+                    app.maybe_emit_bounds(true);
+                    app.last_frame_at = Instant::now();
+                    app.present_frame();
+                }
             }
             0
         }

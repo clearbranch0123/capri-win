@@ -2,6 +2,21 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.5.2 (Capri HUD UI, Docked Cyberdeck & Smooth Avatar Controls)
+
+A visual and UX overhaul unifying the speech bubble, Cyberdeck, approval dialog, and quick menu under a sharp chamfered cyberpunk HUD design system, docking Cyberdeck cleanly beside Capri, and polishing avatar interaction.
+
+### Capri HUD Design System & Speech Island
+- **Vector `ChamferedBorder` control (`Controls/ChamferedBorder.cs`):** renders crisp 45° chamfered corners, `#8B5CF6 → #FF2A6D` neon offset edges, optional speech tails, and exact geometric child clipping so highlights never bleed past frame edges.
+- **Redesigned HUD Speech Island (`QuickAskWindow`):** dynamic directional tail pointing toward Capri (`Above` / `Left` / `Right` / `Below`), `#00F5A0` status badge (`READY` / `SYNC` / `REC`), vertical neon accent rule, Markdown code cards, and aligned 60 FPS animated HUD controls.
+- **Cyberdeck, `ApprovalDialog` & Quick Menu HUD parity:** tactical dot-grid backdrop, neon offset edges on chat bubbles, `Composer Bar`, and `Companion` card, left-rail active indicator, and unified typography (`10.5–11 pt` minimum labels for crisp Windows DPI scaling).
+
+### Docked Cyberdeck, Unified Surface State & Compact Controls
+- **Docked HUD Cyberdeck (`CyberdeckDockLayout`):** frameless chamfered Cyberdeck opens smoothly beside Capri with mixed-DPI multi-monitor clamping (`6` unit tests in `CyberdeckDockLayoutTests`), monitor-aware expand/restore (`ToggleExpandedLayout`), and smart avatar parking that respects `Pinned`, `Peek`, and auto/manual `Game Mode` directly in Rust.
+- **Unified surface state (`Hidden` / `QuickAsk` / `DockedCyberdeck`):** opening one surface cleanly dismisses others; `Esc` cancels active inline editing or open dropdowns first and otherwise hides Cyberdeck without quitting Capri or resetting the chat.
+- **Compact 5-action RMB quick menu & 1-click tray:** streamlined `AvatarContextMenuWindow` (`Cyberdeck`, `To Window` / `Home`, `Pin Here`, `Game Mode`, `Quit`) with smooth 60 FPS animations; single LMB click on the system tray icon opens the Docked Cyberdeck.
+- **Smooth LMB avatar tap (`win32_overlay.rs`):** delayed `begin_grab` past a `5 px` drag threshold so normal LMB taps never trigger grab twitching while preserving drag/throw and `Shift` pin.
+
 ## v0.5.1 (Native RU/EN Persona Overhaul, Smart Chat Titles & ApprovalDialog Polish)
 
 A focused quality and personality release rebuilding Capri's system prompt into lean native Russian and English versions, adding smart topic auto-titling and inline chat renaming, and hardening the `ApprovalDialog` and keyboard focus visuals.

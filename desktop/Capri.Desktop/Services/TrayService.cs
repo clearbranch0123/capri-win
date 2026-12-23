@@ -108,7 +108,13 @@ public sealed class TrayService : IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _notifyIcon.DoubleClick += (_, _) => OpenCyberdeckRequested?.Invoke();
+        _notifyIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left)
+            {
+                OpenCyberdeckRequested?.Invoke();
+            }
+        };
 
         ApplyLocalization();
     }
@@ -166,6 +172,7 @@ public sealed class TrayService : IDisposable
         if (_disposed) return;
         _disposed = true;
         _notifyIcon.Visible = false;
+        _notifyIcon.ContextMenuStrip?.Dispose();
         _notifyIcon.Dispose();
         _ownedIcon?.Dispose();
     }

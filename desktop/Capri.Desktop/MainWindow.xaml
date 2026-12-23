@@ -1,14 +1,15 @@
 <Window x:Class="Capri.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:Capri.Desktop"
+        xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.Cyberdeck}"
-        Width="1100" Height="740"
-        MinWidth="880" MinHeight="580"
-        WindowStyle="SingleBorderWindow"
-        ResizeMode="CanResize"
-        Background="#070910"
+        Width="960" Height="640"
+        MinWidth="320" MinHeight="320"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        Background="Transparent"
         Foreground="#E2E8F0"
         AllowDrop="True"
         PreviewDragOver="OnWindowDragOver"
@@ -17,13 +18,6 @@
         Loaded="OnLoaded"
         StateChanged="OnWindowStateChanged"
         Closing="OnClosing">
-    <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="44"
-                            ResizeBorderThickness="6"
-                            GlassFrameThickness="1"
-                            CornerRadius="0"
-                            UseAeroCaptionButtons="False" />
-    </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
         <Style TargetType="ListBoxItem">
@@ -34,20 +28,31 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="ItemBd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="7,5">
-                            <Border.RenderTransform>
+                        <controls:ChamferedBorder x:Name="ItemBd"
+                                                  Background="{TemplateBinding Background}"
+                                                  BorderBrush="Transparent"
+                                                  BorderThickness="1"
+                                                  TopLeftCut="5"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="5"
+                                                  BottomLeftCut="0"
+                                                  Padding="7,5">
+                            <controls:ChamferedBorder.RenderTransform>
                                 <TranslateTransform x:Name="ItemShift" X="0" />
-                            </Border.RenderTransform>
-                            <ContentPresenter />
-                        </Border>
+                            </controls:ChamferedBorder.RenderTransform>
+                            <Grid>
+                                <Border x:Name="ActiveAccentBar"
+                                        Width="2.5"
+                                        HorizontalAlignment="Left"
+                                        Margin="-5,-2,0,-2"
+                                        Background="#FF2A6D"
+                                        Visibility="Collapsed" />
+                                <ContentPresenter Margin="3,0,0,0" />
+                            </Grid>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ItemBd" Property="Background" Value="#16FF2A6D" />
+                                <Setter TargetName="ItemBd" Property="Background" Value="#1BFF2A6D" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
@@ -67,8 +72,9 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBd" Property="Background" Value="#24FF2A6D" />
-                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="#5CFF2A6D" />
+                                <Setter TargetName="ItemBd" Property="Background" Value="#26FF2A6D" />
+                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="#68FF2A6D" />
+                                <Setter TargetName="ActiveAccentBar" Property="Visibility" Value="Visible" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -86,16 +92,16 @@
         </Style>
 
         <Style x:Key="CaptionWinBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="#94A3B8" />
-            <Setter Property="Width" Value="38" />
-            <Setter Property="Height" Value="30" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="CapBd" Background="{TemplateBinding Background}" CornerRadius="7">
+                        <Border x:Name="CapBd" Background="{TemplateBinding Background}" CornerRadius="2">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -116,7 +122,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="CapBd" Background="{TemplateBinding Background}" CornerRadius="7">
+                        <Border x:Name="CapBd" Background="{TemplateBinding Background}" CornerRadius="2">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -134,16 +140,52 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="RootShellGrid" Background="#070910">
+    <Grid Margin="10">
+        <controls:ChamferedBorder x:Name="DeckHull"
+                                  TopLeftCut="12"
+                                  TopRightCut="16"
+                                  BottomRightCut="6"
+                                  BottomLeftCut="16"
+                                  BorderThickness="1.3"
+                                  BorderBrush="#668B5CF6"
+                                  OffsetDepth="5"
+                                  Background="#F8080912">
+            <controls:ChamferedBorder.RenderTransform>
+                <TranslateTransform x:Name="DeckSlideTransform" Y="0" />
+            </controls:ChamferedBorder.RenderTransform>
+            <controls:ChamferedBorder.OffsetBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#CC8B5CF6" Offset="0" />
+                    <GradientStop Color="#EEFF2A6D" Offset="1" />
+                </LinearGradientBrush>
+            </controls:ChamferedBorder.OffsetBrush>
+            <controls:ChamferedBorder.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.68" Color="#000000" />
+            </controls:ChamferedBorder.Effect>
+
+            <Grid x:Name="RootShellGrid" Background="#080912">
         <Grid.RowDefinitions>
             <RowDefinition Height="2" />
             <RowDefinition Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Ambient Cyberpunk Atmospheric Glow Layer -->
+        <!-- Ambient Cyberpunk Atmospheric Glow + Subtle Tactical HUD Dot Grid -->
         <Grid Grid.RowSpan="3" IsHitTestVisible="False">
-            <Ellipse Width="520" Height="520" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-200,-160,0" Opacity="0.10">
+            <Rectangle Opacity="0.85">
+                <Rectangle.Fill>
+                    <DrawingBrush TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
+                        <DrawingBrush.Drawing>
+                            <GeometryDrawing Brush="#158B5CF6">
+                                <GeometryDrawing.Geometry>
+                                    <RectangleGeometry Rect="0,0,1.4,1.4" />
+                                </GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                        </DrawingBrush.Drawing>
+                    </DrawingBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Ellipse Width="520" Height="520" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-200,-160,0" Opacity="0.11">
                 <Ellipse.Fill>
                     <RadialGradientBrush>
                         <GradientStop Color="#00F5A0" Offset="0" />
@@ -151,7 +193,7 @@
                     </RadialGradientBrush>
                 </Ellipse.Fill>
             </Ellipse>
-            <Ellipse Width="560" Height="560" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-180,0,0,-220" Opacity="0.11">
+            <Ellipse Width="560" Height="560" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-180,0,0,-220" Opacity="0.12">
                 <Ellipse.Fill>
                     <RadialGradientBrush>
                         <GradientStop Color="#FF2A6D" Offset="0" />
@@ -172,8 +214,8 @@
             </Border.Background>
         </Border>
 
-        <!-- Integrated Custom Borderless Title Bar (Draggable via WindowChrome) -->
-        <Border Grid.Row="1" Background="#D60A0D16" BorderBrush="#1D2538" BorderThickness="0,0,0,1" Padding="14,0,8,0">
+        <!-- Integrated Custom Borderless Title Bar (Draggable) -->
+        <Border Grid.Row="1" Background="#DE0B0C18" BorderBrush="#232744" BorderThickness="0,0,0,1" Padding="14,0,8,0" MouseLeftButtonDown="OnTitleBarMouseDown">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -183,35 +225,49 @@
 
                 <!-- Brand + Live Pills -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="24" Height="24" CornerRadius="7" Margin="0,0,9,0" BorderThickness="1" BorderBrush="#72FF2A6D">
-                        <Border.Background>
+                    <controls:ChamferedBorder Width="26" Height="26" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" OffsetDepth="2" OffsetBrush="#CCFF2A6D" Margin="0,0,10,0" BorderThickness="1.2" BorderBrush="#99FF2A6D">
+                        <controls:ChamferedBorder.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#44FF2A6D" Offset="0" />
-                                <GradientStop Color="#2200F5A0" Offset="1" />
+                                <GradientStop Color="#4CFF2A6D" Offset="0" />
+                                <GradientStop Color="#2C8B5CF6" Offset="1" />
                             </LinearGradientBrush>
-                        </Border.Background>
+                        </controls:ChamferedBorder.Background>
                         <TextBlock Text="C" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="12.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="CAPRI CYBERDECK"
-                               FontFamily="Segoe UI Variable Display, Segoe UI"
-                               FontSize="12.5"
-                               FontWeight="Bold"
-                               Foreground="#F8FAFC"
-                               VerticalAlignment="Center" />
+                    </controls:ChamferedBorder>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="CAPRI"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                   FontSize="12.5"
+                                   FontWeight="Bold"
+                                   Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="//"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="12"
+                                   FontWeight="Bold"
+                                   Foreground="#FF2A6D"
+                                   Margin="6,0,6,0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="CYBERDECK"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="11.5"
+                                   FontWeight="Bold"
+                                   Foreground="#A5B4FC"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
 
-                    <Border x:Name="ModelBadgePill" Background="#141928" BorderBrush="#26314A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ModelBadgeText" Text="LLM" FontSize="11" Foreground="#CBD5E1" />
-                    </Border>
-                    <Border x:Name="PolicyBadgePill" Background="#22171A" BorderBrush="#48F59E0B" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="{DynamicResource Str.Header.PolicyTip}">
-                        <TextBlock x:Name="PolicyBadgeText" Text="ASK" FontSize="10.5" Foreground="#FBBF24" FontWeight="SemiBold" />
-                    </Border>
+                    <controls:ChamferedBorder x:Name="ModelBadgePill" Background="#141628" BorderBrush="#2E3356" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Height="24" Padding="9,0" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ModelBadgeText" Text="LLM" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                    </controls:ChamferedBorder>
+                    <controls:ChamferedBorder x:Name="PolicyBadgePill" Background="#22171A" BorderBrush="#66F59E0B" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Height="24" Padding="8,0" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="{DynamicResource Str.Header.PolicyTip}">
+                        <TextBlock x:Name="PolicyBadgeText" Text="ASK" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#FBBF24" FontWeight="Bold" VerticalAlignment="Center" />
+                    </controls:ChamferedBorder>
                     <Button x:Name="HeaderTtsToggleBtn"
                             Content="TTS"
                             Height="24"
                             Padding="9,0"
                             Margin="6,0,0,0"
                             FontSize="10.5"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Style="{StaticResource CapriGhostButton}"
                             ToolTip="{DynamicResource Str.Header.TtsTip}"
                             Click="OnHeaderTtsToggleClick" />
@@ -221,24 +277,23 @@
                             Padding="9,0"
                             Margin="6,0,0,0"
                             FontSize="10.5"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Style="{StaticResource CapriGhostButton}"
                             ToolTip="{DynamicResource Str.Header.WakeTip}"
                             Click="OnHeaderWakeToggleClick" />
-                    <Border x:Name="MicIndicatorPill"
-                            Visibility="Collapsed"
-                            Background="#141928"
-                            BorderBrush="#334155"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="8,2"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center">
+                    <controls:ChamferedBorder x:Name="MicIndicatorPill"
+                                              Visibility="Collapsed"
+                                              Background="#141628"
+                                              BorderBrush="#448B5CF6"
+                                              BorderThickness="1"
+                                              TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
+                                              Padding="8,2"
+                                              Margin="6,0,0,0"
+                                              VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse x:Name="MicIndicatorDot" Width="6" Height="6" Fill="#00F5A0" Margin="0,0,5,0" />
-                            <TextBlock x:Name="MicIndicatorText" Text="MIC" FontSize="10" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                            <TextBlock x:Name="MicIndicatorText" Text="MIC" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
                         </StackPanel>
-                    </Border>
+                    </controls:ChamferedBorder>
                 </StackPanel>
 
                 <!-- Right Controls + Custom Window Buttons -->
@@ -247,7 +302,6 @@
                     <ComboBox x:Name="LayerCombo"
                               Width="92" Height="26"
                               Margin="0,0,10,0"
-                              shell:WindowChrome.IsHitTestVisibleInChrome="True"
                               SelectedIndex="0"
                               SelectionChanged="OnLayerChanged">
                         <ComboBoxItem Content="topmost" />
@@ -278,22 +332,22 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Navigation Rail -->
-            <Border Grid.Column="0" Background="#CC090C14" BorderBrush="#1D2538" BorderThickness="0,0,1,0" Padding="7,12,7,12">
+            <Border Grid.Column="0" Background="#D60A0B15" BorderBrush="#232744" BorderThickness="0,0,1,0" Padding="7,12,7,12">
                 <DockPanel>
                     <!-- Status Dots at Bottom of Rail -->
                     <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,12,0,0">
-                        <Border x:Name="BrainStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" Margin="0,0,0,6" ToolTip="{DynamicResource Str.Header.BrainStarting}">
+                        <controls:ChamferedBorder x:Name="BrainStatusPill" Background="#121424" BorderBrush="#2A2E4D" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Padding="7,4" Margin="0,0,0,6" ToolTip="{DynamicResource Str.Header.BrainStarting}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Ellipse x:Name="BrainStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="BrainStatusText" Text="AI" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                <TextBlock x:Name="BrainStatusText" Text="AI" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
                             </StackPanel>
-                        </Border>
-                        <Border x:Name="AvatarStatusPill" Background="#121724" BorderBrush="#242E44" BorderThickness="1" CornerRadius="8" Padding="7,4" ToolTip="{DynamicResource Str.Header.AvatarStarting}">
+                        </controls:ChamferedBorder>
+                        <controls:ChamferedBorder x:Name="AvatarStatusPill" Background="#121424" BorderBrush="#2A2E4D" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Padding="7,4" ToolTip="{DynamicResource Str.Header.AvatarStarting}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <Ellipse x:Name="AvatarStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="AvatarStatusText" Text="AV" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                <TextBlock x:Name="AvatarStatusText" Text="AV" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
                             </StackPanel>
-                        </Border>
+                        </controls:ChamferedBorder>
                     </StackPanel>
 
                     <!-- Main Section Navigation -->
@@ -354,7 +408,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Session Sidebar with Bottom Companion Mini-Card -->
-                    <Border Grid.Column="0" Background="#B80A0D16" BorderBrush="#1D2538" BorderThickness="0,0,1,0" Padding="11,12">
+                    <Border Grid.Column="0" Background="#C40B0C17" BorderBrush="#232744" BorderThickness="0,0,1,0" Padding="11,12">
                         <DockPanel>
                             <Grid DockPanel.Dock="Top" Margin="2,0,2,10">
                                 <TextBlock Text="{DynamicResource Str.Chat.DialogsHeader}"
@@ -389,28 +443,43 @@
                             </Grid>
 
                             <!-- Companion Live Mini-Deck at bottom of sidebar -->
-                            <Border DockPanel.Dock="Bottom"
-                                    Margin="0,10,0,0"
-                                    Background="#CC0E1320"
-                                    BorderBrush="#222C42"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="10,9">
+                            <controls:ChamferedBorder DockPanel.Dock="Bottom"
+                                                      Margin="0,10,0,0"
+                                                      Background="#E60D0F1E"
+                                                      BorderBrush="#558B5CF6"
+                                                      BorderThickness="1.1"
+                                                      TopLeftCut="8"
+                                                      TopRightCut="10"
+                                                      BottomRightCut="4"
+                                                      BottomLeftCut="10"
+                                                      OffsetDepth="3"
+                                                      Padding="10,10">
+                                <controls:ChamferedBorder.OffsetBrush>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#AA8B5CF6" Offset="0" />
+                                        <GradientStop Color="#CCFF2A6D" Offset="1" />
+                                    </LinearGradientBrush>
+                                </controls:ChamferedBorder.OffsetBrush>
                                 <StackPanel>
-                                    <Grid Margin="0,0,0,6">
+                                    <Grid Margin="0,0,0,7">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="6" Height="6" Fill="#00F5A0" Margin="0,0,6,0" />
-                                            <TextBlock Text="{DynamicResource Str.Chat.CompanionHeader}" FontSize="9.5" FontWeight="Bold" Foreground="#64748B" />
+                                            <TextBlock Text="{DynamicResource Str.Chat.CompanionHeader}" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" />
                                         </StackPanel>
-                                        <TextBlock x:Name="SidebarModeText" Text="NORMAL" HorizontalAlignment="Right" FontSize="9.5" FontWeight="Bold" Foreground="#FF759F" />
+                                        <controls:ChamferedBorder HorizontalAlignment="Right"
+                                                                  Background="#00F5A0"
+                                                                  TopLeftCut="3" TopRightCut="0" BottomRightCut="3" BottomLeftCut="0"
+                                                                  Padding="6,1.5">
+                                            <TextBlock x:Name="SidebarModeText" Text="NORMAL" FontFamily="Cascadia Mono, Consolas" FontSize="9.5" FontWeight="Bold" Foreground="#041510" />
+                                        </controls:ChamferedBorder>
                                     </Grid>
-                                    <TextBlock x:Name="SidebarVoiceText" Text="TTS / STT" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,8" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SidebarVoiceText" Text="TTS / STT" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#8E9AB8" Margin="0,0,0,9" TextTrimming="CharacterEllipsis" />
                                     <UniformGrid Columns="2">
                                         <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="26" FontSize="11" Padding="4,0" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
                                         <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="26" FontSize="11" Padding="4,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
                                     </UniformGrid>
                                 </StackPanel>
-                            </Border>
+                            </controls:ChamferedBorder>
 
                             <ListBox x:Name="SessionListBox"
                                      Background="Transparent"
@@ -483,15 +552,18 @@
                                         <DataTemplate>
                                             <Grid>
                                                 <!-- Compact Collapsible Tool Pill -->
-                                                <Border Background="#CC0B111D"
-                                                        BorderBrush="#213250"
-                                                        BorderThickness="1"
-                                                        CornerRadius="9"
-                                                        Padding="10,6"
-                                                        Margin="0,0,36,6"
-                                                        HorizontalAlignment="Left"
-                                                        MaxWidth="720"
-                                                        Visibility="{Binding ToolPillVisibility}">
+                                                <controls:ChamferedBorder Background="#D80A0C18"
+                                                                          BorderBrush="#448B5CF6"
+                                                                          BorderThickness="1"
+                                                                          TopLeftCut="6"
+                                                                          TopRightCut="0"
+                                                                          BottomRightCut="6"
+                                                                          BottomLeftCut="0"
+                                                                          Padding="10,6"
+                                                                          Margin="0,0,36,7"
+                                                                          HorizontalAlignment="Left"
+                                                                          MaxWidth="720"
+                                                                          Visibility="{Binding ToolPillVisibility}">
                                                     <StackPanel>
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
@@ -508,7 +580,7 @@
                                                                     Visibility="{Binding ToolExpandButtonVisibility}"
                                                                     Tag="{Binding}" Click="OnToggleToolExpandClick" />
                                                         </Grid>
-                                                        <Border Background="#070A12" BorderBrush="#1C2740" BorderThickness="1" CornerRadius="7"
+                                                        <Border Background="#060710" BorderBrush="#262A47" BorderThickness="1" CornerRadius="2"
                                                                 Padding="9,6" Margin="0,6,0,0" Visibility="{Binding ToolDetailVisibility}">
                                                             <TextBox Text="{Binding ToolDetail, Mode=OneWay}"
                                                                      IsReadOnly="True"
@@ -523,29 +595,34 @@
                                                                      Padding="0" />
                                                         </Border>
                                                     </StackPanel>
-                                                </Border>
+                                                </controls:ChamferedBorder>
 
                                                 <!-- Standard Chat Message Bubble (You / Capri / System) -->
-                                                <Border x:Name="MsgBubbleBorder"
-                                                        Background="{Binding BubbleBackground}"
-                                                        BorderBrush="{Binding BubbleBorder}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="13"
-                                                        Padding="14,10"
-                                                        Margin="{Binding BubbleMargin}"
-                                                        HorizontalAlignment="{Binding BubbleAlignment}"
-                                                        MaxWidth="{Binding BubbleMaxWidth}"
-                                                        Visibility="{Binding StandardBubbleVisibility}">
+                                                <controls:ChamferedBorder x:Name="MsgBubbleBorder"
+                                                                          Background="{Binding BubbleBackground}"
+                                                                          BorderBrush="{Binding BubbleBorder}"
+                                                                          BorderThickness="1.1"
+                                                                          TopLeftCut="6"
+                                                                          TopRightCut="11"
+                                                                          BottomRightCut="4"
+                                                                          BottomLeftCut="11"
+                                                                          OffsetDepth="3"
+                                                                          OffsetBrush="{Binding BubbleOffsetBrush}"
+                                                                          Padding="14,11"
+                                                                          Margin="{Binding BubbleMargin}"
+                                                                          HorizontalAlignment="{Binding BubbleAlignment}"
+                                                                          MaxWidth="{Binding BubbleMaxWidth}"
+                                                                          Visibility="{Binding StandardBubbleVisibility}">
                                                     <StackPanel>
-                                                        <Grid Margin="0,0,0,5">
+                                                        <Grid Margin="0,0,0,6">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Ellipse Width="6" Height="6" Fill="{Binding RoleBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{Binding DisplayRole}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding RoleBrush}" />
-                                                                <TextBlock Text="{Binding TimestampLabel}" FontSize="10" Foreground="#52607A" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                <TextBlock Text="◆" FontSize="9.5" Foreground="{Binding RoleBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding DisplayRole}" FontFamily="Cascadia Mono, Consolas" FontSize="11" FontWeight="Bold" Foreground="{Binding RoleBrush}" />
+                                                                <TextBlock Text="{Binding TimestampLabel}" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#606B8C" Margin="8,0,0,0" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0">
                                                                 <StackPanel.RenderTransform>
@@ -637,44 +714,52 @@
                                                                 </Button>
                                                             </StackPanel>
                                                         </Grid>
-                                                        <ItemsControl ItemsSource="{Binding Blocks}" Visibility="{Binding BlocksVisibility}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <StackPanel>
-                                                                        <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
-                                                                                   Foreground="#E2E8F0"
-                                                                                   TextWrapping="Wrap"
-                                                                                   LineHeight="20"
-                                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                                                   FontSize="{Binding FontSize}"
-                                                                                   FontWeight="{Binding FontWeight}"
-                                                                                   Margin="0,0,0,4"
-                                                                                   Visibility="{Binding TextVisibility}" />
-                                                                        <Border Background="#07090F" BorderBrush="#263147" BorderThickness="1"
-                                                                                CornerRadius="8" Padding="10,7" Margin="0,2,0,6"
-                                                                                Visibility="{Binding CodeVisibility}">
-                                                                            <StackPanel>
-                                                                                <Grid Margin="0,0,0,4">
-                                                                                    <TextBlock Text="{Binding LanguageLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" />
-                                                                                    <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
-                                                                                            Style="{StaticResource CapriGhostButton}"
-                                                                                            Tag="{Binding Content}" Click="OnCopyCodeClick" />
-                                                                                </Grid>
-                                                                                <TextBox Text="{Binding Content, Mode=OneWay}"
-                                                                                         IsReadOnly="True"
-                                                                                         BorderThickness="0"
-                                                                                         Background="Transparent"
-                                                                                         Foreground="#E2E8F0"
-                                                                                         FontFamily="Consolas"
-                                                                                         FontSize="12.5"
-                                                                                         TextWrapping="Wrap"
-                                                                                         Padding="0" />
-                                                                            </StackPanel>
-                                                                        </Border>
-                                                                    </StackPanel>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
+                                                        <Grid Visibility="{Binding BlocksVisibility}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Width="2" Background="{Binding RoleBrush}" Opacity="0.55" Margin="1,2,10,4" />
+                                                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Blocks}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <StackPanel>
+                                                                            <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
+                                                                                       Foreground="#EAEFF8"
+                                                                                       TextWrapping="Wrap"
+                                                                                       LineHeight="20"
+                                                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                                       FontSize="{Binding FontSize}"
+                                                                                       FontWeight="{Binding FontWeight}"
+                                                                                       Margin="0,0,0,4"
+                                                                                       Visibility="{Binding TextVisibility}" />
+                                                                            <controls:ChamferedBorder Background="#060710" BorderBrush="#2C3052" BorderThickness="1"
+                                                                                                      TopLeftCut="6" TopRightCut="0" BottomRightCut="6" BottomLeftCut="0"
+                                                                                                      Padding="10,7" Margin="0,2,0,6"
+                                                                                                      Visibility="{Binding CodeVisibility}">
+                                                                                <StackPanel>
+                                                                                    <Grid Margin="0,0,0,4">
+                                                                                        <TextBlock Text="{Binding LanguageLabel}" Foreground="#00F5A0" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" VerticalAlignment="Center" />
+                                                                                        <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Padding="8,2" FontSize="11"
+                                                                                                Style="{StaticResource CapriGhostButton}"
+                                                                                                Tag="{Binding Content}" Click="OnCopyCodeClick" />
+                                                                                    </Grid>
+                                                                                    <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                                             IsReadOnly="True"
+                                                                                             BorderThickness="0"
+                                                                                             Background="Transparent"
+                                                                                             Foreground="#E2E8F0"
+                                                                                             FontFamily="Cascadia Mono, Consolas"
+                                                                                             FontSize="12"
+                                                                                             TextWrapping="Wrap"
+                                                                                             Padding="0" />
+                                                                                </StackPanel>
+                                                                            </controls:ChamferedBorder>
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Grid>
                                                         <StackPanel Visibility="{Binding EditPanelVisibility}" Margin="0,2,0,0">
                                                             <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
                                                                      AcceptsReturn="True"
@@ -701,7 +786,7 @@
                                                             </StackPanel>
                                                         </StackPanel>
                                                     </StackPanel>
-                                                </Border>
+                                                </controls:ChamferedBorder>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -709,15 +794,28 @@
                             </ScrollViewer>
 
                             <!-- Welcome / Empty State -->
-                            <Border x:Name="EmptyChatOverlay"
-                                    VerticalAlignment="Center"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="520"
-                                    Style="{StaticResource CapriSurfaceCard}"
-                                    Padding="28,24">
+                            <controls:ChamferedBorder x:Name="EmptyChatOverlay"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Center"
+                                                      MaxWidth="520"
+                                                      Background="#E60E101E"
+                                                      BorderBrush="#558B5CF6"
+                                                      BorderThickness="1.2"
+                                                      TopLeftCut="10"
+                                                      TopRightCut="14"
+                                                      BottomRightCut="6"
+                                                      BottomLeftCut="14"
+                                                      OffsetDepth="4"
+                                                      Padding="28,24">
+                                <controls:ChamferedBorder.OffsetBrush>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#AA8B5CF6" Offset="0" />
+                                        <GradientStop Color="#CCFF2A6D" Offset="1" />
+                                    </LinearGradientBrush>
+                                </controls:ChamferedBorder.OffsetBrush>
                                 <StackPanel HorizontalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                        <Ellipse Width="8" Height="8" Fill="#FF2A6D" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Ellipse Width="8" Height="8" Fill="#00F5A0" Margin="0,0,8,0" VerticalAlignment="Center">
                                             <Ellipse.Triggers>
                                                 <EventTrigger RoutedEvent="Loaded">
                                                     <BeginStoryboard>
@@ -749,7 +847,7 @@
                                         <Button Content="{DynamicResource Str.Chat.StarterDoctorLabel}" Style="{StaticResource StarterChipBtn}" Click="OnDoctorClick" />
                                     </WrapPanel>
                                 </StackPanel>
-                            </Border>
+                            </controls:ChamferedBorder>
                         </Grid>
 
                         <!-- Attachment Chips -->
@@ -761,20 +859,28 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="#24141D" BorderBrush="#68FF2A6D" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                                    <controls:ChamferedBorder Background="#24141D" BorderBrush="#68FF2A6D" BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="8,3" Margin="0,0,6,4">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="#F8FAFC" VerticalAlignment="Center" />
                                             <Button Content="×" Margin="6,0,0,0" Padding="4,0" Style="{StaticResource CapriGhostButton}"
                                                     Tag="{Binding FullPath}" Click="OnRemoveAttachmentClick" />
                                         </StackPanel>
-                                    </Border>
+                                    </controls:ChamferedBorder>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- Modern Composer Bar -->
-                        <Border Grid.Row="2" Margin="20,10,20,16" MaxWidth="860" HorizontalAlignment="Stretch"
-                                Background="#D40E1320" BorderBrush="#28334B" BorderThickness="1" CornerRadius="13" Padding="7">
+                        <!-- Modern HUD Composer Bar -->
+                        <controls:ChamferedBorder Grid.Row="2" Margin="20,10,20,16" MaxWidth="860" HorizontalAlignment="Stretch"
+                                                  Background="#E60D0F1E" BorderBrush="#558B5CF6" BorderThickness="1.1"
+                                                  TopLeftCut="8" TopRightCut="10" BottomRightCut="4" BottomLeftCut="10"
+                                                  OffsetDepth="3" Padding="8">
+                            <controls:ChamferedBorder.OffsetBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#998B5CF6" Offset="0" />
+                                    <GradientStop Color="#CCFF2A6D" Offset="1" />
+                                </LinearGradientBrush>
+                            </controls:ChamferedBorder.OffsetBrush>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -809,7 +915,7 @@
                                 <Button x:Name="CancelButton" Grid.Column="3" Content="{DynamicResource Str.Chat.StopBtn}" MinWidth="64" Height="36" Margin="6,0,0,0"
                                         VerticalAlignment="Bottom" Style="{StaticResource CapriDangerButton}" Visibility="Collapsed" Click="OnCancelClick" />
                             </Grid>
-                        </Border>
+                        </controls:ChamferedBorder>
                     </Grid>
                 </Grid>
 
@@ -1398,5 +1504,7 @@
 
             </Grid>
         </Grid>
+    </Grid>
+        </controls:ChamferedBorder>
     </Grid>
 </Window>

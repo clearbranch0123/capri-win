@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.5.1)
+# ⚡ CAPRI-WIN // Киберпанк AI-компаньон для Windows 11 (v0.5.2)
 
 🇬🇧 **[English](README.md)** · 🇷🇺 **Русский** · 🐧 **[Версия для Linux](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.5.1-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.5.1)
+[![Version](https://img.shields.io/badge/version-v0.5.2-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.5.2)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-135%20Py%20%7C%2027%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-135%20Py%20%7C%2033%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-.NET%2010%20WPF%20%7C%20Rust%20Win32-e45c84.svg?style=for-the-badge)](desktop/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -30,8 +30,10 @@
 
 ---
 
-## ✨ Главное в v0.5.1 / v0.5.0
+## ✨ Главное в v0.5.2 / v0.5.1
 
+- **⚡ Capri HUD UI и пристыкованный Cyberdeck (`v0.5.2`):** полный векторный редизайн в стиле киберпанк-HUD (`ChamferedBorder`) со скошенными 45° гранями, неоновой оффсет-кромкой `#8B5CF6 → #FF2A6D`, тактической точечной сеткой, безрамочным пристыкованным Cyberdeck рядом с Капри (поддержка смешанного DPI и мультимониторов через `CyberdeckDockLayout`, умная парковка аватара с уважением `Pinned`, `Peek` и авто/ручного `Game Mode`), единым стейтом окон (`Hidden` / `QuickAsk` / `DockedCyberdeck`) и сворачиванием по `Esc`.
+- **💬 Новое HUD-облако речи, компактное ПКМ-меню и плавный клик ЛКМ (`v0.5.2`):** динамический хвостик-указатель в сторону Капри, статус-бейдж `#00F5A0` (`READY` / `SYNC` / `REC`) и карточки кода с Markdown; компактное резервное ПКМ-меню на 5 действий (`Cyberdeck`, `На окно` / `На базу`, `Закрепить тут`, `Игровой режим`, `Выход`) + открытие Cyberdeck в 1 клик ЛКМ по иконке в трее; отложенный `begin_grab` в Rust после порога `5 px`, чтобы обычный клик ЛКМ не дёргал Капри.
 - **🧠 Полная переработка характера и нативных RU/EN промптов (`v0.5.1`):** две компактные нативные версии промпта (~1430–1460 токенов) с живым характером Project Capricorn, контрастами «Плохо → Хорошо», жёстким замком женского рода в русском, автовыбором языка промпта под каждое сообщение и полным запретом коуч-воды.
 - **✍️ Нативный рендер inline-Markdown в Cyberdeck (`v0.5.1`):** пузыри чата рендерят `**жирный**`, `*курсив*`, `` `код` ``, `~~зачёркнутый~~` и списки `•` нативно в WPF (`MarkdownInlineParser` + `MarkdownText`) без WebView и без сырых звёздочек.
 - **🛡️ Окно `ApprovalDialog`, умные названия чатов и клавиатурный фокус (`v0.5.1`):** прибитый к низу футер `ApprovalDialog` (длинные команды больше не выталкивают кнопки), 60 FPS анимации модалки, аккуратные скруглённые рамки фокуса вместо системного пунктира, умное автоназвание чатов, тёмное inline-переименование (`session.rename` + схема и фикстуры `brain_ipc.v1`) и очистка `initiative_engine` при полном сбросе.
@@ -62,27 +64,27 @@
 Скачайте файлы релиза со страницы **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
 ### Вариант A — Полный установщик (рекомендуется, ничего доставлять не нужно)
-1. Скачайте **`Capri-Win-v0.5.1-sc-Setup.exe`** (уже включает `.NET 10 Desktop Runtime`).
+1. Скачайте **`Capri-Win-v0.5.2-sc-Setup.exe`** (уже включает `.NET 10 Desktop Runtime`).
 2. Запустите установщик (ставится в `%LOCALAPPDATA%\Programs\Capri`, **права администратора не требуются**).
-3. Запустите **Capri** из меню «Пуск» или с рабочего стола (для распаковки без установки доступен **`Capri-Win-v0.5.1-sc-Portable.zip`**).
+3. Запустите **Capri** из меню «Пуск» или с рабочего стола (для распаковки без установки доступен **`Capri-Win-v0.5.2-sc-Portable.zip`**).
 
 ### Вариант B — Лёгкий установщик (требуется `.NET 10 Desktop Runtime x64`)
-1. Скачайте **`Capri-Win-v0.5.1-fd-Setup.exe`** или **`Capri-Win-v0.5.1-fd-Portable.zip`**.
+1. Скачайте **`Capri-Win-v0.5.2-fd-Setup.exe`** или **`Capri-Win-v0.5.2-fd-Portable.zip`**.
 2. Установщик автоматически проверит наличие **Microsoft .NET 10 Desktop Runtime (`x64`)** и при отсутствии предложит установить его через `winget`.
 
 > **Обновление с v0.3.x / v0.2.x:** ваши чаты, память, эмоции, `config.yaml`, `desktop_v03.json` и ключи `.env` в `%APPDATA%\Capri` сохраняются полностью.
 
 ### Первый запуск (API-ключ или локальная LLM)
-1. Нажмите ПКМ по Капри → **Открыть Cyberdeck** → **Опции** (или введите `/setup`) и выберите провайдера:
+1. Нажмите ЛКМ по иконке в трее или ПКМ по Капри → **Cyberdeck** → **Опции** (или введите `/setup`) и выберите провайдера:
    - **Облачные:** DeepSeek, Groq, Gemini, OpenRouter, OpenAI или SambaNova (вставьте свой API-ключ).
    - **Локальные:** Ollama / LM Studio через OpenAI-совместимый адрес.
 2. Ключи сохраняются строго в `%APPDATA%\Capri\.env` и никогда не записываются в `config.yaml`.
 
 ### Проверка контрольных сумм и Windows SmartScreen
-Сборка `v0.5.1` пока не подписана коммерческим CA-сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе. Перед запуском сверьте хэш файла с `SHA256SUMS-v0.5.1.txt`:
+Сборка `v0.5.2` пока не подписана коммерческим CA-сертификатом, поэтому **Windows SmartScreen** может показать предупреждение о неизвестном издателе. Перед запуском сверьте хэш файла с `SHA256SUMS-v0.5.2.txt`:
 
 ```powershell
-Get-FileHash .\Capri-Win-v0.5.1-sc-Setup.exe -Algorithm SHA256
+Get-FileHash .\Capri-Win-v0.5.2-sc-Setup.exe -Algorithm SHA256
 ```
 
 ---
@@ -90,11 +92,12 @@ Get-FileHash .\Capri-Win-v0.5.1-sc-Setup.exe -Algorithm SHA256
 ## ⌨️ Управление, хоткеи и команды
 
 - **Аватар на рабочем столе:**
+  - **ЛКМ — короткий клик** — открыть / закрыть плавающее HUD-облако речи (`Quick Ask` с кнопками `Snip`, `Mic`, `Deck`)
   - **ЛКМ — перетаскивание и бросок** (можно ловить в воздухе или посадить на заголовок открытого окна)
-  - **Shift + отпустить ЛКМ** — закрепить на месте
-  - **ПКМ** — киберпанк-меню (**Спросить**, **Cyberdeck**, **Пульт / Память / Опции**, физика, **Слой окон**, фокус-таймер, Game Mode, голос, захват области экрана)
-- **Системный трей:** быстрый доступ к Cyberdeck, Quick Ask, переключению Game Mode (удобно выходить из него, когда аватар скрыт) и корректному завершению работы.
-- **Горячие клавиши в окне:** `Ctrl+N` (новый чат), `Ctrl+K` (поиск по сессиям), `Ctrl+V` (вставка скриншота из буфера), `Esc` (скрыть Quick Ask / облако речи).
+  - **Shift + отпустить ЛКМ (или Shift + клик)** — закрепить / открепить на месте
+  - **ПКМ** — компактное резервное HUD-меню (**Cyberdeck**, **На окно / На базу**, **Закрепить тут**, **Игровой режим**, **Выход**)
+- **Системный трей:** один клик **ЛКМ** сразу открывает пристыкованный Cyberdeck рядом с Капри; **ПКМ** открывает полное меню (Cyberdeck, Quick Ask, Пульт, Настройки, Слой окон, Game Mode, Doctor, Выход).
+- **Горячие клавиши в окне:** `Ctrl+N` (новый чат), `Ctrl+K` (поиск по сессиям), `Ctrl+V` (вставка скриншота из буфера), `Esc` (скрыть Quick Ask или свернуть Cyberdeck в фон, сначала отменяя редактирование или открытый список), двойной клик по шапке Cyberdeck (развернуть / вернуть на текущем мониторе).
 - **Опциональные глобальные хоткеи (выключены по умолчанию, чтобы не мешать играм и программам; включаются в Опции → Хост):**
   - `Ctrl+Alt+Space` — плавающий **Quick Ask**
   - `Ctrl+Alt+C` — открыть / скрыть окно Cyberdeck
@@ -123,7 +126,7 @@ dotnet test desktop\Capri.Desktop.sln -c Release --verbosity normal
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Сборка Capri-Win-v0.5.1-sc-Setup.exe, fd-Setup.exe, Portable.zip и SHA256SUMS-v0.5.1.txt
+# Сборка Capri-Win-v0.5.2-sc-Setup.exe, fd-Setup.exe, Portable.zip и SHA256SUMS-v0.5.2.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -131,7 +134,7 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## ⚠️ Известные ограничения
 
-- **Подпись бинарников:** до получения публичного CA-сертификата Windows SmartScreen может требовать нажатия *Подробнее → Выполнить в любом случае* (сверьте `SHA256SUMS-v0.5.1.txt`).
+- **Подпись бинарников:** до получения публичного CA-сертификата Windows SmartScreen может требовать нажатия *Подробнее → Выполнить в любом случае* (сверьте `SHA256SUMS-v0.5.2.txt`).
 - **Голосовые функции:** доступны Push-to-Talk (`Mic`), непрерывный Wake-Word (`WAKE ВКЛ/ВЫКЛ`) и защищённый загрузчик офлайн-модели Vosk (~44 МБ); облачный STT (`groq`) требует ключ Groq, а `local` обрабатывает речь полностью на ПК.
 - **Платформа:** собрано и протестировано для **Windows 11 x64**. Версия для Linux — [`clearbranch0123/capri`](https://github.com/clearbranch0123/capri).
 
@@ -143,4 +146,4 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 - **Уязвимости безопасности:** сообщайте **приватно** через **GitHub Security Advisories** — см. [`SECURITY.md`](SECURITY.md).
 - **Исходный код:** **MIT License** ([`LICENSE`](LICENSE)).
 - **Визуальные и аудио-ассеты (`capri/assets/`):** основные спрайты и анимации `sprites_v2/*` являются оригинальными для `capri-win` (некоммерческий фан-проект); полные условия по ассетам и унаследованные уведомления — в [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md).
-- **История изменений и заметки о релизе:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`CHANGELOG.md` (EN)](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.5.1.md`](docs/RELEASE_NOTES_v0.5.1.md) · [`ROADMAP.md`](ROADMAP.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).
+- **История изменений и заметки о релизе:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`CHANGELOG.md` (EN)](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.5.2.md`](docs/RELEASE_NOTES_v0.5.2.md) · [`ROADMAP.md`](ROADMAP.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).

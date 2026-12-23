@@ -31,6 +31,7 @@ pub enum LocomotionRequest {
     Come {
         target_x: Option<f64>,
         target_y: Option<f64>,
+        respect_pin: bool,
     },
     Teleport {
         target_x: Option<f64>,
@@ -389,6 +390,7 @@ impl AvatarVisualState {
                         self.pending_locomotion = Some(LocomotionRequest::Come {
                             target_x,
                             target_y,
+                            respect_pin: enabled == Some(false),
                         });
                     }
                     "teleport" => {

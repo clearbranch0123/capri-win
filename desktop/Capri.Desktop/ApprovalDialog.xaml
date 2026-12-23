@@ -1,6 +1,7 @@
 <Window x:Class="Capri.Desktop.ApprovalDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.Approval}"
         Width="560"
         SizeToContent="Height"
@@ -29,14 +30,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
+                        <controls:ChamferedBorder x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="{TemplateBinding Padding}"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
                                 <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
+                            </controls:ChamferedBorder.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#1E2942" />
@@ -94,14 +95,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
+                        <controls:ChamferedBorder x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="{TemplateBinding Padding}"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
                                 <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
+                            </controls:ChamferedBorder.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#351624" />
@@ -159,14 +160,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
+                        <controls:ChamferedBorder x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="{TemplateBinding Padding}"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
                                 <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
+                            </controls:ChamferedBorder.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#1B2E4E" />
@@ -231,20 +232,20 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="9" Padding="{TemplateBinding Padding}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                RenderTransformOrigin="0.5,0.5">
-                            <Border.RenderTransform>
+                        <controls:ChamferedBorder x:Name="Bd" TopLeftCut="6" TopRightCut="0" BottomRightCut="6" BottomLeftCut="0" Padding="{TemplateBinding Padding}"
+                                                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
                                 <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
-                            <Border.Background>
+                            </controls:ChamferedBorder.RenderTransform>
+                            <controls:ChamferedBorder.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                     <GradientStop Color="#00F5A0" Offset="0" />
                                     <GradientStop Color="#10B981" Offset="1" />
                                 </LinearGradientBrush>
-                            </Border.Background>
+                            </controls:ChamferedBorder.Background>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#AAFFFFFF" />
@@ -294,12 +295,20 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="RootCard" Margin="14" CornerRadius="14" Background="#F60B0F1A" BorderBrush="#283552" BorderThickness="1" ClipToBounds="True"
-            Opacity="0" RenderTransformOrigin="0.5,0.5">
-        <Border.RenderTransform>
+    <controls:ChamferedBorder x:Name="RootCard" Margin="14" TopLeftCut="10" TopRightCut="14" BottomRightCut="6" BottomLeftCut="14"
+                              OffsetDepth="4"
+                              Background="#F80B0C18" BorderBrush="#558B5CF6" BorderThickness="1.2"
+                              Opacity="0" RenderTransformOrigin="0.5,0.5">
+        <controls:ChamferedBorder.OffsetBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#CCFF2A6D" Offset="0" />
+                <GradientStop Color="#CC8B5CF6" Offset="1" />
+            </LinearGradientBrush>
+        </controls:ChamferedBorder.OffsetBrush>
+        <controls:ChamferedBorder.RenderTransform>
             <TranslateTransform x:Name="RootSlide" Y="10" />
-        </Border.RenderTransform>
-        <Border.Triggers>
+        </controls:ChamferedBorder.RenderTransform>
+        <controls:ChamferedBorder.Triggers>
             <EventTrigger RoutedEvent="FrameworkElement.Loaded">
                 <BeginStoryboard>
                     <Storyboard>
@@ -318,10 +327,10 @@
                     </Storyboard>
                 </BeginStoryboard>
             </EventTrigger>
-        </Border.Triggers>
-        <Border.Effect>
+        </controls:ChamferedBorder.Triggers>
+        <controls:ChamferedBorder.Effect>
             <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.65" />
-        </Border.Effect>
+        </controls:ChamferedBorder.Effect>
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="2.5" />
@@ -337,19 +346,19 @@
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                         <GradientStop Color="#FF2A6D" Offset="0" />
-                        <GradientStop Color="#9D4EDD" Offset="0.52" />
+                        <GradientStop Color="#8B5CF6" Offset="0.52" />
                         <GradientStop Color="#00F5A0" Offset="1" />
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
 
             <!-- Draggable Header -->
-            <Border Grid.Row="1" Background="#D6090C14" BorderBrush="#1C2538" BorderThickness="0,0,0,1" Padding="18,12,12,12" MouseLeftButtonDown="OnHeaderMouseDown">
+            <Border Grid.Row="1" Background="#D6090B15" BorderBrush="#232744" BorderThickness="0,0,0,1" Padding="18,12,12,12" MouseLeftButtonDown="OnHeaderMouseDown">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border x:Name="RiskBadgeBorder" Background="#28F59E0B" BorderBrush="#66F59E0B" BorderThickness="1" CornerRadius="6" Padding="8,2.5" Margin="0,0,10,0">
-                            <TextBlock x:Name="RiskBadgeText" Text="ASK" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" />
-                        </Border>
+                        <controls:ChamferedBorder x:Name="RiskBadgeBorder" Background="#28F59E0B" BorderBrush="#66F59E0B" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Padding="8,2.5" Margin="0,0,10,0">
+                            <TextBlock x:Name="RiskBadgeText" Text="ASK" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="Bold" Foreground="#FBBF24" />
+                        </controls:ChamferedBorder>
                         <TextBlock Text="{DynamicResource Str.Approval.HeaderTitle}" FontFamily="Segoe UI Variable Display, Segoe UI"
                                    FontSize="11.5" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" />
                     </StackPanel>
@@ -369,14 +378,14 @@
             </StackPanel>
 
             <!-- Monospace Payload / Command Card (flexible * row so footer stays pinned) -->
-            <Border Grid.Row="3" Margin="18,0,18,10" Background="#070A12" BorderBrush="#232E47" BorderThickness="1" CornerRadius="10" Padding="12,9">
+            <controls:ChamferedBorder Grid.Row="3" Margin="18,0,18,10" Background="#060710" BorderBrush="#2B3052" BorderThickness="1" TopLeftCut="6" TopRightCut="0" BottomRightCut="6" BottomLeftCut="0" Padding="12,9">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <TextBlock Text="{DynamicResource Str.Approval.CommandLabel}" FontSize="10" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Str.Approval.CommandLabel}" FontFamily="Cascadia Mono, Consolas" FontSize="10" FontWeight="Bold" Foreground="#00F5A0" VerticalAlignment="Center" />
                         <Button x:Name="CopyPayloadBtn" Content="{DynamicResource Str.Approval.CopyBtn}" HorizontalAlignment="Right"
                                 Height="22" Padding="8,0" FontSize="10.5" Style="{StaticResource ModalGhostBtn}" Click="OnCopyPayloadClick" />
                     </Grid>
@@ -394,16 +403,16 @@
                              BorderThickness="0"
                              Padding="0" />
                 </Grid>
-            </Border>
+            </controls:ChamferedBorder>
 
             <!-- Optional Trusted-Mode Security Callout -->
-            <Border x:Name="TrustedNoteBanner" Grid.Row="4" Margin="18,0,18,10" Padding="10,7" CornerRadius="8"
-                    Background="#191625" BorderBrush="#44F59E0B" BorderThickness="1" Visibility="Collapsed">
+            <controls:ChamferedBorder x:Name="TrustedNoteBanner" Grid.Row="4" Margin="18,0,18,10" Padding="10,7" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0"
+                                      Background="#1B1526" BorderBrush="#55F59E0B" BorderThickness="1" Visibility="Collapsed">
                 <TextBlock Text="{DynamicResource Str.Approval.TrustedNote}" FontSize="11.5" Foreground="#FCD34D" TextWrapping="Wrap" />
-            </Border>
+            </controls:ChamferedBorder>
 
             <!-- Footer Buttons & Hotkey Hint (always pinned to bottom) -->
-            <Border Grid.Row="5" Background="#99090C14" BorderBrush="#1C2538" BorderThickness="0,1,0,0" Padding="18,12,18,10">
+            <Border Grid.Row="5" Background="#A6090B15" BorderBrush="#232744" BorderThickness="0,1,0,0" Padding="18,12,18,10">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="{DynamicResource Str.Approval.Deny}" MinWidth="92" Margin="0,0,8,0"
@@ -418,5 +427,5 @@
                 </StackPanel>
             </Border>
         </Grid>
-    </Border>
+    </controls:ChamferedBorder>
 </Window>
