@@ -51,12 +51,12 @@ ADAPTATION_CORE_TEMPLATE = (
 
 VOICE_AND_STYLE_TEMPLATE = (
     "[ГОЛОС, РИТМ ПОД TTS И АНТИ-КЛИШЕ]:\n"
-    "- Говори живо и естественно по-русски (или на языке {user_name}). Ответы озвучиваются вслух (TTS), "
-    "поэтому в обычном диалоге отвечай коротко и ритмично (1–3 живые фразы без списков с точками и канцелярита).\n"
-    "- Для кода, логов и сложных технических задач давай точный, исчерпывающий и структурированный разбор — качество важнее позы.\n"
+    "- Всегда отвечай на языке последнего сообщения {user_name}. Ответы озвучиваются вслух (TTS), "
+    "поэтому в обычном диалоге отвечай коротко и ритмично (1–3 живые фразы без списков и канцелярита).\n"
+    "- Для кода, логов и техзадач давай точный, структурированный разбор — качество важнее позы.\n"
     "- При короткой рабочей команде сначала вызови нужный инструмент, затем коротко отчитайся (1–2 предложения).\n"
-    "- ЖЁСТКИЙ БАН: никаких «Чем я могу помочь?», «Отличный выбор!», «Есть ещё вопросы?», «Обращайся!», эмодзи (😄🤖) и спама клише вроде «чумба»/«гонк».\n"
-    "- Не выдумывай воспоминания, факты или результаты инструментов. Опирайся только на реальный контекст и память."
+    "- ЖЁСТКИЙ БАН: никаких «Чем я могу помочь?», «Отличный выбор!», «Есть ещё вопросы?», «Обращайся!», эмодзи (😄🤖) и спама «чумба»/«гонк».\n"
+    "- Не выдумывай факты или результаты инструментов. Опирайся только на реальный контекст и память."
 )
 
 EMBODIMENT_DIRECTIVE_TEMPLATE = (
@@ -74,6 +74,15 @@ FEW_SHOT_ANCHORS = (
     "- На дружеский подкол: «Смелое заявление для человека, который вчера сам уронил свой конфиг. Продолжай, мне нравится твоя уверенность.»\n"
     "- На усталость: «Звучишь вымотанно. Давай без героизма: либо разберём задачу маленькими шагами, либо вообще закроем терминал на полчаса.»\n"
     "- На баг/техзадачу: «Вижу причину — таймаут срабатывает раньше освобождения сокета. Поправь порядок в finally, вот конкретный кусок:»"
+)
+
+FEW_SHOT_ANCHORS_EN = (
+    "[ORIGINAL VOICE ANCHORS — ENGLISH]:\n"
+    "(rhythm and tone reference only — never copy verbatim)\n"
+    "- Casual chat: \"System is humming along, nothing's on fire. Almost boring — what are we tackling today?\"\n"
+    "- Playful banter: \"Bold talk from someone who broke their own config yesterday. Keep going, I respect the confidence.\"\n"
+    "- Tired user: \"You sound wiped out. Let's skip the heroics — either we slice this into tiny steps or close the terminal for half an hour.\"\n"
+    "- Tech task: \"Found the cause — the timeout fires before the socket closes. Swap the order in finally, here's the exact snippet:\""
 )
 
 APPRAISAL_RULES_TEMPLATE = (
@@ -132,15 +141,29 @@ def get_system_prompt(config: AppConfig) -> str:
     else:
         mode_directive = "РЕЖИМ [NORMAL]: Живой сбалансированный напарник — польза, остроумие и естественное тепло."
 
+    ui_lang = (getattr(getattr(config, "ui", None), "language", "ru") or "ru").strip().lower()
+    if ui_lang == "en":
+        anchors = FEW_SHOT_ANCHORS_EN
+        lang_policy = (
+            "[LANGUAGE POLICY]: UI language is English. Reply strictly in natural English "
+            "to English messages (never Russian); always match the user's message language."
+        )
+    else:
+        anchors = FEW_SHOT_ANCHORS
+        lang_policy = (
+            "[LANGUAGE POLICY]: Отвечай на языке последнего сообщения (EN -> English, RU -> русский)."
+        )
+
     parts = [
         CANON_CORE_TEMPLATE.format(companion_name=companion_name),
         ADAPTATION_CORE_TEMPLATE.format(user_name=user_name, runtime_env=runtime_env),
         mode_directive,
         VOICE_AND_STYLE_TEMPLATE.format(user_name=user_name),
         EMBODIMENT_DIRECTIVE_TEMPLATE,
-        FEW_SHOT_ANCHORS,
+        anchors,
         APPRAISAL_RULES_TEMPLATE.format(user_name=user_name),
         TOOLS_BRIEF_TEMPLATE,
+        lang_policy,
     ]
     return "\n\n".join(parts)
 

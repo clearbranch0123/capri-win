@@ -359,7 +359,15 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     assert "capri_locomotion" in prompt
     assert "teleport" in prompt
     assert "peek" in prompt
+    assert "[LANGUAGE POLICY]" in prompt
     assert estimate_tokens(prompt) < 2000
+
+    cfg_en = AppConfig()
+    cfg_en.ui.language = "en"
+    prompt_en = get_system_prompt(cfg_en)
+    assert "UI language is English" in prompt_en
+    assert "[ORIGINAL VOICE ANCHORS — ENGLISH]" in prompt_en
+    assert estimate_tokens(prompt_en) < 2000
 
     sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")
     svc = CapriBrainService(config=cfg, session_manager=sm)

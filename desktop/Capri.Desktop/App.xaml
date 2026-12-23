@@ -46,6 +46,7 @@
         </Style>
 
         <Style x:Key="CapriGhostButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="#12FFFFFF" />
             <Setter Property="Foreground" Value="#E2E8F0" />
             <Setter Property="BorderBrush" Value="#26FFFFFF" />
@@ -126,6 +127,7 @@
         </Style>
 
         <Style x:Key="CapriPrimaryButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="#E11D48" />
             <Setter Property="Foreground" Value="#FFFFFF" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -200,6 +202,7 @@
         </Style>
 
         <Style x:Key="CapriDangerButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="#7F1D1D" />
             <Setter Property="Foreground" Value="#FFFFFF" />
             <Setter Property="BorderBrush" Value="#991B1B" />
@@ -626,6 +629,7 @@
         </Style>
 
         <Style x:Key="CapriNavButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="#94A3B8" />
             <Setter Property="BorderBrush" Value="Transparent" />

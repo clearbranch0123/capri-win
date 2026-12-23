@@ -24,7 +24,7 @@ public partial class ApprovalDialog : Window
         : this(
             prompt.ToolName,
             prompt.Risk,
-            CombineSummaryAndReason(prompt.Summary, prompt.Reason),
+            CombineSummaryAndReason(prompt.ToolName, prompt.Summary, prompt.Reason),
             prompt.PrettyArgumentsJson,
             isTrustedMode)
     {
@@ -94,10 +94,16 @@ public partial class ApprovalDialog : Window
         return argsJson.Trim();
     }
 
-    private static string CombineSummaryAndReason(string summary, string reason)
+    private static string CombineSummaryAndReason(string toolName, string summary, string reason)
     {
-        var s = summary.Trim();
-        var r = reason.Trim();
+        var s = (summary ?? string.Empty).Trim();
+        var r = (reason ?? string.Empty).Trim();
+        // Shell tools already display the full command in ArgumentsText; avoid duplicating huge commands in ReasonText.
+        if (toolName.Equals("run_bash", StringComparison.OrdinalIgnoreCase) ||
+            toolName.Equals("run_shell", StringComparison.OrdinalIgnoreCase))
+        {
+            return !string.IsNullOrEmpty(r) ? r : s;
+        }
         if (string.IsNullOrEmpty(s)) return r;
         if (string.IsNullOrEmpty(r) || string.Equals(s, r, StringComparison.OrdinalIgnoreCase)) return s;
         return $"{s}\n{r}";
