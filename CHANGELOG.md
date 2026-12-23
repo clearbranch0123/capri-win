@@ -2,6 +2,23 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.5.1 (Native RU/EN Persona Overhaul, Smart Chat Titles & ApprovalDialog Polish)
+
+A focused quality and personality release rebuilding Capri's system prompt into lean native Russian and English versions, adding smart topic auto-titling and inline chat renaming, and hardening the `ApprovalDialog` and keyboard focus visuals.
+
+### Native Bilingual Persona & Prompt Overhaul
+- **Separate native RU & EN prompts (`capri/core/prompts.py`, ~1430–1460 tokens each):** leaner, sharper Project Capricorn personality with Bad→Good tone contrasts, strict anti-coach / anti-cliché rules, and a morphological Russian feminine gender lock (`-ла` verbs + recency anchor) eliminating masculine drift.
+- **Automatic per-turn language selection (`capri/core/agent.py`):** English user messages automatically run on the native English prompt (even in Russian UI) and Russian messages run on the native Russian prompt; `<situational_context>` no longer causes hallucinated tasks from background window titles on simple greetings.
+
+### Smart Chat Titles, Inline Rename & Full Reset Hygiene
+- **Smart topic auto-titling:** captures `chat_title` from `<appraisal>` on both direct and tool-calling turns, with a clean greeting-stripping fallback that preserves localized placeholders (`New Chat` / `Новый чат`).
+- **Inline sidebar chat renaming (`session.rename`):** added `session.rename` to `brain_ipc.v1.schema.json`, `protocol.py`, `service.py`, `BrainIpcClient`, and Cyberdeck's `SessionListBox` (vector pencil button + double-click inline `CapriDarkTextBox` with `Enter`/`Esc` and concurrency guards).
+- **Complete Full Reset:** `companion.reset(scope="full")` now also clears `initiative_engine` (`history`, `pending_proposals`, `last_initiative_time`) on disk.
+
+### ApprovalDialog & Cyberdeck UI Polish
+- **Pinned `ApprovalDialog` footer:** switched payload card to `Height="*"` with bounded `ScrollViewer` on `ReasonText` and shell command deduplication so long `run_bash` commands never push `Deny` / `Allow Once` off-screen.
+- **Clean keyboard focus rings & modal animations:** replaced WPF's default dashed focus rectangle (`FocusVisualStyle="{x:Null}"`) with rounded `IsKeyboardFocused` borders across all `App.xaml` and `ApprovalDialog.xaml` buttons, plus 60 FPS button scale and modal fade-in animations.
+
 ## v0.5.0 (Zero-Qt Core, Chat Message Management & Continuous Wake-Word Voice)
 
 A major foundation and usability release completing the transition to a 100% Zero-Qt Python Brain, introducing full chat message controls across SQLite and Cyberdeck, shipping verified continuous Wake-Word voice with a live local/cloud microphone indicator, and polishing Cyberdeck UI animations and avatar visor, lip-sync, and speech-bubble behavior.

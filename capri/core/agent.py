@@ -605,8 +605,15 @@ class CapriAgent:
             except Exception:
                 pass
 
+        if _looks_english_message(user_query):
+            base_prompt = get_system_prompt(self.config, language_override="en")
+        elif user_query and _CYRILLIC_LETTER_RE.search(user_query):
+            base_prompt = get_system_prompt(self.config, language_override="ru")
+        else:
+            base_prompt = self.system_prompt
+
         return (
-            self.system_prompt
+            base_prompt
             + memory_block
             + associative_block
             + emotion_block
@@ -796,22 +803,27 @@ class CapriAgent:
                     pass_tools = tools_schema
 
                 prepared_messages = self._prepare_messages_for_llm(self.history, provider)
+                is_en_turn = _looks_english_message(user_message)
                 extra_directives: list[str] = []
-                if _looks_english_message(user_message):
+                if is_en_turn:
                     extra_directives.append(
                         "[REPLY LANGUAGE]: The user wrote in English. Reply strictly in natural English "
                         "(never Russian), and write chat_title in English too."
                     )
                 if in_synthesis_round and turn_tools:
                     extra_directives.append(
-                        "[ФИНАЛЬНЫЙ ОТВЕТ]: Все нужные инструменты уже выполнены. Не вызывай больше инструменты — "
-                        "сразу дай живой, полный и законченный видимый ответ пользователю на основе полученных результатов."
+                        "[FINAL REPLY]: Required tools have already run. Do not call more tools — "
+                        "give Capri's concise, natural final reply with <appraisal> right now."
+                        if is_en_turn
+                        else "[ФИНАЛЬНЫЙ ОТВЕТ]: Нужные инструменты уже выполнены. Не вызывай больше инструменты — "
+                        "сразу дай живой, короткий финальный ответ Капри с <appraisal> (строго в женском роде: -ла)."
                     )
                 if empty_retry_used:
                     extra_directives.append(
-                        "[ВОССТАНОВЛЕНИЕ ОТВЕТА]: Предыдущий шаг завершился без видимого текста после "
-                        "внутреннего рассуждения. Сразу выведи лаконичный и законченный видимый ответ Капри "
-                        "на последний запрос пользователя."
+                        "[RECOVERY]: Previous step returned no visible text. Output Capri's concise reply with <appraisal> now."
+                        if is_en_turn
+                        else "[ВОССТАНОВЛЕНИЕ ОТВЕТА]: Предыдущий шаг завершился без видимого текста. "
+                        "Сразу выведи короткий живой ответ Капри с <appraisal> (в женском роде)."
                     )
                 if extra_directives:
                     directive_block = "\n\n" + "\n\n".join(extra_directives)
@@ -1034,6 +1046,12 @@ class CapriAgent:
                 if stream_tts_session is not None:
                     stream_tts_session.cancel()
                     stream_tts_session = None
+                if raw_content and "<appraisal" in raw_content.lower():
+                    pre_app, _ = parse_and_strip_appraisal(raw_content)
+                    if isinstance(pre_app, dict):
+                        raw_pre_title = str(pre_app.pop("chat_title", "") or "").strip()
+                        if raw_pre_title and not suggested_chat_title:
+                            suggested_chat_title = raw_pre_title
                 assistant_tool_msg = {
                     "role": "assistant",
                     "content": raw_content or None,

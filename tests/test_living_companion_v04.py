@@ -360,15 +360,20 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     assert "capri_locomotion" in prompt
     assert "teleport" in prompt
     assert "peek" in prompt
-    assert "[LANGUAGE POLICY]" in prompt
+    assert "ЖЕНСКИЙ РОД" in prompt
+    assert "прогнала" in prompt
     assert estimate_tokens(prompt) < 2000
 
     cfg_en = AppConfig()
     cfg_en.companion.user_name = "Пользователь"
     cfg_en.ui.language = "en"
     prompt_en = get_system_prompt(cfg_en)
-    assert "for English messages reply strictly in natural English" in prompt_en
-    assert "[VOICE ANCHORS (tone only)]:" in prompt_en
+    assert "[IDENTITY — CAPRI / PROJECT CAPRICORN]:" in prompt_en
+    assert "[TONE CONTRAST — BAD -> GOOD" in prompt_en
+    assert "Reply strictly in natural, idiomatic English" in prompt_en
+    assert "Windows 11" in prompt_en
+    assert "PowerShell" in prompt_en
+    assert "capri_locomotion" in prompt_en
     assert estimate_tokens(prompt_en) < 2000
 
     from capri.core.agent import _looks_english_message
@@ -389,6 +394,16 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
 
     full_prompt = svc.agent._build_full_prompt()
     assert '<situational_context untrusted="true">' in full_prompt
+
+    # Dynamic per-turn native language switching works regardless of ui.language
+    full_en = svc.agent._build_full_prompt(user_query="Capri, check free disk space please")
+    assert "[IDENTITY — CAPRI / PROJECT CAPRICORN]:" in full_en
+    assert "[КТО ТЫ — CAPRI / PROJECT CAPRICORN]:" not in full_en
+
+    cfg.ui.language = "en"
+    full_ru = svc.agent._build_full_prompt(user_query="Капри, проверь свободное место")
+    assert "[КТО ТЫ — CAPRI / PROJECT CAPRICORN]:" in full_ru
+    assert "[IDENTITY — CAPRI / PROJECT CAPRICORN]:" not in full_ru
     assert "code.exe" in full_prompt
     assert "Nightcall" in full_prompt
     assert full_prompt.count("</situational_context>") == 1

@@ -65,10 +65,11 @@ _TAG_LEAK_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 # Detect verbatim parroting of system-prompt few-shot anchors
 _ANCHOR_PARROT_FRAGMENTS: tuple[str, ...] = (
-    "система шуршит ровно, ничего не горит. скучновато даже",
-    "смелое заявление для человека, который вчера сам уронил свой конфиг",
-    "звучишь вымотанно. давай без героизма: либо разберём задачу маленькими шагами",
-    "вижу причину — таймаут срабатывает раньше освобождения сокета",
+    "я на месте, ничего не дымится — что крутим?",
+    "смелое заявление после того, как ты сам вчера уронил свой билд",
+    "батарейка села, видно. либо добиваем одну мелочь за десять минут",
+    "still wired in, nothing's on fire — what are we breaking today?",
+    "big talk from someone who broke their own build yesterday",
 )
 
 _EMOJI_PATTERN = re.compile(
