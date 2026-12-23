@@ -26,6 +26,7 @@ public sealed class TrayService : IDisposable
     private bool _disposed;
 
     public event Action? OpenCyberdeckRequested;
+    public event Action? ToggleCyberdeckRequested;
     public event Action? QuickAskRequested;
     public event Action? DashboardRequested;
     public event Action? RegionCaptureRequested;
@@ -112,7 +113,7 @@ public sealed class TrayService : IDisposable
         {
             if (e.Button == Forms.MouseButtons.Left)
             {
-                OpenCyberdeckRequested?.Invoke();
+                ToggleCyberdeckRequested?.Invoke();
             }
         };
 

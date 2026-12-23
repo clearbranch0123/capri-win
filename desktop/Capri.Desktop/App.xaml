@@ -125,7 +125,7 @@
                                 <Setter Property="Foreground" Value="#55FFFFFF" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#CC00F5A0" />
+                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#99CBD5E1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -755,7 +755,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="NavBd" Property="BorderBrush" Value="#AA00F5A0" />
+                                <Setter TargetName="NavBd" Property="BorderBrush" Value="#99A5B4FC" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

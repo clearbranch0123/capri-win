@@ -8,7 +8,7 @@
         MinWidth="320" MinHeight="320"
         WindowStyle="None"
         AllowsTransparency="True"
-        ResizeMode="NoResize"
+        ResizeMode="CanMinimize"
         Background="Transparent"
         Foreground="#E2E8F0"
         AllowDrop="True"
@@ -140,7 +140,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="10">
+    <Grid Margin="6">
         <controls:ChamferedBorder x:Name="DeckHull"
                                   TopLeftCut="12"
                                   TopRightCut="16"
@@ -159,9 +159,6 @@
                     <GradientStop Color="#EEFF2A6D" Offset="1" />
                 </LinearGradientBrush>
             </controls:ChamferedBorder.OffsetBrush>
-            <controls:ChamferedBorder.Effect>
-                <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.68" Color="#000000" />
-            </controls:ChamferedBorder.Effect>
 
             <Grid x:Name="RootShellGrid" Background="#080912">
         <Grid.RowDefinitions>

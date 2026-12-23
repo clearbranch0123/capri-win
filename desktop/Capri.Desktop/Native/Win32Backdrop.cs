@@ -22,6 +22,10 @@ public static class Win32Backdrop
 
     public static void ApplyDarkMica(Window window, string? mode = "mica")
     {
+        if (window.AllowsTransparency)
+        {
+            return;
+        }
         try
         {
             var hwnd = new WindowInteropHelper(window).Handle;

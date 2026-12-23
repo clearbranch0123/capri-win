@@ -200,6 +200,7 @@ public partial class App : System.Windows.Application
 
         _trayService = new TrayService();
         _trayService.OpenCyberdeckRequested += () => Dispatcher.Invoke(() => ShowMainWindow(CyberdeckSection.Chat));
+        _trayService.ToggleCyberdeckRequested += () => Dispatcher.Invoke(ToggleMainWindow);
         _trayService.QuickAskRequested += () => Dispatcher.Invoke(() => OpenQuickAskSurface());
         _trayService.DashboardRequested += () => Dispatcher.Invoke(OpenDashboard);
         _trayService.RegionCaptureRequested += () => Dispatcher.Invoke(() => RunRegionCapture(attachToQuickAsk: false));

@@ -681,9 +681,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool IsInsideInteractiveControl(DependencyObject? source)
+    {
+        var cur = source;
+        while (cur is not null)
+        {
+            if (cur is System.Windows.Controls.Primitives.ButtonBase
+                || cur is System.Windows.Controls.ComboBox
+                || cur is System.Windows.Controls.Primitives.TextBoxBase)
+            {
+                return true;
+            }
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
     private void OnTitleBarMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
+        if (IsInsideInteractiveControl(e.OriginalSource as DependencyObject)) return;
         if (e.ClickCount == 2)
         {
             ToggleExpandedLayout();
@@ -2218,7 +2235,6 @@ public partial class MainWindow : Window
 
             UiLanguageApplied?.Invoke(_settingsSnap.UiLanguage);
             ApplySnapshotToUi(_settingsSnap);
-            Win32Backdrop.ApplyDarkMica(this, _sidecar.ThemeBackdrop);
             SettingsSaved?.Invoke();
             SettingsStatusText.Text = UiStrings.T("Settings.StatusSaved");
         }
