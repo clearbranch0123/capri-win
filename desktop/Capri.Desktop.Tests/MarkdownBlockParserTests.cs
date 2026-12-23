@@ -44,4 +44,28 @@ public sealed class MarkdownBlockParserTests
         Assert.Empty(MarkdownBlockParser.Parse(null));
         Assert.Empty(MarkdownBlockParser.Parse("   \r\n  "));
     }
+
+    [Fact]
+    public void InlineParser_Renders_Bold_Italic_Code_Strike_And_Bullets()
+    {
+        var input = "- **0–5:** pick one task via `run_bash`, *fast* and ~~cluttered~~";
+        var spans = MarkdownInlineParser.Parse(input);
+
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.Plain && s.Text.StartsWith("• "));
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.Bold && s.Text == "0–5:");
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.InlineCode && s.Text == "run_bash");
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.Italic && s.Text == "fast");
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.Strikethrough && s.Text == "cluttered");
+    }
+
+    [Fact]
+    public void InlineParser_Preserves_Math_And_Unclosed_Delimiters()
+    {
+        var input = "Use 2 * 3 * 4 and **unclosed bold with `**raw**` inside code";
+        var spans = MarkdownInlineParser.Parse(input);
+
+        Assert.Contains(spans, s => s.Kind == MarkdownInlineKind.InlineCode && s.Text == "**raw**");
+        Assert.DoesNotContain(spans, s => s.Kind == MarkdownInlineKind.Bold);
+        Assert.DoesNotContain(spans, s => s.Kind == MarkdownInlineKind.Italic);
+    }
 }

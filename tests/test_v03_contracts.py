@@ -125,6 +125,8 @@ def test_session_mutation_methods_schema_and_protocol():
         {"v": 1, "request_id": "x6", "method": "session.rename", "params": {"session_id": "s1", "title": "ok", "extra": 1}},
         {"v": 1, "request_id": "x7", "method": "session.rename", "params": {"session_id": "s1", "title": "x" * 201}},
         {"v": 1, "request_id": "x8", "method": "session.rename", "params": {"session_id": "", "title": "ok"}},
+        {"v": 1, "request_id": "x9", "method": "session.rename", "params": {"session_id": "s1", "title": ""}},
+        {"v": 1, "request_id": "x10", "method": "session.rename", "params": {"session_id": "s1", "title": "   "}},
     ]
     for frame in invalid_frames:
         assert not brain_validator.is_valid(frame)

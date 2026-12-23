@@ -1,13 +1,19 @@
-# CAPRI-WIN // Roadmap (v0.5.0 – v0.9.0)
+# CAPRI-WIN // Roadmap (v0.5.1 – v0.9.0)
 
-This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.0` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
+This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.1` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
 
-## Current Baseline (`v0.5.0`)
-- 100% Zero-Qt Python Brain, full chat message management (copy / inline edit & resend / regenerate / rewind / delete turn), continuous offline Wake-Word voice with verified on-demand Vosk downloader (`~44 MB`, HTTPS-only + SHA-256), and live local/cloud microphone indicator.
-- Original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), Live2D-style 2-joint limb rig, live cursor-tracking visor eyes with fixed `sarcastic` eyelids, silent-pause lip-sync, and upper-screen perch alignment.
-- 3-process architecture: **.NET 10 WPF Desktop Host**, **Zero-Qt Python Brain**, and **Native Rust Win32 2D Avatar** over owner-only Windows Named Pipes (`v1`), with full English & Russian UI parity.
+## Current Baseline (`v0.5.1`)
+- **Native bilingual persona (`v0.5.1`):** separate compact Russian & English system prompts (~1430–1460 tokens each) with Project Capricorn voice, Bad→Good tone contrasts, strict Russian feminine grammar lock, and automatic per-turn language selection.
+- **Zero-Qt Core & Chat Controls (`v0.5.0` / `v0.5.1`):** 100% Zero-Qt Python Brain, native WPF inline Markdown rendering (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `•` bullets), full chat message management (copy / inline edit & resend / regenerate / rewind / delete turn), smart topic auto-titling, inline dark sidebar chat renaming (`session.rename`), continuous offline Wake-Word voice with verified on-demand Vosk downloader (`~44 MB`, HTTPS-only + SHA-256), and live local/cloud microphone indicator.
+- **Avatar & Cyberdeck UI:** original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), Live2D-style 2-joint limb rig, live cursor-tracking visor eyes, unified speaking mouth, pinned & animated `ApprovalDialog`, rounded keyboard focus rings, and 3-process architecture (**.NET 10 WPF**, **Zero-Qt Python Brain**, **Native Rust Win32 2D Avatar**) over owner-only Windows Named Pipes (`v1`) with full EN/RU parity.
 
 ---
+
+## `v0.5.1` — Completed (Native RU/EN Persona, Inline Markdown & Chat Polish)
+- **Native RU & EN system prompts (`prompts.py`, `agent.py`):** rebuilt Capri's persona into two lean native prompts with Bad→Good examples, anti-coach bans, Russian feminine morphology lock, automatic per-turn language selection, and expanded `persona_eval.py` checks.
+- **Native WPF inline Markdown rendering:** parses `**bold**`, `*italic*`, `` `inline code` ``, `~~strikethrough~~`, and `•` bullets directly into crisp WPF `TextBlock` inlines with zero WebView overhead.
+- **Smart chat titles & inline rename:** captures `chat_title` on direct and tool-calling turns, adds `session.rename` across `brain_ipc.v1` schema/fixtures/protocol/service/WPF with a dark inline editor, and clears `initiative_engine` on Full Reset.
+- **`ApprovalDialog` & focus rings:** pinned footer (`Height="*"` command box), 60 FPS modal/button animations, and clean rounded `IsKeyboardFocused` borders across all buttons.
 
 ## `v0.5.0` — Completed (Living Voice, Chat Control & Clean Core)
 - **Full chat message management** (Cyberdeck, SQLite `sessions.db`, and synced Quick Ask):
@@ -34,7 +40,7 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.0
   - Quick notes & To-Do list with compact Cyberdeck view.
   - Clipboard read/write tools.
   - Safe file organization: rename, move/sort into folders, ZIP archives, and delete to **Recycle Bin**.
-  - Quick Windows controls: audio output switching (headphones/speakers), sleep/shutdown timer, and screen brightness.
+  - Quick Windows controls: audio output switching (headphones/speakers), sleep/shutdown timer, screen brightness, and Start Menu `.lnk` shortcut discovery in `open_app`.
   - Background event watchers (notify when downloads/builds/renders complete).
   - Document reading support for `.pdf`, `.docx`, and `.xlsx`.
 - **Context-aware `Quick Actions`** (separate from `Quick Ask`): one-click palette tailored to the active window (game, browser, terminal/code).

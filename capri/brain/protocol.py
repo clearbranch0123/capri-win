@@ -200,9 +200,10 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
             not has_params
             or set(params.keys()) != {"session_id", "title"}
             or not _is_nonempty_str(params.get("session_id"))
-            or not isinstance(params.get("title"), str)
+            or not _is_nonempty_str(params.get("title"))
+            or not params["title"].strip()
         ):
-            return "session.rename requires exact params 'session_id' (non-empty string) and 'title' (string)"
+            return "session.rename requires exact non-empty strings 'session_id' and 'title'"
         if len(params["title"]) > 200:
             return "session.rename 'title' exceeds 200 characters"
         return None

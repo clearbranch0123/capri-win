@@ -316,10 +316,14 @@ def test_smart_auto_title_and_rename_session_rpc(tmp_path, monkeypatch):
     assert r1["result"]["title"] == "Диски Windows"
     assert sm.get_session(s2.id).title == "Диски Windows"
 
-    # Empty title rejected
+    # Blank/whitespace-only title rejected fail-closed at protocol boundary
     r2 = _call("r2", {"session_id": s2.id, "title": "   "})
     assert r2["ok"] is False
-    assert r2["error"]["code"] == "invalid_title"
+    assert r2["error"]["code"] == "invalid_params"
+
+    r2_empty = _call("r2b", {"session_id": s2.id, "title": ""})
+    assert r2_empty["ok"] is False
+    assert r2_empty["error"]["code"] == "invalid_params"
 
     # Soft-deleted session rejected
     sm.soft_delete_session(s2.id)

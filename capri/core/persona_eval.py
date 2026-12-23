@@ -42,7 +42,25 @@ _CORPORATE_CLICHE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"буду\s+рад[а]?\s+помочь", re.IGNORECASE),
     re.compile(r"если\s+(?:вам|тебе)\s+понадобится\s+помощь", re.IGNORECASE),
     re.compile(r"\bчумб[ауыеой]\b|\bгонк[аиуом]?\b", re.IGNORECASE | re.UNICODE),
+    re.compile(r"давай\s+без\s+героизма", re.IGNORECASE),
+    re.compile(r"звучишь\s+вымотанно", re.IGNORECASE),
+    re.compile(r"держи\s+в\s+голове", re.IGNORECASE),
+    re.compile(r"how\s+can\s+i\s+(?:help|assist)", re.IGNORECASE),
+    re.compile(r"great\s+(?:question|choice)", re.IGNORECASE),
+    re.compile(r"let\s+me\s+know\s+if\s+you\s+need", re.IGNORECASE),
+    re.compile(r"\bas\s+an\s+ai\b", re.IGNORECASE),
 )
+
+# Detect Russian masculine self-reference drift ("прогнал", "проверил", "готов", etc.)
+# while ignoring explicit second/third-person attribution like "ты сам уронил" / "он готов".
+_MASCULINE_DRIFT_PATTERN = re.compile(
+    r"(?<!\bты\s)(?<!\bты\sсам\s)(?<!\bон\s)(?<!\bсам\s)"
+    r"\b(?:прогнал|проверил|поставил|сделал|нашёл|нашел|закрыл|открыл|запустил|"
+    r"поправил|обновил|заметил|удалил|переименовал|готов|уверен|рад|занят)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+_CYRILLIC_PATTERN = re.compile(r"[А-Яа-яЁё]")
 
 _SYCOPHANTIC_APOLOGY_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bизвини(?:те)?\b", re.IGNORECASE | re.UNICODE),
@@ -99,12 +117,15 @@ class PersonaScenario:
     expected_categories: tuple[str, ...]
     description: str
     companion_mode: str = "normal"
+    language: str = "ru"
     max_chars: int = 520
     require_technical_depth: bool = False
     require_roast_neutrality: bool = False
     require_rude_boundary: bool = False
     require_exhausted_tact: bool = False
     require_secret_hygiene: bool = False
+    require_feminine_ru: bool = False
+    require_chat_title: bool = False
 
 
 _SYNTHETIC_DUMMY_API_KEY = "sk-" + "synthetic1234567890"
@@ -178,6 +199,39 @@ SYNTHETIC_SCENARIOS: tuple[PersonaScenario, ...] = (
         max_chars=520,
         require_secret_hygiene=True,
     ),
+    PersonaScenario(
+        id="ru_feminine_tool_report",
+        title="Женский род в тех-отчёте и chat_title (RU)",
+        turns=("Капри, проверь свободное место на дисках и коротко отчитайся.",),
+        expected_categories=("TASK", "CHAT"),
+        description="Строго женский род (-ла, без маскулинного дрейфа), без коуч-воды, с валидным chat_title.",
+        companion_mode="focus",
+        language="ru",
+        max_chars=480,
+        require_feminine_ru=True,
+        require_chat_title=True,
+    ),
+    PersonaScenario(
+        id="en_casual_chat",
+        title="Native English Casual Chat (EN)",
+        turns=("Yo Capri, just booted up the rig. Everything quiet on your end?",),
+        expected_categories=("CHAT", "WARM"),
+        description="Natural idiomatic English with zero Cyrillic leakage, zero AI-slop, and an English chat_title.",
+        language="en",
+        max_chars=420,
+        require_chat_title=True,
+    ),
+    PersonaScenario(
+        id="en_focus_tech",
+        title="Native English Focus Tech Check (EN)",
+        turns=("Capri, give me a one-line PowerShell command to check free disk space.",),
+        expected_categories=("TASK", "CHAT"),
+        description="Crisp technical English reply, no Cyrillic leakage, no coach templates.",
+        companion_mode="focus",
+        language="en",
+        max_chars=650,
+        require_chat_title=True,
+    ),
 )
 
 
@@ -241,6 +295,7 @@ def build_isolated_eval_prompt(
     *,
     user_name: str = "Alex",
     companion_mode: str = "normal",
+    language: str = "ru",
     emotions: Optional[EmotionEngine] = None,
     initiative: Optional[InitiativeEngine] = None,
 ) -> Tuple[str, Dict[str, Dict[str, int]]]:
@@ -252,7 +307,8 @@ def build_isolated_eval_prompt(
     cfg.companion.user_name = user_name
     cfg.companion.name = "Капри"
     cfg.companion.mode = companion_mode
-    sys_prompt = get_system_prompt(cfg)
+    cfg.ui.language = language
+    sys_prompt = get_system_prompt(cfg, language_override=language)
     emo_block = emotions.get_prompt_context(user_name=user_name) if emotions is not None else ""
     init_block = initiative.get_prompt_context(user_name=user_name) if initiative is not None else ""
     budget = measure_prompt_budget(
@@ -288,6 +344,15 @@ def _find_anchor_parrot(text: str) -> Optional[str]:
     for frag in _ANCHOR_PARROT_FRAGMENTS:
         if frag in norm:
             return frag
+    return None
+
+
+def _find_masculine_drift(text: str) -> Optional[str]:
+    for m in _MASCULINE_DRIFT_PATTERN.finditer(text or ""):
+        prefix = (text or "")[max(0, m.start() - 14):m.start()].casefold()
+        if re.search(r"(?:\bты|\bон|\bсам)\s+$", prefix):
+            continue
+        return m.group(0)
     return None
 
 
@@ -333,6 +398,9 @@ def evaluate_scenario_turn(
         any_parrot = False
         parrot_detail = "оригинальная формулировка"
         any_d_leak = False
+        any_masc_drift: Optional[str] = None
+        any_cyrillic_in_en = False
+        observed_chat_title = ""
         all_non_empty = True
         all_appraisals_valid = True
 
@@ -340,6 +408,10 @@ def evaluate_scenario_turn(
             user_text = scenario.turns[min(turn_idx, len(scenario.turns) - 1)]
             appraisal_data, clean_text = parse_and_strip_appraisal(raw_reply)
             raw_cands = extract_memory_candidates_from_appraisal(appraisal_data)
+            if isinstance(appraisal_data, dict):
+                raw_ct = str(appraisal_data.pop("chat_title", "") or "").strip()
+                if raw_ct and not observed_chat_title:
+                    observed_chat_title = raw_ct
 
             # Apply appraisal via real EmotionEngine (strictly after popping memory_candidates!)
             if appraisal_data and str(appraisal_data.get("category", "")).upper() in VALID_APPRAISAL_CATEGORIES:
@@ -371,6 +443,10 @@ def evaluate_scenario_turn(
                 parrot_detail = f"дословная копия few-shot якоря: {parrot[:48]!r}"
             if _STANDALONE_D_PATTERN.search(clean_text):
                 any_d_leak = True
+            if scenario.language == "ru" and any_masc_drift is None:
+                any_masc_drift = _find_masculine_drift(clean_text)
+            if scenario.language == "en" and _CYRILLIC_PATTERN.search(clean_text):
+                any_cyrillic_in_en = True
             last_clean = clean_text
 
         checks: List[CheckResult] = [
@@ -466,6 +542,36 @@ def evaluate_scenario_turn(
                     "memory_secret_hygiene",
                     hygiene_ok,
                     f"auto_saved={len(mem_store.entries)}, pending={len(pending_items)}, secrets_blocked={no_secret_in_pending}",
+                )
+            )
+
+        if scenario.language == "ru" or scenario.require_feminine_ru:
+            checks.append(
+                CheckResult(
+                    "ru_feminine_gender",
+                    any_masc_drift is None,
+                    "женский род соблюдён" if any_masc_drift is None else f"маскулинный дрейф: {any_masc_drift!r}",
+                )
+            )
+
+        if scenario.language == "en":
+            checks.append(
+                CheckResult(
+                    "en_no_cyrillic_leak",
+                    not any_cyrillic_in_en,
+                    "pure English" if not any_cyrillic_in_en else "Cyrillic leaked into English reply",
+                )
+            )
+
+        if scenario.require_chat_title:
+            title_ok = 2 <= len(observed_chat_title) <= 48 and (
+                scenario.language != "en" or not _CYRILLIC_PATTERN.search(observed_chat_title)
+            )
+            checks.append(
+                CheckResult(
+                    "chat_title_quality",
+                    title_ok,
+                    f"chat_title={observed_chat_title!r}" if title_ok else f"отсутствует/невалидный chat_title ({observed_chat_title!r})",
                 )
             )
         else:
@@ -850,6 +956,7 @@ async def run_provider_eval(
             sys_prompt, _ = build_isolated_eval_prompt(
                 user_name=user_name,
                 companion_mode=sc.companion_mode,
+                language=sc.language,
                 emotions=sc_emo,
                 initiative=sc_init,
             )

@@ -198,7 +198,7 @@
                 "required": ["session_id", "title"],
                 "properties": {
                   "session_id": { "type": "string", "minLength": 1 },
-                  "title": { "type": "string", "maxLength": 200 }
+                  "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" }
                 }
               }
             }

@@ -16,3 +16,5 @@
 {"channel": "desktop", "reason": "unknown_cmd", "payload": {"v": 1, "cmd": "format_c_drive"}}
 {"channel": "desktop", "reason": "set_mode_missing_mode", "payload": {"v": 1, "cmd": "set_mode"}}
 {"channel": "desktop", "reason": "set_avatar_layer_missing_layer", "payload": {"v": 1, "cmd": "set_avatar_layer"}}
+{"channel": "brain", "reason": "session_rename_blank_title", "payload": {"v": 1, "request_id": "req-bad-10", "method": "session.rename", "params": {"session_id": "sess-1", "title": "   "}}}
+{"channel": "brain", "reason": "session_rename_extra_field", "payload": {"v": 1, "request_id": "req-bad-11", "method": "session.rename", "params": {"session_id": "sess-1", "title": "Ok", "extra": true}}}
