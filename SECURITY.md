@@ -6,9 +6,10 @@ Security fixes are applied to the active `capri-win` Windows 11 release line on 
 
 | Version | Supported |
 | ------- | --------- |
-| `0.4.x` | Yes |
-| `0.3.x` | Legacy (upgrade to `0.4.x`) |
-| `0.2.x` | Legacy (upgrade to `0.4.x`) |
+| `0.5.x` | Yes |
+| `0.4.x` | Legacy (upgrade to `0.5.x`) |
+| `0.3.x` | Legacy (upgrade to `0.5.x`) |
+| `0.2.x` | Legacy (upgrade to `0.5.x`) |
 
 ## Reporting a Vulnerability (Private Disclosure)
 

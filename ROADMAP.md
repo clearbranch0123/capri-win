@@ -26,6 +26,7 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.0
   - Remove legacy PySide6 `capri/ui/*` modules, unused `capri/assets/sprites/*` and `capri/assets/3d/*`, old PyInstaller/Inno scripts, and `pyside6` dependency from `pyproject.toml`.
 
 ## `v0.6.0` — Daily Companion & 30-Second Onboarding
+- **Stage 0 — Codebase modularization (pre-feature refactor):** split `desktop/Capri.Desktop/MainWindow.xaml.cs` into tab/feature `partial` classes and decompose `capri/brain/service.py` RPC handlers before adding new `v0.6.0` features.
 - **Short First-Run Wizard (2–3 steps):** auto-detect **Ollama / LM Studio** local models in one click, or pick a BYOK cloud provider (DeepSeek / Groq / Gemini / OpenRouter / OpenAI / SambaNova) with instant key verification. *(No bundled `llama.cpp` / GGUF DLLs.)*
 - **Capabilities overview inside `Hub`** (no 5th tab): categorized map (*Desktop / Productivity / Communication / Intelligence / Entertainment*) showing status (*ready / needs setup / disabled*) and quick checks.
 - **Everyday utility tools:**
