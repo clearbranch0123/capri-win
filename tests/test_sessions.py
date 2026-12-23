@@ -266,3 +266,64 @@ def test_delete_turn_in_session_and_rewind_session(tmp_path):
     assert sm.get_latest_turn(s1.id) is None
     assert sm.get_session(s1.id).preview == ""
 
+
+def test_smart_auto_title_and_rename_session_rpc(tmp_path, monkeypatch):
+    from capri.brain.service import CapriBrainService
+    from capri.core.config import AppConfig
+
+    monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("CAPRI_RUNTIME_DIR", str(tmp_path / "run"))
+
+    sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")
+
+    # 1. Suggested topic title replaces default localized placeholder ("New Chat" / "Новый чат")
+    s1 = sm.create_session(title="New Chat")
+    sm.add_turn(
+        s1.id,
+        "Capri, give me a quick 25-minute focus sprint plan.",
+        "Sprint plan ready.",
+        suggested_title="  \"25-Minute Focus Sprint.\"  ",
+    )
+    assert sm.get_session(s1.id).title == "25-Minute Focus Sprint"
+
+    # Subsequent turns do not overwrite an established topic title
+    sm.add_turn(s1.id, "Another question", "Another answer", suggested_title="Should Not Overwrite")
+    assert sm.get_session(s1.id).title == "25-Minute Focus Sprint"
+
+    # 2. Fallback strips leading "Капри, " greeting when LLM returns no suggested_title
+    s2 = sm.create_session(title="Новый чат")
+    sm.add_turn(s2.id, "Капри, проверь свободное место на диске", "Готово.")
+    assert sm.get_session(s2.id).title == "Проверь свободное место на диске"
+
+    # 3. Brain IPC session.rename RPC: happy path, validation, soft-delete & chat_busy guards
+    import asyncio
+    import json
+
+    svc = CapriBrainService(config=AppConfig(), session_manager=sm)
+    replies = []
+
+    def _send(payload: dict) -> bool:
+        replies.append(payload)
+        return True
+
+    def _call(req_id: str, params: dict) -> dict:
+        msg = json.dumps({"v": 1, "request_id": req_id, "method": "session.rename", "params": params}).encode("utf-8")
+        asyncio.run(svc.handle_raw_line("test-client", msg, _send))
+        return replies[-1]
+
+    r1 = _call("r1", {"session_id": s2.id, "title": "  Диски\nWindows  "})
+    assert r1["ok"] is True
+    assert r1["result"]["title"] == "Диски Windows"
+    assert sm.get_session(s2.id).title == "Диски Windows"
+
+    # Empty title rejected
+    r2 = _call("r2", {"session_id": s2.id, "title": "   "})
+    assert r2["ok"] is False
+    assert r2["error"]["code"] == "invalid_title"
+
+    # Soft-deleted session rejected
+    sm.soft_delete_session(s2.id)
+    r3 = _call("r3", {"session_id": s2.id, "title": "After Delete"})
+    assert r3["ok"] is False
+    assert r3["error"]["code"] == "session_not_found"
+

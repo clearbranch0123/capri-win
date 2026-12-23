@@ -97,6 +97,7 @@ APPRAISAL_RULES_TEMPLATE = (
     '  "delta_irritation": 0,\n'
     '  "mood": "playful" | "warm" | "sarcastic" | "annoyed" | "neutral",\n'
     '  "strategy": "кратко тактика ответа",\n'
+    '  "chat_title": "тема чата (2–5 слов, только на 1-м ходе, иначе пусто)",\n'
     '  "memory_candidates": []\n'
     "}}\n"
     "</appraisal>\n"

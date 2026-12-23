@@ -387,6 +387,30 @@ class CapriBrainService:
             )
             return
 
+        if method == "session.rename":
+            if self.is_busy():
+                send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))
+                return
+            sid = str(params.get("session_id") or "").strip()
+            title_clean = " ".join(str(params.get("title") or "").split())[:80].strip()
+            if not sid:
+                send_fn(make_error(request_id, "session_not_found", "Session ID is required"))
+                return
+            if not title_clean:
+                send_fn(make_error(request_id, "invalid_title", "Session title cannot be empty"))
+                return
+            renamed = bool(self.session_manager.rename_session(sid, title_clean))
+            if not renamed:
+                send_fn(make_error(request_id, "session_not_found", f"Session '{sid}' not found"))
+                return
+            send_fn(
+                make_response(
+                    request_id,
+                    {"renamed": True, "session_id": sid, "title": title_clean},
+                )
+            )
+            return
+
         if method == "session.delete_turn":
             if self.is_busy():
                 send_fn(make_error(request_id, "chat_busy", "Cannot modify or switch sessions while a reply is streaming"))

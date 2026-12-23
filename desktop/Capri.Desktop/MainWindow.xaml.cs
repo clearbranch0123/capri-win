@@ -412,7 +412,65 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public sealed record SessionSummaryItem(string Id, string Title, int TurnCount = 0);
+public sealed class SessionSummaryItem : INotifyPropertyChanged
+{
+    private string _title;
+    private bool _isRenaming;
+    private string _draftTitle = string.Empty;
+
+    public SessionSummaryItem(string id, string title, int turnCount = 0)
+    {
+        Id = id;
+        _title = title;
+        TurnCount = turnCount;
+    }
+
+    public string Id { get; }
+    public int TurnCount { get; }
+
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            if (_title == value) return;
+            _title = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsRenaming
+    {
+        get => _isRenaming;
+        set
+        {
+            if (_isRenaming == value) return;
+            _isRenaming = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DisplayVisibility));
+            OnPropertyChanged(nameof(RenameVisibility));
+        }
+    }
+
+    public string DraftTitle
+    {
+        get => _draftTitle;
+        set
+        {
+            if (_draftTitle == value) return;
+            _draftTitle = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public Visibility DisplayVisibility => _isRenaming ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility RenameVisibility => _isRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
 
 public sealed record ComposerAttachmentItem(string Label, string FullPath, string Kind);
 
@@ -1324,6 +1382,106 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppendSystemNotice(UiStrings.F("Chat.LoadSessionError", ex.Message));
+        }
+    }
+
+    private bool _isSessionRenameInFlight;
+
+    private void BeginSessionRename(SessionSummaryItem item)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        foreach (var other in _sessions)
+        {
+            if (!ReferenceEquals(other, item) && other.IsRenaming)
+            {
+                other.IsRenaming = false;
+            }
+        }
+        item.DraftTitle = item.Title;
+        item.IsRenaming = true;
+    }
+
+    private void OnRenameSessionClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not System.Windows.Controls.Button { Tag: string sid }) return;
+        var item = _sessions.FirstOrDefault(s => s.Id == sid);
+        if (item is not null) BeginSessionRename(item);
+    }
+
+    private void OnSessionTitleMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2) return;
+        if (sender is FrameworkElement { DataContext: SessionSummaryItem item })
+        {
+            e.Handled = true;
+            BeginSessionRename(item);
+        }
+    }
+
+    private void OnSessionRenameBoxVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBox tb && tb.IsVisible)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                tb.Focus();
+                tb.SelectAll();
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+    }
+
+    private async void OnSessionRenameBoxKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox { DataContext: SessionSummaryItem item }) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            item.IsRenaming = false;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await CommitSessionRenameAsync(item).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnSessionRenameBoxLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox { DataContext: SessionSummaryItem item }) return;
+        if (!item.IsRenaming) return;
+        await CommitSessionRenameAsync(item).ConfigureAwait(true);
+    }
+
+    private async Task CommitSessionRenameAsync(SessionSummaryItem item)
+    {
+        if (!item.IsRenaming || _isSessionRenameInFlight) return;
+        var newTitle = string.Join(" ", (item.DraftTitle ?? string.Empty).Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
+        item.IsRenaming = false;
+
+        if (string.IsNullOrWhiteSpace(newTitle) || string.Equals(newTitle, item.Title, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (newTitle.Length > 80) newTitle = newTitle[..80].Trim();
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+
+        _isSessionRenameInFlight = true;
+        try
+        {
+            var resp = await _brain.RenameSessionAsync(item.Id, newTitle).ConfigureAwait(true);
+            var serverTitle = resp.Result.TryGetProperty("title", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                ? tEl.GetString()
+                : newTitle;
+            item.Title = string.IsNullOrWhiteSpace(serverTitle) ? newTitle : serverTitle;
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.RenameSessionError", ex.Message));
+        }
+        finally
+        {
+            _isSessionRenameInFlight = false;
         }
     }
 

@@ -756,6 +756,7 @@ class CapriAgent:
         iteration = 0
 
         final_response_text = ""
+        suggested_chat_title: Optional[str] = None
         appraisal_applied_via_tool = False
         empty_retry_used = False
         force_final_synthesis = False
@@ -1052,6 +1053,9 @@ class CapriAgent:
                             and isinstance(parsed_arg, dict)
                             and any(k in parsed_arg for k in ("category", "mood", "intent", "strategy", "memory_candidates"))
                         ):
+                            raw_title = str(parsed_arg.pop("chat_title", "") or "").strip()
+                            if raw_title and not suggested_chat_title:
+                                suggested_chat_title = raw_title
                             raw_candidates = extract_memory_candidates_from_appraisal(parsed_arg)
                             if any(k in parsed_arg for k in ("category", "mood", "intent", "strategy")):
                                 self.emotions.apply_appraisal(parsed_arg, user_message, user_name=self._user_name())
@@ -1139,6 +1143,9 @@ class CapriAgent:
                 continue
 
             if appraisal_data:
+                raw_title = str(appraisal_data.pop("chat_title", "") or "").strip()
+                if raw_title and not suggested_chat_title:
+                    suggested_chat_title = raw_title
                 self.emotions.apply_appraisal(appraisal_data, user_message, user_name=self._user_name())
                 turn_thought = _format_appraisal_thought(appraisal_data)
                 yield AgentEvent("thought", turn_thought, appraisal_data)
@@ -1222,6 +1229,7 @@ class CapriAgent:
                     tools=turn_tools,
                     model_messages=turn_msgs,
                     status="completed" if not self._abort_requested else "interrupted",
+                    suggested_title=suggested_chat_title,
                 )
                 prev_comp = self.session_manager.get_session_compacted_seq(self.current_session_id)
                 self.session_manager.compact_session_if_needed(self.current_session_id)

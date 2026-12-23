@@ -475,6 +475,9 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public Task<BrainResponse> DeleteSessionAsync(string sessionId, CancellationToken ct = default) =>
         CallAsync("session.delete", new { session_id = sessionId }, ct: ct);
 
+    public Task<BrainResponse> RenameSessionAsync(string sessionId, string title, CancellationToken ct = default) =>
+        CallAsync("session.rename", new { session_id = sessionId, title }, ct: ct);
+
     public Task<BrainResponse> DeleteTurnAsync(string sessionId, string turnId, CancellationToken ct = default) =>
         CallAsync("session.delete_turn", new { session_id = sessionId, turn_id = turnId }, ct: ct);
 

@@ -5,7 +5,7 @@
 ## What's New (English)
 
 ### Chat Message Management & Cyberdeck Polish
-- **Vector icon hover actions on chat bubbles:** **Copy** (with green checkmark feedback), inline **Edit & Resend** (`Enter` / `Shift+Enter` / `Esc`), **Regenerate** reply, **Rewind** to a turn (non-inclusive), and **Delete** turn directly from the chat feed with localized tooltips.
+- **Vector icon hover actions & smart chat titles:** **Copy** (with green checkmark feedback), inline **Edit & Resend** (`Enter` / `Shift+Enter` / `Esc`), **Regenerate** reply, **Rewind** to a turn (non-inclusive), and **Delete** turn directly from the chat feed with localized tooltips, plus smart topic auto-titling on the first turn and inline chat renaming (`session.rename`) in the sidebar.
 - **Atomic SQLite & IPC `v1` sync:** `session.delete_turn` and `session.rewind` with cross-session/soft-delete guards, FTS5 and compaction integrity, `agent.resume_session` reload, and unified `chat_busy` concurrency protection across session create/load/delete/mutate operations.
 - **Fail-safe & responsive UI:** pinned `turn_session_id` during streaming, `_isHistoryMutationInFlight` reentrancy guard, dark disabled controls during active turns, empty draft chat reuse (no duplicate blank chats), smooth 60 FPS button/list/section micro-animations, prompt restoration into `InputBox` on failed resend, and `turn_id` stamping for cancelled turns.
 
@@ -29,7 +29,7 @@
 ## Что нового (Русский)
 
 ### Управление сообщениями и полировка Cyberdeck
-- **Векторные иконки действий по наведению на пузырь:** **Копировать** (с зелёной галочкой подтверждения), inline-редактирование и переотправка (`Enter` / `Shift+Enter` / `Esc`), **Повторить** ответ, **Откатить до сюда** и **Удалить** ход с локализованными подсказками.
+- **Векторные иконки действий и умные названия чатов:** **Копировать** (с зелёной галочкой подтверждения), inline-редактирование и переотправка (`Enter` / `Shift+Enter` / `Esc`), **Повторить** ответ, **Откатить до сюда** и **Удалить** ход с локализованными подсказками, а также умное автоназвание темы чата и inline-переименование (`session.rename`) в боковой панели.
 - **Атомарная синхронизация SQLite и IPC `v1`:** методы `session.delete_turn` и `session.rewind` с защитой от чужой/удалённой сессии, целостностью FTS5 и компактификации, перезагрузкой `agent.resume_session` и единым гардом `chat_busy`.
 - **Надёжный и живой UI:** фиксация `turn_session_id` на время стрима, блокировка реентерабельности `_isHistoryMutationInFlight`, тёмный стиль неактивных контролов во время генерации, переиспользование пустого «Нового чата» без спама дублями, плавные 60 FPS микроанимации кнопок, списков и вкладок, возврат текста в `InputBox` при сбое переотправки и `turn_id` на отменённых ходах.
 

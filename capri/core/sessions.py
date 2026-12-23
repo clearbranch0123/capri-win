@@ -652,6 +652,36 @@ class SessionManager:
             con.commit()
             return summary_text
 
+    _DEFAULT_TITLES = frozenset({"Новый диалог", "Новый чат", "New Chat", "New chat", "", "Сессия"})
+    _LEADING_GREETING_RE = re.compile(
+        r"^(?:(?:эй|привет|слушай|йо|hey|hi|hello|yo)[\s,!.:;-]+)?(?:капри|capri)[\s,!.:;-]+",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def _clean_session_title(cls, raw: Optional[str], max_len: int = 48) -> str:
+        if not raw:
+            return ""
+        cleaned = " ".join(str(raw).split()).strip(" \t\r\n\"'«»`•—-")
+        cleaned = cleaned.rstrip(".,;:!?")
+        if not cleaned or cleaned in cls._DEFAULT_TITLES:
+            return ""
+        if len(cleaned) <= max_len:
+            return cleaned
+        trimmed = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(".,;:!?-")
+        if len(trimmed) < 12:
+            trimmed = cleaned[:max_len].rstrip(".,;:!?-")
+        return trimmed + "…"
+
+    @classmethod
+    def _fallback_title_from_prompt(cls, user_text: str) -> str:
+        one_line = " ".join((user_text or "").split())
+        stripped = cls._LEADING_GREETING_RE.sub("", one_line).strip()
+        base = stripped or one_line
+        if base:
+            base = base[0].upper() + base[1:]
+        return cls._clean_session_title(base, max_len=42) or "Новый диалог"
+
     def add_turn(
         self,
         session_id: str,
@@ -661,6 +691,7 @@ class SessionManager:
         tools: Optional[List[Dict[str, Any]]] = None,
         model_messages: Optional[List[Dict[str, Any]]] = None,
         status: str = "completed",
+        suggested_title: Optional[str] = None,
     ) -> TurnRecord:
         """Атомарно добавляет раунд общения в сессию, обновляет счетчик и автозаголовок."""
         now = time.time()
@@ -710,10 +741,9 @@ class SessionManager:
             sess_row = con.execute("SELECT title FROM sessions WHERE id = ?", (session_id,)).fetchone()
             curr_title = sess_row["title"] if sess_row else "Новый диалог"
             is_proactive_turn = (status == "proactive") or user_text.strip().startswith("[INITIATIVE //")
-            if curr_title in ("Новый диалог", "", "Сессия") and user_text.strip() and not is_proactive_turn:
-                # Обрезаем первый запрос D под красивый заголовок карточки
-                clean_q = user_text.strip().replace("\n", " ")
-                new_title = clean_q[:42] + ("…" if len(clean_q) > 42 else "")
+            if curr_title in self._DEFAULT_TITLES and user_text.strip() and not is_proactive_turn:
+                llm_title = self._clean_session_title(suggested_title, max_len=48)
+                new_title = llm_title or self._fallback_title_from_prompt(user_text)
             else:
                 new_title = curr_title
 
@@ -1104,12 +1134,15 @@ class SessionManager:
         }
 
     def rename_session(self, session_id: str, new_title: str) -> bool:
-        title_clean = new_title.strip()
+        title_clean = " ".join((new_title or "").split())[:80].strip()
         if not title_clean:
             return False
         with self._lock, self._get_connection() as con:
             con.execute("BEGIN IMMEDIATE;")
-            cur = con.execute("UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?", (title_clean, time.time(), session_id))
+            cur = con.execute(
+                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND is_deleted = 0",
+                (title_clean, time.time(), session_id),
+            )
             con.commit()
             return cur.rowcount > 0
 

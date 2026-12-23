@@ -424,15 +424,38 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0"
                                                        Text="{Binding Title}"
+                                                       Visibility="{Binding DisplayVisibility}"
                                                        FontSize="12.5"
                                                        TextTrimming="CharacterEllipsis"
                                                        Padding="3,3"
-                                                       Margin="0,0,6,0"
-                                                       VerticalAlignment="Center" />
-                                            <Button Grid.Column="1" Content="×" Width="22" Height="22" Padding="0"
+                                                       Margin="0,0,4,0"
+                                                       VerticalAlignment="Center"
+                                                       MouseLeftButtonDown="OnSessionTitleMouseDown" />
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding DraftTitle, UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding RenameVisibility}"
+                                                     Style="{StaticResource CapriTextBox}"
+                                                     FontSize="12"
+                                                     Padding="6,2"
+                                                     Margin="0,0,4,0"
+                                                     MaxLength="80"
+                                                     VerticalAlignment="Center"
+                                                     IsVisibleChanged="OnSessionRenameBoxVisibleChanged"
+                                                     PreviewKeyDown="OnSessionRenameBoxKeyDown"
+                                                     LostFocus="OnSessionRenameBoxLostFocus" />
+                                            <Button Grid.Column="1" Width="22" Height="22" Padding="0" Margin="0,0,3,0"
+                                                    Style="{StaticResource CapriGhostButton}"
+                                                    Tag="{Binding Id}" Click="OnRenameSessionClick" ToolTip="{DynamicResource Str.Chat.RenameSessionTip}">
+                                                <Path Data="M3,11.5 L3,13 L4.5,13 L11.2,6.3 L9.7,4.8 Z M12.4,5.1 C12.7,4.8 12.7,4.3 12.4,4.0 L11.5,3.1 C11.2,2.8 10.7,2.8 10.4,3.1 L9.7,3.8 L11.2,5.3 Z"
+                                                      Width="11" Height="11" Stretch="Uniform"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.15" StrokeLineJoin="Round" Fill="Transparent" />
+                                            </Button>
+                                            <Button Grid.Column="2" Content="×" Width="22" Height="22" Padding="0"
                                                     Style="{StaticResource CapriGhostButton}"
                                                     Tag="{Binding Id}" Click="OnDeleteSessionClick" ToolTip="{DynamicResource Str.Chat.DeleteSessionTip}" />
                                         </Grid>

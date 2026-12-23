@@ -30,6 +30,7 @@ VALID_BRAIN_METHODS: frozenset[str] = frozenset(
         "session.create",
         "session.load",
         "session.delete",
+        "session.rename",
         "session.delete_turn",
         "session.rewind",
         "config.get",
@@ -192,6 +193,18 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
     if method in ("session.load", "session.delete"):
         if not has_params or set(params.keys()) != {"session_id"} or not _is_nonempty_str(params.get("session_id")):
             return f"{method} requires exact param 'session_id' (non-empty string)"
+        return None
+
+    if method == "session.rename":
+        if (
+            not has_params
+            or set(params.keys()) != {"session_id", "title"}
+            or not _is_nonempty_str(params.get("session_id"))
+            or not isinstance(params.get("title"), str)
+        ):
+            return "session.rename requires exact params 'session_id' (non-empty string) and 'title' (string)"
+        if len(params["title"]) > 200:
+            return "session.rename 'title' exceeds 200 characters"
         return None
 
     if method == "session.delete_turn":

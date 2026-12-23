@@ -150,6 +150,8 @@ public static class UiStrings
         ["Chat.ToWindowBtn"] = ("На окно", "To Window"),
         ["Chat.HomeBtn"] = ("На базу", "Home"),
         ["Chat.DeleteSessionTip"] = ("Удалить диалог", "Delete chat"),
+        ["Chat.RenameSessionTip"] = ("Переименовать чат", "Rename chat"),
+        ["Chat.RenameSessionError"] = ("Не удалось переименовать чат: {0}", "Failed to rename chat: {0}"),
         ["Chat.CopyCode"] = ("Копировать", "Copy"),
         ["Chat.EmptyDesc"] = (
             "Спроси что-нибудь, прикрепи скриншот экрана или используй голос. Также всегда можно кликнуть прямо по Капри на рабочем столе.",
