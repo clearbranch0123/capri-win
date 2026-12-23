@@ -24,9 +24,9 @@
 | :---: | :---: |
 | ![Cyberdeck — Чат](docs/screenshots/cyberdeck-chat.ru.webp) | ![Cyberdeck — Пульт](docs/screenshots/cyberdeck-hub.ru.webp) |
 
-| Память и личность | Настройки |
+| Память и личность | Голос и Wake-Word |
 | :---: | :---: |
-| ![Cyberdeck — Память](docs/screenshots/cyberdeck-memory.ru.webp) | ![Cyberdeck — Опции](docs/screenshots/cyberdeck-settings.ru.webp) |
+| ![Cyberdeck — Память](docs/screenshots/cyberdeck-memory.ru.webp) | ![Cyberdeck — Голос и Wake-Word](docs/screenshots/cyberdeck-settings.ru.webp) |
 
 ---
 

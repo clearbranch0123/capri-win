@@ -24,9 +24,9 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 | :---: | :---: |
 | ![Cyberdeck Chat](docs/screenshots/cyberdeck-chat.webp) | ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) |
 
-| Memory & Personality | Settings |
+| Memory & Personality | Voice & Wake-Word Settings |
 | :---: | :---: |
-| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Settings](docs/screenshots/cyberdeck-settings.webp) |
+| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Voice & Wake-Word Settings](docs/screenshots/cyberdeck-settings.webp) |
 
 ---
 
