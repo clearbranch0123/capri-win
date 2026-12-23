@@ -371,6 +371,12 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     assert "[VOICE ANCHORS (tone only)]:" in prompt_en
     assert estimate_tokens(prompt_en) < 2000
 
+    from capri.core.agent import _looks_english_message
+
+    assert _looks_english_message("Capri, give me a quick 25-minute sprint plan.") is True
+    assert _looks_english_message("Капри, набросай план на вечер") is False
+    assert _looks_english_message("12345 ???") is False
+
     sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")
     svc = CapriBrainService(config=cfg, session_manager=sm)
     assert svc.agent._situational_context_provider == svc.living.get_situational_summary

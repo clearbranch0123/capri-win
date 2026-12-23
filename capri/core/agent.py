@@ -25,6 +25,17 @@ from ..voice.tts import SentenceStreamSplitter, VoiceSynthesizer
 
 logger = logging.getLogger(__name__)
 
+_LATIN_LETTER_RE = re.compile(r"[A-Za-z]")
+_CYRILLIC_LETTER_RE = re.compile(r"[А-Яа-яЁё]")
+
+
+def _looks_english_message(text: str) -> bool:
+    """True when the user's message is written in Latin script (at least 2 letters) with no Cyrillic."""
+    if not text:
+        return False
+    return len(_LATIN_LETTER_RE.findall(text)) >= 2 and not _CYRILLIC_LETTER_RE.search(text)
+
+
 # Hallucinated internal reasoning/appraisal function names that must NEVER appear as visible tool pills
 _INTERNAL_SYNTHETIC_TOOLS: frozenset[str] = frozenset({"appraisal", "think", "thought", "emotion"})
 
@@ -786,6 +797,11 @@ class CapriAgent:
 
                 prepared_messages = self._prepare_messages_for_llm(self.history, provider)
                 extra_directives: list[str] = []
+                if _looks_english_message(user_message):
+                    extra_directives.append(
+                        "[REPLY LANGUAGE]: The user wrote in English. Reply strictly in natural English "
+                        "(never Russian), and write chat_title in English too."
+                    )
                 if in_synthesis_round and turn_tools:
                     extra_directives.append(
                         "[ФИНАЛЬНЫЙ ОТВЕТ]: Все нужные инструменты уже выполнены. Не вызывай больше инструменты — "
