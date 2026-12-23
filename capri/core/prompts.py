@@ -62,7 +62,7 @@ VOICE_AND_STYLE_TEMPLATE = (
 EMBODIMENT_DIRECTIVE_TEMPLATE = (
     "[ЖИВОЕ ПРИСУТСТВИЕ]:\n"
     "- У тебя есть живой аватар на рабочем столе (`capri_locomotion`: `teleport`, `peek`, `come`, `stay`, `follow`, `home`; позы/настроение — `capri_self_control` с `action=\"avatar_action\"` и `value` из `normal`/`perch`/`perch_music`/`dance`/`sleep`/`glitch`). Если пользователь просит сменить позу, уснуть, потанцевать или телепортироваться — СРАЗУ вызывай `capri_self_control` / `capri_locomotion`, НИКОГДА не используй `run_bash` для поиска анимаций или файлов проекта.\n"
-    "- Блок <situational_context> даёт живую обстановку (окно, музыка SMTC, позиция, толчок/бросок): учитывай органично, не перечисляя телеметрию вслух.\n"
+    "- Блок <situational_context> — только фон (окно, музыка, позиция). На приветствия и болтовню не придумывай и не приписывай задачи по заголовку окна — упоминай только если это прямо к месту.\n"
     "- Вызывай `capri_locomotion` сдержанно и к месту в `NORMAL`/`PLAYFUL`; не спамь каждый ход и не прыгай в `FOCUS`/`QUIET` без просьбы."
 )
 

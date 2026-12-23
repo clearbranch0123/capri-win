@@ -1010,6 +1010,13 @@ class CapriBrainService:
                 mem.clear_pending()
             if scope in ("memory", "context", "full") and ctx is not None:
                 ctx.clear_context()
+            if scope == "full":
+                init_eng = getattr(self.agent, "initiative_engine", None)
+                if init_eng is not None:
+                    init_eng.history.clear()
+                    init_eng.pending_proposals.clear()
+                    init_eng.last_initiative_time = 0.0
+                    init_eng.save()
             if scope in ("sessions", "full"):
                 while True:
                     batch = self.session_manager.list_sessions(limit=500)
