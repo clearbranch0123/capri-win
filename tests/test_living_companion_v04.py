@@ -399,11 +399,15 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     full_en = svc.agent._build_full_prompt(user_query="Capri, check free disk space please")
     assert "[IDENTITY — CAPRI / PROJECT CAPRICORN]:" in full_en
     assert "[КТО ТЫ — CAPRI / PROJECT CAPRICORN]:" not in full_en
+    assert "[CURRENT EMOTIONAL SNAPSHOT & RELATIONSHIP CONTINUITY]:" in full_en
+    assert "[ТЕКУЩИЙ ЭМОЦИОНАЛЬНЫЙ СРЕЗ" not in full_en
 
     cfg.ui.language = "en"
     full_ru = svc.agent._build_full_prompt(user_query="Капри, проверь свободное место")
     assert "[КТО ТЫ — CAPRI / PROJECT CAPRICORN]:" in full_ru
     assert "[IDENTITY — CAPRI / PROJECT CAPRICORN]:" not in full_ru
+    assert "[ТЕКУЩИЙ ЭМОЦИОНАЛЬНЫЙ СРЕЗ И ПРЕЕМСТВЕННОСТЬ ОТНОШЕНИЙ]:" in full_ru
+    assert "[CURRENT EMOTIONAL SNAPSHOT" not in full_ru
     assert "code.exe" in full_prompt
     assert "Nightcall" in full_prompt
     assert full_prompt.count("</situational_context>") == 1

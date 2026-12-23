@@ -329,7 +329,7 @@ def build_isolated_eval_prompt(
     cfg.companion.mode = companion_mode
     cfg.ui.language = language
     sys_prompt = get_system_prompt(cfg, language_override=language)
-    emo_block = emotions.get_prompt_context(user_name=user_name) if emotions is not None else ""
+    emo_block = emotions.get_prompt_context(user_name=user_name, lang=language) if emotions is not None else ""
     init_block = initiative.get_prompt_context(user_name=user_name) if initiative is not None else ""
     budget = measure_prompt_budget(
         {

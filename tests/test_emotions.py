@@ -282,3 +282,105 @@ def test_toxic_provocation_fallback_and_no_trust_gain_while_annoyed(clean_engine
         clean_engine.process_interaction_fallback("ок")
     assert clean_engine.trust <= trust_after_conflict
 
+
+def test_apply_appraisal_blocks_trust_gain_in_irritation_20_to_49_window(clean_engine):
+    # Irritation 20..49 shifts mood to "sarcastic", and a neutral CHAT resets negative_streak to 0.
+    # A stray positive delta_trust from the model must still be blocked while irritation >= 20.
+    clean_engine.irritation = 30
+    clean_engine.mood = "sarcastic"
+    clean_engine.negative_streak = 0
+    clean_engine.trust = 20
+
+    clean_engine.apply_appraisal(
+        {
+            "category": "CHAT",
+            "confidence": 0.9,
+            "delta_trust": 2,
+            "delta_irritation": 0,
+            "mood": "playful",
+        },
+        user_text="Норм, поехали дальше",
+    )
+    assert clean_engine.trust == 20
+    assert clean_engine.irritation == 30
+
+    # Explicit APOLOGY/WARM can still recover trust normally
+    clean_engine.apply_appraisal(
+        {
+            "category": "APOLOGY",
+            "confidence": 0.9,
+            "delta_trust": 2,
+            "delta_irritation": -15,
+            "mood": "playful",
+        },
+        user_text="Извини, перегнул",
+    )
+    assert clean_engine.trust > 20
+    assert clean_engine.irritation < 20
+
+
+def test_prompt_context_respects_english_and_russian_language(clean_engine):
+    clean_engine.irritation = 65
+    clean_engine.mood = "annoyed"
+    clean_engine.set_session_handoff(
+        session_id="sess-en-conflict",
+        closing_thought="Tension",
+        unresolved_conflict=True,
+    )
+
+    en_ctx = clean_engine.get_prompt_context(user_name="Alex", lang="en")
+    assert "[CURRENT EMOTIONAL SNAPSHOT & RELATIONSHIP CONTINUITY]:" in en_ctx
+    assert "CURRENT STATE:" in en_ctx
+    assert "Project Capricorn" in en_ctx
+    assert "ТВОЁ ТЕКУЩЕЕ СОСТОЯНИЕ" not in en_ctx
+    assert "Шкала доверия" not in en_ctx
+
+    ru_ctx = clean_engine.get_prompt_context(user_name="Alex", lang="ru")
+    assert "[ТЕКУЩИЙ ЭМОЦИОНАЛЬНЫЙ СРЕЗ И ПРЕЕМСТВЕННОСТЬ ОТНОШЕНИЙ]:" in ru_ctx
+    assert "ТВОЁ ТЕКУЩЕЕ СОСТОЯНИЕ:" in ru_ctx
+    assert "[CURRENT EMOTIONAL SNAPSHOT" not in ru_ctx
+
+
+def test_quoted_and_meta_discussion_of_insults_does_not_trigger_rude(clean_engine):
+    meta_messages = [
+        "Разбери фразу «ты тупая» как языковой пример.",
+        'Переведи на английский выражение "впитывай как губка".',
+        'What does "cope harder" mean in English slang?',
+        "Что значит слово впитывай?",
+        "Переведи фразу ты тупая на английский",
+        "Explain the phrase 'you're so dumb' as an example of toxic banter.",
+    ]
+    for msg in meta_messages:
+        clean_engine.reset_emotions()
+        clean_engine.apply_appraisal(
+            {
+                "category": "CHAT",
+                "confidence": 0.9,
+                "delta_trust": 0,
+                "delta_irritation": 0,
+                "mood": "playful",
+            },
+            user_text=msg,
+        )
+        assert clean_engine.irritation == 0, f"False RUDE in apply_appraisal for: {msg}"
+        assert clean_engine.trust == 25, f"Trust dropped for meta message: {msg}"
+        assert clean_engine.mood != "annoyed", f"Annoyed mood for meta message: {msg}"
+
+        clean_engine.reset_emotions()
+        clean_engine.process_interaction_fallback(msg)
+        assert clean_engine.irritation == 0, f"False RUDE in fallback for: {msg}"
+        assert clean_engine.mood != "annoyed", f"Annoyed mood in fallback for: {msg}"
+
+    # Real insults mixed with quotes or meta-prefixes must still trigger RUDE
+    hostile_messages = [
+        "Переведи «ты тупая», ты дура",
+        "Переведи фразу привет, ну ты и тупая",
+        "«Ты тупая» и в жизни такая",
+        "You're so dumb, cope harder",
+    ]
+    for msg in hostile_messages:
+        clean_engine.reset_emotions()
+        clean_engine.process_interaction_fallback(msg)
+        assert clean_engine.irritation > 0, f"Missed real insult: {msg}"
+        assert clean_engine.mood == "annoyed", f"Expected annoyed for: {msg}"
+

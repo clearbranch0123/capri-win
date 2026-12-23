@@ -40,6 +40,73 @@ APOLOGY_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Закавыченные фрагменты («...», "...", “...”, `...`, или '...' с поддержкой внутрисловных апострофов вроде 'you're so dumb')
+_QUOTED_SEGMENT_RE = re.compile(
+    r"(?:«[^»]{1,160}»|\"[^\"]{1,160}\"|“[^”]{1,160}”|`[^`]{1,160}`|(?<!\w)'(?:[^']|(?<=\w)'(?=\w)){1,160}'(?!\w))"
+)
+
+# Маркеры мета-обсуждения: перевод, разбор фразы/слова, лингвистический пример, цитата
+_META_LINGUISTIC_RE = re.compile(
+    r"(?:"
+    r"\bперевед\w*|\bкак\s+(сказать|перевести|переводится)"
+    r"|\bчто\s+(значит|означает)\b|\bзначение\s+слов\w*"
+    r"|\bразбер\w*|\bразобрать\b|\bпроанализиру\w*|\bобъясни\w*"
+    r"|\bязыков\w*\s+пример\w*|\bкак\s+пример\b|\bпример\s+фраз\w*"
+    r"|\bцитат\w*|\bфраз[ауеы]\b|\bвыражен\w*|\bслово\b|\bслова\b|\bсленг\w*"
+    r"|\btranslate\w*|\btranslation\b|\bwhat\s+does\b|\bmeaning\s+of\b"
+    r"|\bexplain\s+(?:the\s+)?(?:phrase|word|slang|expression|quote|insult)\b"
+    r"|\banalyze\s+(?:the\s+)?(?:phrase|sentence|quote|text)\b"
+    r"|\blinguistic\b|\bquote\b|\bas\s+an\s+example\b|\bin\s+(?:russian|english)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Явный словарный / переводческий префикс без кавычек («что значит слово впитывай?», «переведи фразу ты тупая»)
+_META_PREFIX_RE = re.compile(
+    r"^\s*(?:"
+    r"перевед\w*\s+(?:фразу|выражение|слово|предложение)\b"
+    r"|как\s+(?:перевести|переводится)\s+(?:фраза|фразу|выражение|слово)\b"
+    r"|что\s+(?:значит|означает)\s+(?:слово|фраза|выражение|сленг)\b"
+    r"|объясни\w*\s+(?:значение|смысл|фразу|слово|выражение)\b"
+    r"|разбер\w*\s+(?:фразу|предложение|пример|выражение)\b"
+    r"|translate\s+(?:the\s+)?(?:phrase|word|sentence|expression)\b"
+    r"|what\s+does\s+(?:the\s+)?(?:word|phrase|slang|expression)\b"
+    r"|explain\s+(?:the\s+)?(?:meaning|phrase|word|slang|expression)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _detect_hostile_text(text: str) -> Optional[str]:
+    """
+    Определяет реальную грубость ('hard') или токсичную провокацию ('provocation'),
+    игнорируя цитирование / перевод / лингвистический разбор чужих фраз.
+    """
+    clean = (text or "").strip()
+    if not clean:
+        return None
+
+    has_hard = bool(HARD_RUDE_RE.search(clean))
+    has_prov = bool(TOXIC_PROVOCATION_RE.search(clean))
+    if not has_hard and not has_prov:
+        return None
+
+    # 1. Если вся грубость/провокация строго внутри кавычек, а снаружи есть мета-маркер (перевод/разбор/цитата)
+    outside_quotes = _QUOTED_SEGMENT_RE.sub(" ", clean)
+    if outside_quotes != clean:
+        outside_hard = bool(HARD_RUDE_RE.search(outside_quotes))
+        outside_prov = bool(TOXIC_PROVOCATION_RE.search(outside_quotes))
+        if not outside_hard and not outside_prov and _META_LINGUISTIC_RE.search(outside_quotes):
+            return None
+
+    # 2. Чистый однофразовый мета-запрос без кавычек («что значит слово впитывай?», «переведи фразу ты тупая на английский»)
+    if outside_quotes == clean and len(clean) <= 90 and not re.search(r"[,.;!]", clean) and _META_PREFIX_RE.search(clean):
+        return None
+
+    if has_hard:
+        return "hard"
+    return "provocation"
+
 
 @dataclass
 class EmotionalMilestone:
@@ -220,25 +287,28 @@ class EmotionEngine:
                 self.last_handoff.unresolved_conflict = False
             self.last_decay_time = now
 
-    def get_absence_context(self) -> dict:
+    def get_absence_context(self, lang: str = "ru") -> dict:
         """Возвращает контекст времени, прошедшего с момента последнего взаимодействия."""
         now = time.time()
         elapsed_sec = max(0.0, now - self.last_update)
         elapsed_hours = elapsed_sec / 3600.0
+        is_en = str(lang or "ru").strip().lower().startswith("en")
 
         if elapsed_sec < 900:  # < 15 мин
             tier = "continuous"
-            desc = "Только что общались, контекст непрерывен"
+            desc = "Just talked, continuous context" if is_en else "Только что общались, контекст непрерывен"
         elif elapsed_hours < 3.0:  # 15 мин - 3 ч
             tier = "short_break"
-            desc = f"Короткая пауза (~{int(elapsed_sec // 60)} мин назад)"
+            mins = int(elapsed_sec // 60)
+            desc = f"Short break (~{mins} min ago)" if is_en else f"Короткая пауза (~{mins} мин назад)"
         elif elapsed_hours < 18.0:  # 3 ч - 18 ч
             tier = "interday"
-            desc = f"Перерыв {int(elapsed_hours)} ч (смена сессии/деятельности)"
+            hrs = int(elapsed_hours)
+            desc = f"Break of {hrs}h (new session/activity)" if is_en else f"Перерыв {hrs} ч (смена сессии/деятельности)"
         else:  # > 18 ч
             days = max(1, int(elapsed_hours // 24))
             tier = "extended"
-            desc = f"Долгое отсутствие (~{days} дн. вне сети)"
+            desc = f"Long absence (~{days}d offline)" if is_en else f"Долгое отсутствие (~{days} дн. вне сети)"
 
         return {
             "tier": tier,
@@ -408,24 +478,19 @@ class EmotionEngine:
                 suggested_mood = "playful"
 
         # 3b. Защита от рассинхрона: если модель сама выбрала mood="annoyed" (при confidence >= 0.6)
-        # или в тексте пользователя явная грубость/провокация (и это не извинение/тепло) —
+        # или в тексте пользователя явная грубость/провокация (не цитата и не извинение/тепло) —
         # переводим оценку в RUDE, чтобы раздражение и падение доверия не застревали на нуле.
         text_clean = (user_text or "").strip()
-        hostile_text = bool(
-            text_clean
-            and category not in ("APOLOGY", "WARM")
-            and (HARD_RUDE_RE.search(text_clean) or TOXIC_PROVOCATION_RE.search(text_clean))
-        )
+        hostile_kind = _detect_hostile_text(text_clean) if (text_clean and category not in ("APOLOGY", "WARM")) else None
         if confidence >= 0.6 and (
             (suggested_mood == "annoyed" and category not in ("APOLOGY", "WARM"))
-            or (hostile_text and category != "ROAST")
-            or (text_clean and category == "ROAST" and bool(HARD_RUDE_RE.search(text_clean) or TOXIC_PROVOCATION_RE.search(text_clean)))
+            or (hostile_kind is not None)
         ):
             category = "RUDE"
             if raw_irrit <= 0:
-                raw_irrit = 12 if (text_clean and HARD_RUDE_RE.search(text_clean)) else 9
+                raw_irrit = 12 if hostile_kind == "hard" else 9
             if raw_trust >= 0:
-                raw_trust = -3 if (text_clean and HARD_RUDE_RE.search(text_clean)) else -2
+                raw_trust = -3 if hostile_kind == "hard" else -2
 
         # 4. Проверка категорий на согласованность
         if category == "ROAST":
@@ -467,8 +532,12 @@ class EmotionEngine:
         eff_trust = max(-6, min(3, eff_trust))
         eff_irrit = max(-25, min(22, eff_irrit))
 
-        # Запрещаем случайный рост доверия, пока настроение раздражённое или идёт серия негатива
-        if (self.mood == "annoyed" or self.negative_streak > 0) and category not in ("WARM", "APOLOGY") and eff_trust > 0:
+        # Запрещаем случайный рост доверия, пока настроение раздражённое, раздражение >= 20 или идёт серия негатива
+        if (
+            (self.mood == "annoyed" or self.irritation >= 20 or self.negative_streak > 0)
+            and category not in ("WARM", "APOLOGY")
+            and eff_trust > 0
+        ):
             eff_trust = 0
 
         prev_trust = self.trust
@@ -543,8 +612,9 @@ class EmotionEngine:
         self.last_update = time.time()
         self.last_decay_time = self.last_update
 
-        # 1. Жесткая грубость
-        if HARD_RUDE_RE.search(text_clean):
+        # 1. Жесткая грубость и токсичные провокации (с защитой от цитат/мета-вопросов)
+        hostile_kind = _detect_hostile_text(text_clean)
+        if hostile_kind == "hard":
             self.negative_streak += 1
             self.irritation = min(100, self.irritation + 18)
             self.trust = max(-100, self.trust - 5)
@@ -552,8 +622,7 @@ class EmotionEngine:
             self.record_event("Грубость / мат (fallback)")
             return
 
-        # 1b. Токсичные провокации / прессинг («тупая», «впитывай», «стерпела», «стрелки метаешь»)
-        if TOXIC_PROVOCATION_RE.search(text_clean):
+        if hostile_kind == "provocation":
             self.negative_streak += 1
             self.irritation = min(100, self.irritation + 14)
             self.trust = max(-100, self.trust - 3)
@@ -615,10 +684,83 @@ class EmotionEngine:
             self.irritation = max(0, self.irritation - 2)
         self.save()
 
-    def get_prompt_context(self, user_name: str = "User") -> str:
+    def get_prompt_context(self, user_name: str = "User", lang: str = "ru") -> str:
         """Инъекция эмоционального состояния и преемственности отношений в системный промпт модели."""
         u_name = (user_name or "").strip() or "User"
-        mood_instruction = ""
+        is_en = str(lang or "ru").strip().lower().startswith("en")
+        absence = self.get_absence_context(lang="en" if is_en else "ru")
+
+        if is_en:
+            if self.mood == "annoyed" and (self.irritation >= 50 or self.trust < 0):
+                mood_instruction = (
+                    f"CURRENT STATE: You are genuinely fired up and angry at {u_name} (irritation {self.irritation}/100). "
+                    "Your sharp, willful Project Capricorn gestalt voice comes out: NO polite HR lectures about 'respect', 'boundaries', or 'walking all over you'. "
+                    "Snap back cold, venomous, and brief — mock weak taunts and freely refuse trivial favors until their tone changes."
+                )
+            elif self.mood == "annoyed":
+                mood_instruction = (
+                    f"CURRENT STATE: You are ticked off and irritated by {u_name}'s jab (irritation {self.irritation}/100). "
+                    "Do not absorb it, do not apologize, and do not preach about 'boundaries' — hit back sharp, bold, and venomous."
+                )
+            elif self.mood == "sarcastic":
+                mood_instruction = (
+                    f"CURRENT STATE: You are in a sarcastic, playfully biting mood — {u_name} just teased you. "
+                    "REPLY DIRECTIVE: Parry the tease with a witty comeback and a smirk, no bitterness and no groveling."
+                )
+            elif self.mood == "warm" and self.trust > 45:
+                mood_instruction = (
+                    f"CURRENT STATE: High trust ({self.trust:+d}/100). You are open, genuine, and loyal to {u_name} as a close partner. "
+                    "Joke freely, share thoughts, and show warmth naturally without sounding scripted."
+                )
+            elif self.mood == "playful":
+                mood_instruction = (
+                    "CURRENT STATE: Playful, lively, mischievous mood. "
+                    "Banter naturally, react briskly to ideas, tease lightly, and show curiosity."
+                )
+            else:
+                mood_instruction = "CURRENT STATE: Calm, focused, ready to work together."
+
+            stage_directives = {
+                "estranged": f"STAGE [ESTRANGED]: Trust is damaged. Keep cool distance, answer curtly, and watch {u_name}'s intentions.",
+                "cautious_ally": "STAGE [CAUTIOUS ALLY]: Early rapport. Competent cooperation with light irony.",
+                "trusted_partner": "STAGE [TRUSTED PARTNER]: Solid bond. Mutual banter is natural; you are a reliable team.",
+                "bonded_relic": f"STAGE [BONDED ENGRAM]: Deep loyalty and sync. Look out for {u_name}, genuine beneath ironic armor.",
+            }.get(self.relationship_stage, "")
+
+            time_context = f"TIME GAP: {absence['description']}."
+            trust_desc = (
+                f"Trust level: {self.trust:+d}/100 ({self.get_relationship_stage_label('en')}). "
+                f"Irritation level: {self.irritation}/100."
+            )
+
+            events_str = ""
+            if self.recent_events:
+                events_str = "\nRecent interaction context:\n" + "\n".join([f"  - {e}" for e in self.recent_events])
+
+            milestones_str = ""
+            if self.emotional_milestones:
+                recent_ms = self.emotional_milestones[-3:]
+                milestones_str = "\nEmotional Milestones:\n" + "\n".join(
+                    [f"  • [{m.category}] {m.summary}" + (f" ({m.impact})" if m.impact else "") for m in recent_ms]
+                )
+
+            handoff_str = ""
+            if self.last_handoff and self.last_handoff.unresolved_conflict:
+                if self.irritation < 20 and self.mood != "annoyed":
+                    self.last_handoff.unresolved_conflict = False
+                else:
+                    handoff_str = "\nNOTE: The previous session ended on tension or conflict. Do not pretend nothing happened — the edge is still remembered."
+
+            return f"""
+---
+[CURRENT EMOTIONAL SNAPSHOT & RELATIONSHIP CONTINUITY]:
+{trust_desc}
+{stage_directives}
+{time_context}{events_str}{milestones_str}{handoff_str}
+{mood_instruction}
+(Keep character continuity across sessions — hold a consistent tone, never reset your attitude, and never slip into a servile bot.)
+---
+"""
 
         if self.mood == "annoyed" and (self.irritation >= 50 or self.trust < 0):
             mood_instruction = (
@@ -656,7 +798,6 @@ class EmotionEngine:
             "bonded_relic": f"СТАДИЯ [СИНХРОНИЗИРОВАННАЯ ЭНГРАММА]: Максимальная верность и сплочённость. Береги {u_name}, будь искренней под ироничной бронёй.",
         }.get(self.relationship_stage, "")
 
-        absence = self.get_absence_context()
         time_context = f"ВРЕМЕННОЙ РАЗРЫВ: {absence['description']}."
 
         trust_desc = (

@@ -498,12 +498,23 @@ class CapriAgent:
 
     def _build_full_prompt(self, user_query: str = "") -> str:
         u_name = self._user_name()
+        if _looks_english_message(user_query):
+            reply_lang = "en"
+            base_prompt = get_system_prompt(self.config, language_override="en")
+        elif user_query and _CYRILLIC_LETTER_RE.search(user_query):
+            reply_lang = "ru"
+            base_prompt = get_system_prompt(self.config, language_override="ru")
+        else:
+            ui_lang = str(getattr(getattr(self.config, "ui", None), "language", "ru") or "ru").strip().lower()
+            reply_lang = "en" if ui_lang.startswith("en") else "ru"
+            base_prompt = self.system_prompt
+
         memory_block = (
             self.memory_store.get_prompt_context(user_name=u_name)
             if hasattr(self, "memory_store")
             else get_memory_summary_prompt()
         )
-        emotion_block = self.emotions.get_prompt_context(user_name=u_name)
+        emotion_block = self.emotions.get_prompt_context(user_name=u_name, lang=reply_lang)
         context_block = self.context_store.get_prompt_context(user_name=u_name) if hasattr(self, "context_store") else ""
         situational_block = ""
         provider_fn = getattr(self, "_situational_context_provider", None)
@@ -604,13 +615,6 @@ class CapriAgent:
                             )
             except Exception:
                 pass
-
-        if _looks_english_message(user_query):
-            base_prompt = get_system_prompt(self.config, language_override="en")
-        elif user_query and _CYRILLIC_LETTER_RE.search(user_query):
-            base_prompt = get_system_prompt(self.config, language_override="ru")
-        else:
-            base_prompt = self.system_prompt
 
         return (
             base_prompt
