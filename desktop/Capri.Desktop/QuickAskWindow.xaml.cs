@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -5,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Capri.Desktop.Core.Formatting;
 using Capri.Desktop.Core.Ipc;
 using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
@@ -23,7 +25,9 @@ public partial class QuickAskWindow : Window
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
     private readonly List<ChatAttachment> _attachments = new();
+    private readonly ObservableCollection<ChatBlockViewModel> _replyBlocks = new();
     private readonly DispatcherTimer _autoHideTimer;
+    private string _replyRawText = string.Empty;
     private AvatarBoundsSnapshot? _lastBounds;
     private bool _showingDefaultPrompt = true;
 
@@ -43,6 +47,8 @@ public partial class QuickAskWindow : Window
     {
         _tempTracker = tempTracker ?? new TempAttachmentTracker();
         InitializeComponent();
+        ReplyBlocksControl.ItemsSource = _replyBlocks;
+        SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
 
         _autoHideTimer = new DispatcherTimer
         {
@@ -84,6 +90,50 @@ public partial class QuickAskWindow : Window
     public bool HasActiveInteraction =>
         _busy || _passiveStreaming || _voiceActive || (!_passiveMode && (!string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0));
 
+    private void SetReplyContent(string? text)
+    {
+        var value = text ?? string.Empty;
+        if (string.Equals(value, _replyRawText, StringComparison.Ordinal) && _replyBlocks.Count > 0)
+        {
+            return;
+        }
+        _replyRawText = value;
+        _replyBlocks.Clear();
+        var parsed = MarkdownBlockParser.Parse(value);
+        if (parsed.Count == 0 && !string.IsNullOrEmpty(value))
+        {
+            _replyBlocks.Add(new ChatBlockViewModel { Kind = MarkdownBlockKind.Paragraph, Content = value });
+            return;
+        }
+        foreach (var b in parsed)
+        {
+            _replyBlocks.Add(new ChatBlockViewModel
+            {
+                Kind = b.Kind,
+                Content = b.Content,
+                LanguageLabel = string.IsNullOrWhiteSpace(b.Language) ? "code" : b.Language!,
+            });
+        }
+    }
+
+    private async void OnCopyCodeClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string code) return;
+        try
+        {
+            System.Windows.Clipboard.SetText(code);
+            var prev = btn.Content;
+            btn.Content = UiStrings.T("Approval.CopiedBtn");
+            await Task.Delay(1200).ConfigureAwait(true);
+            btn.Content = prev;
+        }
+        catch
+        {
+            // Ignore clipboard contention
+        }
+    }
+
     public void SetBackgroundSpeechActive(bool speaking)
     {
         _bgSpeechActive = speaking;
@@ -94,7 +144,7 @@ public partial class QuickAskWindow : Window
         }
         else if (_passiveMode && IsVisible && !_passiveStreaming && !_isMouseInside)
         {
-            SchedulePassiveAutoHide(ReplyPreviewText.Text);
+            SchedulePassiveAutoHide(_replyRawText);
         }
     }
 
@@ -110,7 +160,7 @@ public partial class QuickAskWindow : Window
         UpdateStopButtonsVisibility();
         if (_passiveMode && IsVisible && !_bgSpeechActive && !_isMouseInside)
         {
-            SchedulePassiveAutoHide(ReplyPreviewText.Text);
+            SchedulePassiveAutoHide(_replyRawText);
         }
     }
 
@@ -133,7 +183,7 @@ public partial class QuickAskWindow : Window
             _dismissedPassiveTurnId = null;
             _hiddenForAvatarMotion = false;
             _showingDefaultPrompt = true;
-            ReplyPreviewText.Text = UiStrings.T("QuickAsk.DefaultPrompt");
+            SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
             if (_passiveMode && IsVisible)
             {
                 HideBubble(userDismissed: false);
@@ -144,7 +194,7 @@ public partial class QuickAskWindow : Window
         if (!_busy && !_voiceActive && !_passiveStreaming)
         {
             _showingDefaultPrompt = false;
-            ReplyPreviewText.Text = latestCapriReply.Trim();
+            SetReplyContent(latestCapriReply.Trim());
             ReplyScroll.ScrollToEnd();
         }
     }
@@ -153,7 +203,7 @@ public partial class QuickAskWindow : Window
     {
         if (_showingDefaultPrompt && !_busy && !_voiceActive && !_passiveStreaming)
         {
-            ReplyPreviewText.Text = UiStrings.T("QuickAsk.DefaultPrompt");
+            SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
         }
         if (_attachments.Count > 1)
         {
@@ -261,7 +311,7 @@ public partial class QuickAskWindow : Window
             AnchorTo(_lastBounds);
             if (!_busy && !_bgSpeechActive && !_isMouseInside)
             {
-                SchedulePassiveAutoHide(ReplyPreviewText.Text);
+                SchedulePassiveAutoHide(_replyRawText);
             }
             else
             {
@@ -340,7 +390,7 @@ public partial class QuickAskWindow : Window
         SetCompactPassiveVisuals(true);
         StatusDot.Fill = ReadyStatusBrush;
         _showingDefaultPrompt = false;
-        ReplyPreviewText.Text = text.Trim();
+        SetReplyContent(text.Trim());
         ReplyScroll.ScrollToTop();
         ShowActivated = false;
         AnchorTo(bounds);
@@ -391,7 +441,7 @@ public partial class QuickAskWindow : Window
         SetCompactPassiveVisuals(true);
         StatusDot.Fill = isFinal ? ReadyStatusBrush : BusyStatusBrush;
         _showingDefaultPrompt = false;
-        ReplyPreviewText.Text = text.Trim();
+        SetReplyContent(text.Trim());
         ReplyScroll.ScrollToEnd();
 
         // If avatar is currently in motion, keep updated text parked and fade in cleanly when she settles.
@@ -655,7 +705,7 @@ public partial class QuickAskWindow : Window
         MicButton.BorderBrush = BusyStatusBrush;
         StatusDot.Fill = BusyStatusBrush;
         _showingDefaultPrompt = false;
-        ReplyPreviewText.Text = UiStrings.T("QuickAsk.Listening");
+        SetReplyContent(UiStrings.T("QuickAsk.Listening"));
         try
         {
             var text = await VoiceCaptureRequested.Invoke(st =>
@@ -663,12 +713,12 @@ public partial class QuickAskWindow : Window
                 Dispatcher.InvokeAsync(() =>
                 {
                     if (!_voiceActive) return;
-                    ReplyPreviewText.Text = st switch
+                    SetReplyContent(st switch
                     {
                         "transcribing" => UiStrings.T("QuickAsk.Transcribing"),
                         "listening" => UiStrings.T("QuickAsk.Listening"),
-                        _ => ReplyPreviewText.Text,
-                    };
+                        _ => _replyRawText,
+                    });
                 });
             }).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(text))
@@ -676,16 +726,16 @@ public partial class QuickAskWindow : Window
                 QueryBox.Text = string.IsNullOrWhiteSpace(QueryBox.Text) ? text : $"{QueryBox.Text} {text}";
                 QueryBox.CaretIndex = QueryBox.Text.Length;
                 QueryBox.Focus();
-                ReplyPreviewText.Text = UiStrings.T("QuickAsk.VoiceRecognized");
+                SetReplyContent(UiStrings.T("QuickAsk.VoiceRecognized"));
             }
             else
             {
-                ReplyPreviewText.Text = UiStrings.T("QuickAsk.VoiceEmpty");
+                SetReplyContent(UiStrings.T("QuickAsk.VoiceEmpty"));
             }
         }
         catch (Exception ex)
         {
-            ReplyPreviewText.Text = ex.Message;
+            SetReplyContent(ex.Message);
         }
         finally
         {
@@ -729,7 +779,7 @@ public partial class QuickAskWindow : Window
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
         _showingDefaultPrompt = false;
-        ReplyPreviewText.Text = UiStrings.T("QuickAsk.Thinking");
+        SetReplyContent(UiStrings.T("QuickAsk.Thinking"));
         try
         {
             await QuickAskSubmitted.Invoke(prompt, atts, preview =>
@@ -737,14 +787,14 @@ public partial class QuickAskWindow : Window
                 Dispatcher.InvokeAsync(() =>
                 {
                     _showingDefaultPrompt = false;
-                    ReplyPreviewText.Text = preview;
+                    SetReplyContent(preview);
                     ReplyScroll.ScrollToEnd();
                 });
             });
         }
         catch (Exception ex)
         {
-            ReplyPreviewText.Text = UiStrings.F("Chat.ErrorTag", ex.Message);
+            SetReplyContent(UiStrings.F("Chat.ErrorTag", ex.Message));
         }
         finally
         {
