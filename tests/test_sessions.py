@@ -327,3 +327,35 @@ def test_smart_auto_title_and_rename_session_rpc(tmp_path, monkeypatch):
     assert r3["ok"] is False
     assert r3["error"]["code"] == "session_not_found"
 
+    # EN placeholder preserved when fallback cleaning yields empty string
+    s3 = sm.create_session(title="New Chat")
+    sm.add_turn(s3.id, "???", "Ok.")
+    assert sm.get_session(s3.id).title == "New Chat"
+
+    # Title > 200 chars or extra param rejected by protocol; 120 chars clamped to 80 in service
+    r_too_long = _call("r4", {"session_id": s3.id, "title": "x" * 201})
+    assert r_too_long["ok"] is False
+    assert r_too_long["error"]["code"] == "invalid_params"
+
+    r_extra = _call("r5", {"session_id": s3.id, "title": "Valid", "extra": 1})
+    assert r_extra["ok"] is False
+    assert r_extra["error"]["code"] == "invalid_params"
+
+    r_clamp = _call("r6", {"session_id": s3.id, "title": "A" * 120})
+    assert r_clamp["ok"] is True
+    assert len(r_clamp["result"]["title"]) == 80
+
+    # chat_busy guard blocks session.rename while streaming
+    svc._active_chats["fake-stream"] = None  # type: ignore[assignment]
+    try:
+        r_busy = _call("r7", {"session_id": s3.id, "title": "Blocked"})
+        assert r_busy["ok"] is False
+        assert r_busy["error"]["code"] == "chat_busy"
+    finally:
+        svc._active_chats.pop("fake-stream", None)
+
+    # chat_title-only appraisal must not emit a fake thought or apply empty appraisal
+    from capri.core.agent import _format_appraisal_thought
+
+    assert "chat_title" not in _format_appraisal_thought({"category": "CHAT", "intent": "hi", "chat_title": "Greeting"})
+

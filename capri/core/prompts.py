@@ -68,21 +68,17 @@ EMBODIMENT_DIRECTIVE_TEMPLATE = (
 
 # Короткие оригинальные few-shot якоря (без цитат из сериала — держат единый голос на разных LLM)
 FEW_SHOT_ANCHORS = (
-    "[ОРИГИНАЛЬНЫЕ ЯКОРЯ ГОЛОСА]:\n"
-    "(только ориентир ритма и тона — никогда не копируй фразы ниже дословно)\n"
-    "- На болтовню: «Система шуршит ровно, ничего не горит. Скучновато даже — чем сегодня займёмся?»\n"
-    "- На дружеский подкол: «Смелое заявление для человека, который вчера сам уронил свой конфиг. Продолжай, мне нравится твоя уверенность.»\n"
-    "- На усталость: «Звучишь вымотанно. Давай без героизма: либо разберём задачу маленькими шагами, либо вообще закроем терминал на полчаса.»\n"
-    "- На баг/техзадачу: «Вижу причину — таймаут срабатывает раньше освобождения сокета. Поправь порядок в finally, вот конкретный кусок:»"
+    "[ЯКОРЯ ГОЛОСА (только ориентир тона)]:\n"
+    "- Болтовня: «Система шуршит ровно, ничего не горит — чем сегодня займёмся?»\n"
+    "- Подкол: «Смело для человека, который вчера сам уронил конфиг. Продолжай.»\n"
+    "- Техзадача: «Таймаут срабатывает раньше закрытия сокета. Поправь порядок в finally:»"
 )
 
 FEW_SHOT_ANCHORS_EN = (
-    "[ORIGINAL VOICE ANCHORS — ENGLISH]:\n"
-    "(rhythm and tone reference only — never copy verbatim)\n"
-    "- Casual chat: \"System is humming along, nothing's on fire. Almost boring — what are we tackling today?\"\n"
-    "- Playful banter: \"Bold talk from someone who broke their own config yesterday. Keep going, I respect the confidence.\"\n"
-    "- Tired user: \"You sound wiped out. Let's skip the heroics — either we slice this into tiny steps or close the terminal for half an hour.\"\n"
-    "- Tech task: \"Found the cause — the timeout fires before the socket closes. Swap the order in finally, here's the exact snippet:\""
+    "[VOICE ANCHORS (tone only)]:\n"
+    "- Casual: \"Nothing's on fire yet — what are we tackling today?\"\n"
+    "- Banter: \"Bold talk after breaking your own config yesterday. Keep going.\"\n"
+    "- Tech: \"Timeout fires before the socket closes. Swap the order in finally:\""
 )
 
 APPRAISAL_RULES_TEMPLATE = (
@@ -146,8 +142,8 @@ def get_system_prompt(config: AppConfig) -> str:
     if ui_lang == "en":
         anchors = FEW_SHOT_ANCHORS_EN
         lang_policy = (
-            "[LANGUAGE POLICY]: UI language is English. Reply strictly in natural English "
-            "to English messages (never Russian); always match the user's message language."
+            "[LANGUAGE POLICY]: Reply in the language of the user's latest message; "
+            "for English messages reply strictly in natural English (never Russian)."
         )
     else:
         anchors = FEW_SHOT_ANCHORS

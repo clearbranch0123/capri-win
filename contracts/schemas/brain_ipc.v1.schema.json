@@ -45,6 +45,7 @@
             "session.create",
             "session.load",
             "session.delete",
+            "session.rename",
             "session.delete_turn",
             "session.rewind",
             "config.get",
@@ -181,6 +182,23 @@
                 "required": ["session_id"],
                 "properties": {
                   "session_id": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "session.rename" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["session_id", "title"],
+                "properties": {
+                  "session_id": { "type": "string", "minLength": 1 },
+                  "title": { "type": "string", "maxLength": 200 }
                 }
               }
             }

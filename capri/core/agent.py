@@ -1146,9 +1146,10 @@ class CapriAgent:
                 raw_title = str(appraisal_data.pop("chat_title", "") or "").strip()
                 if raw_title and not suggested_chat_title:
                     suggested_chat_title = raw_title
-                self.emotions.apply_appraisal(appraisal_data, user_message, user_name=self._user_name())
-                turn_thought = _format_appraisal_thought(appraisal_data)
-                yield AgentEvent("thought", turn_thought, appraisal_data)
+                if any(k in appraisal_data for k in ("category", "mood", "intent", "strategy", "confidence")):
+                    self.emotions.apply_appraisal(appraisal_data, user_message, user_name=self._user_name())
+                    turn_thought = _format_appraisal_thought(appraisal_data)
+                    yield AgentEvent("thought", turn_thought, appraisal_data)
             elif appraisal_applied_via_tool:
                 # Appraisal was already silently applied from the intercepted tool call
                 pass

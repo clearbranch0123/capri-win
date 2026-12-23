@@ -674,13 +674,14 @@ class SessionManager:
         return trimmed + "…"
 
     @classmethod
-    def _fallback_title_from_prompt(cls, user_text: str) -> str:
+    def _fallback_title_from_prompt(cls, user_text: str, default_title: str = "Новый диалог") -> str:
         one_line = " ".join((user_text or "").split())
         stripped = cls._LEADING_GREETING_RE.sub("", one_line).strip()
         base = stripped or one_line
         if base:
             base = base[0].upper() + base[1:]
-        return cls._clean_session_title(base, max_len=42) or "Новый диалог"
+        fallback = (default_title or "").strip() or "Новый диалог"
+        return cls._clean_session_title(base, max_len=42) or fallback
 
     def add_turn(
         self,
@@ -743,7 +744,7 @@ class SessionManager:
             is_proactive_turn = (status == "proactive") or user_text.strip().startswith("[INITIATIVE //")
             if curr_title in self._DEFAULT_TITLES and user_text.strip() and not is_proactive_turn:
                 llm_title = self._clean_session_title(suggested_title, max_len=48)
-                new_title = llm_title or self._fallback_title_from_prompt(user_text)
+                new_title = llm_title or self._fallback_title_from_prompt(user_text, default_title=curr_title)
             else:
                 new_title = curr_title
 

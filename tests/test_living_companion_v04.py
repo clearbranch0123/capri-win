@@ -353,6 +353,7 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     monkeypatch.setenv("CAPRI_RUNTIME_DIR", str(tmp_path / "run"))
 
     cfg = AppConfig()
+    cfg.companion.user_name = "Пользователь"
     prompt = get_system_prompt(cfg)
     assert "Windows 11" in prompt
     assert "PowerShell" in prompt
@@ -363,10 +364,11 @@ def test_prompt_embodiment_and_situational_context_injection(tmp_path: Path, mon
     assert estimate_tokens(prompt) < 2000
 
     cfg_en = AppConfig()
+    cfg_en.companion.user_name = "Пользователь"
     cfg_en.ui.language = "en"
     prompt_en = get_system_prompt(cfg_en)
-    assert "UI language is English" in prompt_en
-    assert "[ORIGINAL VOICE ANCHORS — ENGLISH]" in prompt_en
+    assert "for English messages reply strictly in natural English" in prompt_en
+    assert "[VOICE ANCHORS (tone only)]:" in prompt_en
     assert estimate_tokens(prompt_en) < 2000
 
     sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")

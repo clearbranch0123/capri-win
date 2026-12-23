@@ -1354,7 +1354,7 @@ public partial class MainWindow : Window
     private async void OnSessionSelected(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressSessionSelection || SessionListBox.SelectedItem is not SessionSummaryItem sel) return;
-        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null)
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null)
         {
             _suppressSessionSelection = true;
             try
@@ -1389,11 +1389,17 @@ public partial class MainWindow : Window
 
     private void BeginSessionRename(SessionSummaryItem item)
     {
-        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null) return;
         foreach (var other in _sessions)
         {
             if (!ReferenceEquals(other, item) && other.IsRenaming)
             {
+                var otherDraft = (other.DraftTitle ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(otherDraft) && !string.Equals(otherDraft, other.Title, StringComparison.Ordinal))
+                {
+                    _ = CommitSessionRenameAsync(other);
+                    return;
+                }
                 other.IsRenaming = false;
             }
         }
@@ -1455,17 +1461,23 @@ public partial class MainWindow : Window
 
     private async Task CommitSessionRenameAsync(SessionSummaryItem item)
     {
-        if (!item.IsRenaming || _isSessionRenameInFlight) return;
+        if (!item.IsRenaming) return;
+        if (_isSessionRenameInFlight) return;
         var newTitle = string.Join(" ", (item.DraftTitle ?? string.Empty).Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
-        item.IsRenaming = false;
 
         if (string.IsNullOrWhiteSpace(newTitle) || string.Equals(newTitle, item.Title, StringComparison.Ordinal))
         {
+            item.IsRenaming = false;
             return;
         }
         if (newTitle.Length > 80) newTitle = newTitle[..80].Trim();
-        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.RenameSessionError", "busy"));
+            return;
+        }
 
+        item.IsRenaming = false;
         _isSessionRenameInFlight = true;
         try
         {
@@ -1488,7 +1500,7 @@ public partial class MainWindow : Window
     private async void OnDeleteSessionClick(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null) return;
         if (sender is not System.Windows.Controls.Button { Tag: string sid }) return;
         try
         {
@@ -1534,7 +1546,7 @@ public partial class MainWindow : Window
 
     private async Task CreateNewSessionAsync()
     {
-        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null) return;
         // Reuse the current empty chat or an existing empty draft instead of spawning infinite empty chats
         if (!string.IsNullOrEmpty(_activeSessionId) && _messages.Count == 0)
         {

@@ -793,6 +793,7 @@ def test_brain_session_delete_turn_and_rewind_rpc(isolated_brain_server):
                 ("session.load", {"session_id": sess.id}),
                 ("session.create", {"title": "Blocked"}),
                 ("session.delete", {"session_id": sess.id}),
+                ("session.rename", {"session_id": sess.id, "title": "Blocked"}),
             ):
                 rb = cl.send_request(method, params)
                 fb = _assert_valid_frame(cl.read_frame(timeout=3.0))

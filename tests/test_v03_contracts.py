@@ -109,6 +109,7 @@ def test_session_mutation_methods_schema_and_protocol():
         {"v": 1, "request_id": "r1", "method": "session.delete_turn", "params": {"session_id": "s1", "turn_id": "t1"}},
         {"v": 1, "request_id": "r2", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1"}},
         {"v": 1, "request_id": "r3", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1", "inclusive": False}},
+        {"v": 1, "request_id": "r4", "method": "session.rename", "params": {"session_id": "s1", "title": "Focus Sprint"}},
     ]
     for frame in valid_frames:
         brain_validator.validate(frame)
@@ -120,6 +121,10 @@ def test_session_mutation_methods_schema_and_protocol():
         {"v": 1, "request_id": "x2", "method": "session.delete_turn", "params": {"session_id": "s1", "turn_id": "t1", "extra": 1}},
         {"v": 1, "request_id": "x3", "method": "session.rewind", "params": {"session_id": "s1", "turn_id": "t1", "inclusive": "yes"}},
         {"v": 1, "request_id": "x4", "method": "session.rewind", "params": {"session_id": "", "turn_id": "t1"}},
+        {"v": 1, "request_id": "x5", "method": "session.rename", "params": {"session_id": "s1"}},
+        {"v": 1, "request_id": "x6", "method": "session.rename", "params": {"session_id": "s1", "title": "ok", "extra": 1}},
+        {"v": 1, "request_id": "x7", "method": "session.rename", "params": {"session_id": "s1", "title": "x" * 201}},
+        {"v": 1, "request_id": "x8", "method": "session.rename", "params": {"session_id": "", "title": "ok"}},
     ]
     for frame in invalid_frames:
         assert not brain_validator.is_valid(frame)
