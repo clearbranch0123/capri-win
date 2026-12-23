@@ -16,6 +16,7 @@ A focused quality and personality release rebuilding Capri's system prompt into 
 - **Complete Full Reset:** `companion.reset(scope="full")` now also clears `initiative_engine` (`history`, `pending_proposals`, `last_initiative_time`) on disk.
 
 ### ApprovalDialog & Cyberdeck UI Polish
+- **Native WPF inline Markdown rendering (`MarkdownInlineParser` + `MarkdownText`):** renders `**bold**`, `*italic*`, `` `inline code` ``, `~~strikethrough~~`, and `•` bullets natively inside Cyberdeck chat bubbles with zero WebView overhead and no raw asterisks.
 - **Pinned `ApprovalDialog` footer:** switched payload card to `Height="*"` with bounded `ScrollViewer` on `ReasonText` and shell command deduplication so long `run_bash` commands never push `Deny` / `Allow Once` off-screen.
 - **Clean keyboard focus rings & modal animations:** replaced WPF's default dashed focus rectangle (`FocusVisualStyle="{x:Null}"`) with rounded `IsKeyboardFocused` borders across all `App.xaml` and `ApprovalDialog.xaml` buttons, plus 60 FPS button scale and modal fade-in animations.
 

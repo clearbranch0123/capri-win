@@ -16,6 +16,7 @@
 - **Чистый Полный сброс:** `companion.reset(scope="full")` теперь очищает и `initiative_engine` (`history`, `pending_proposals`, `last_initiative_time`) с сохранением на диск.
 
 ### ApprovalDialog и полировка Cyberdeck UI
+- **Нативный рендер inline-Markdown в WPF (`MarkdownInlineParser` + `MarkdownText`):** `**жирный**`, `*курсив*`, `` `код` ``, `~~зачёркнутый~~` и списки `•` отображаются нативно внутри пузырей чата без сырых звёздочек и без WebView.
 - **Прибитый к низу футер `ApprovalDialog`:** блок команды переведён на `Height="*"`, `ReasonText` ограничен `ScrollViewer`, убрано дублирование команды `run_bash` — кнопки `Deny` / `Allow Once` больше не уплывают на длинных скриптах.
 - **Аккуратные рамки фокуса и анимации:** системный пунктир WPF (`FocusVisualStyle="{x:Null}"`) заменён на скруглённые `IsKeyboardFocused`-рамки на всех кнопках `App.xaml` и `ApprovalDialog.xaml`, добавлены 60 FPS анимации кнопок и плавное появление модалки.
 

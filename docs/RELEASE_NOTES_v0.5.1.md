@@ -14,6 +14,7 @@
 - **Complete Full Reset:** `companion.reset(scope="full")` now also clears `initiative_engine` (`history`, `pending_proposals`, `last_initiative_time`) on disk.
 
 ### ApprovalDialog & Cyberdeck UI Polish
+- **Native WPF inline Markdown rendering:** renders `**bold**`, `*italic*`, `` `inline code` ``, `~~strikethrough~~`, and `•` bullets natively inside Cyberdeck chat bubbles with zero raw asterisks.
 - **Pinned `ApprovalDialog` footer:** flexible `Height="*"` command card, bounded `ScrollViewer` on `ReasonText`, and shell command deduplication keep `Deny` / `Allow Once` always visible even for long PowerShell scripts.
 - **Rounded keyboard focus rings & 60 FPS animations:** replaced WPF's default dashed focus rectangle with rounded `IsKeyboardFocused` borders across `App.xaml` and `ApprovalDialog.xaml`, plus smooth hover/press scaling and modal fade-in.
 
@@ -37,6 +38,7 @@
 - **Чистый Полный сброс:** `companion.reset(scope="full")` теперь очищает и `initiative_engine` (`history`, `pending_proposals`, `last_initiative_time`) на диске.
 
 ### ApprovalDialog и полировка интерфейса Cyberdeck
+- **Нативный рендер inline-Markdown в WPF:** `**жирный**`, `*курсив*`, `` `код` ``, `~~зачёркнутый~~` и списки `•` рендерятся прямо в пузырях чата без сырых звёздочек.
 - **Прибитый к низу футер `ApprovalDialog`:** гибкая строка `Height="*"` для команды, ограниченный `ScrollViewer` для описания и дедупликация `run_bash` — кнопки `Deny` / `Allow Once` всегда видны даже на длинных скриптах.
 - **Скруглённые рамки фокуса и 60 FPS анимации:** стандартный пунктир WPF заменён на скруглённые `IsKeyboardFocused`-рамки на всех кнопках `App.xaml` и `ApprovalDialog.xaml`, добавлены плавные анимации наведения/нажатия и появления модалки.
 
