@@ -18,6 +18,16 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 
 ![Capri for Windows 11 Live Demo](docs/screenshots/capri-demo.webp)
 
+### Cyberdeck UI (`.NET 10 WPF`)
+
+| Chat | Control Hub |
+| :---: | :---: |
+| ![Cyberdeck Chat](docs/screenshots/cyberdeck-chat.webp) | ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) |
+
+| Memory & Personality | Settings |
+| :---: | :---: |
+| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Settings](docs/screenshots/cyberdeck-settings.webp) |
+
 ---
 
 ## ✨ Highlights in v0.5.0

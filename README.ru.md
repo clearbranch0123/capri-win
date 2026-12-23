@@ -18,6 +18,16 @@
 
 ![Демонстрация Capri для Windows 11](docs/screenshots/capri-demo.ru.webp)
 
+### Интерфейс Cyberdeck (`.NET 10 WPF`)
+
+| Чат | Пульт управления |
+| :---: | :---: |
+| ![Cyberdeck — Чат](docs/screenshots/cyberdeck-chat.ru.webp) | ![Cyberdeck — Пульт](docs/screenshots/cyberdeck-hub.ru.webp) |
+
+| Память и личность | Настройки |
+| :---: | :---: |
+| ![Cyberdeck — Память](docs/screenshots/cyberdeck-memory.ru.webp) | ![Cyberdeck — Опции](docs/screenshots/cyberdeck-settings.ru.webp) |
+
 ---
 
 ## ✨ Главное в v0.5.0
