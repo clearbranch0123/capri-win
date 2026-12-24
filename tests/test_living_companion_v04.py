@@ -840,3 +840,26 @@ async def test_brain_memory_snapshot_upsert_delete_pending_and_reset_roundtrip(t
     assert snap_after["result"]["entries"] == []
     assert snap_after["result"]["pending"] == []
     assert snap_after["result"]["emotions"]["trust"] == 25
+
+
+@pytest.mark.asyncio
+async def test_self_control_set_mode_updates_live_brain_and_broadcasts_event(tmp_path: Path, monkeypatch):
+    from capri.tools.desktop import capri_self_control
+
+    monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("CAPRI_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.setattr("capri.tools.desktop.send_avatar_control", lambda *_a, **_kw: True, raising=False)
+
+    cfg = AppConfig()
+    sm = SessionManager(db_path=tmp_path / "cfg" / "sessions.db")
+    svc = CapriBrainService(config=cfg, session_manager=sm)
+    events: list[dict] = []
+    svc._client_senders["ui"] = lambda frame: (events.append(frame), True)[1]
+
+    res = await capri_self_control(action="set_mode", value="quiet")
+    assert "QUIET" in res
+    assert svc.config.companion.mode == "quiet"
+    assert any(
+        e.get("event_type") == "system.status" and e.get("data", {}).get("companion_mode") == "quiet"
+        for e in events
+    )

@@ -124,6 +124,11 @@ class CapriBrainService:
         self._client_senders: dict[str, Callable[[dict[str, Any]], bool]] = {}
         self._turn_lock = asyncio.Lock()
         self.living = LivingCompanionController(self)
+        try:
+            from ..tools.desktop import register_brain_service_for_self_control
+            register_brain_service_for_self_control(self)
+        except Exception:
+            pass
         if hasattr(self.agent, "set_situational_context_provider"):
             self.agent.set_situational_context_provider(self.living.get_situational_summary)
         if hasattr(self.agent, "set_tts_state_callback"):
@@ -143,6 +148,18 @@ class CapriBrainService:
                 )
 
             self.agent.set_tts_state_callback(_on_tts_state)
+
+    def apply_self_companion_mode(self, new_mode: str) -> None:
+        clean = str(new_mode or "").strip().lower()
+        if clean not in ("focus", "normal", "quiet", "playful"):
+            return
+        self.config.companion.mode = clean
+        cfg_path = self._config_file_path()
+        save_config(self.config, cfg_path)
+        self.agent.config.companion.mode = clean
+        from ..core.prompts import get_system_prompt
+        self.agent.system_prompt = get_system_prompt(self.config)
+        self.broadcast_event("system.status", {"companion_mode": clean})
 
     def _stt_processing_mode(self) -> str:
         raw = str(getattr(getattr(self.config, "voice", None), "stt_mode", "groq") or "").strip().lower()

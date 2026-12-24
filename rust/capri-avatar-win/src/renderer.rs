@@ -115,7 +115,8 @@ pub struct AvatarVisualState {
     pub avatar_layer: AvatarLayer,
     pub ui_language: String,
     pub manual_pose_override: Option<String>,
-    pub pending_sleep: bool,
+    pub sleep_turn_shield: bool,
+    sleep_shield_until: Option<Instant>,
 
     pub focus_active: bool,
     pub focus_progress: f32,
@@ -197,7 +198,8 @@ impl Default for AvatarVisualState {
             avatar_layer: AvatarLayer::Topmost,
             ui_language: "ru".to_string(),
             manual_pose_override: None,
-            pending_sleep: false,
+            sleep_turn_shield: false,
+            sleep_shield_until: None,
             focus_active: false,
             focus_progress: 0.0,
             focus_started_at: None,
@@ -295,7 +297,8 @@ impl AvatarVisualState {
 
     pub fn wake_up(&mut self, sprites: &mut SpriteStore) {
         self.idle_ticks = 0;
-        self.pending_sleep = false;
+        self.sleep_turn_shield = false;
+        self.sleep_shield_until = None;
         if self.manual_pose_override.as_deref() == Some("sleep") {
             self.manual_pose_override = None;
         }
@@ -312,26 +315,26 @@ impl AvatarVisualState {
 
     pub fn request_manual_pose(&mut self, p: &str, sprites: &mut SpriteStore) {
         if p == "sleep" {
+            // Curl into sleep IMMEDIATELY when requested, and shield against the rest
+            // of Capri's own in-flight reply/TTS (`thinking` / multi-chunk `speaking`) waking her back up.
             self.idle_ticks = 0;
             self.waking_active = false;
             self.wake_frame = 0;
+            self.blink_active = false;
+            self.pose = "sleep".to_string();
+            self.manual_pose_override = Some("sleep".to_string());
             if self.state != "idle" {
-                // Defer curling into sleep until Capri finishes her current reply/TTS turn
-                self.pending_sleep = true;
-                if self.manual_pose_override.is_some() && self.pose != "normal" {
-                    self.pose = "normal".to_string();
-                    self.manual_pose_override = None;
-                }
+                self.sleep_turn_shield = true;
+                self.sleep_shield_until = Some(Instant::now() + Duration::from_secs(60));
             } else {
-                self.pending_sleep = false;
-                self.blink_active = false;
-                self.pose = "sleep".to_string();
-                self.manual_pose_override = Some("sleep".to_string());
+                self.sleep_turn_shield = false;
+                self.sleep_shield_until = None;
             }
             return;
         }
 
-        self.pending_sleep = false;
+        self.sleep_turn_shield = false;
+        self.sleep_shield_until = None;
         if self.pose == "sleep" {
             if p == "normal" {
                 self.wake_up(sprites);
@@ -591,19 +594,28 @@ impl AvatarVisualState {
                     }
                     if s == "idle" {
                         self.state = s;
-                        if self.pending_sleep {
-                            self.pending_sleep = false;
-                            self.waking_active = false;
-                            self.wake_frame = 0;
-                            self.blink_active = false;
-                            self.idle_ticks = 0;
-                            self.pose = "sleep".to_string();
-                            self.manual_pose_override = Some("sleep".to_string());
+                        if self.sleep_turn_shield {
+                            self.sleep_turn_shield = false;
+                            // Brief multi-chunk TTS grace so an intermediate `idle` -> `speaking`
+                            // between streaming Fish/Silero sentences does not wake her up.
+                            self.sleep_shield_until =
+                                Some(Instant::now() + Duration::from_millis(800));
                         }
                     } else {
-                        // Keep `pending_sleep` alive across `thinking` -> `speaking` of the same reply turn,
-                        // but cancel immediately on fresh user voice input (`listening`) or when already asleep.
-                        if !self.pending_sleep || s == "listening" {
+                        let now = Instant::now();
+                        let shielded = s != "listening"
+                            && self.pose == "sleep"
+                            && (self.sleep_turn_shield
+                                || self.sleep_shield_until.is_some_and(|u| now < u));
+                        if shielded {
+                            self.sleep_turn_shield = true;
+                            if self
+                                .sleep_shield_until
+                                .is_none_or(|u| u <= now + Duration::from_secs(1))
+                            {
+                                self.sleep_shield_until = Some(now + Duration::from_secs(60));
+                            }
+                        } else {
                             self.wake_up(sprites);
                         }
                         self.state = s;
@@ -611,7 +623,7 @@ impl AvatarVisualState {
                 }
                 if let Some(p) = pose {
                     if pose_auto {
-                        if self.manual_pose_override.is_none() && !self.pending_sleep {
+                        if self.manual_pose_override.is_none() && !self.sleep_turn_shield {
                             if self.pose == "sleep" && p != "sleep" {
                                 self.wake_up(sprites);
                             }
@@ -1007,14 +1019,15 @@ impl AvatarRenderer {
         // 2. Soft mood-driven holographic ground glow (hidden while perched on window titles)
         let cx = w * 0.5;
         let aura_cy = h - 24.0;
-        let (ar, ag, ab, base_alpha) = if visual.focus_active && visual.state == "idle" {
+        let (ar, ag, ab, base_alpha) = if visual.pose == "sleep" {
+            (109u8, 123u8, 146u8, 52u8)
+        } else if visual.focus_active && visual.state == "idle" {
             (181u8, 155u8, 255u8, 96u8)
         } else {
             match visual.state.as_str() {
                 "speaking" => (105u8, 213u8, 232u8, 108u8),
                 "thinking" => (233u8, 183u8, 101u8, 92u8),
                 "listening" => (242u8, 119u8, 154u8, 102u8),
-                _ if visual.pose == "sleep" => (109u8, 123u8, 146u8, 52u8),
                 _ => match visual.mood.as_str() {
                     "warm" => (91u8, 205u8, 162u8, 86u8),
                     "playful" => (181u8, 155u8, 255u8, 88u8),
@@ -2521,7 +2534,7 @@ mod tests {
     }
 
     #[test]
-    fn self_commanded_sleep_defers_until_turn_finishes_and_wakes_cleanly() {
+    fn self_commanded_sleep_curls_immediately_survives_tts_and_wakes_cleanly() {
         let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
@@ -2557,13 +2570,34 @@ mod tests {
             &mut sprites,
             &mut physics,
         );
-        assert!(visual.pending_sleep, "Sleep requested mid-turn should be deferred");
-        assert_eq!(visual.pose, "normal", "Capri should finish speaking before curling into sleep");
+        assert_eq!(visual.pose, "sleep", "Capri must curl into sleep immediately on tool call");
+        assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
+        assert!(visual.sleep_turn_shield, "Turn shield must protect sleep during reply/TTS");
 
-        // 2. Final reply streams (`speaking`) — must NOT cancel `pending_sleep`
+        // 2. Final reply streams (`thinking` / multi-chunk `speaking`) — must NOT wake her up
+        for st in ["thinking", "speaking", "idle", "speaking", "idle"] {
+            visual.apply_ipc(
+                IpcCommand::StateUpdate {
+                    state: Some(st.to_string()),
+                    text: None,
+                    pose: None,
+                    pose_auto: false,
+                    mood: None,
+                    mouth_envelope: None,
+                },
+                &mut sprites,
+                &mut physics,
+            );
+            assert_eq!(visual.pose, "sleep", "In-flight reply/TTS state '{st}' must not cancel sleep");
+        }
+        assert!(!visual.sleep_turn_shield);
+        assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
+
+        // 3. After grace window expires, a brand-new user chat turn (`thinking`) wakes her up!
+        visual.sleep_shield_until = None;
         visual.apply_ipc(
             IpcCommand::StateUpdate {
-                state: Some("speaking".to_string()),
+                state: Some("thinking".to_string()),
                 text: None,
                 pose: None,
                 pose_auto: false,
@@ -2573,15 +2607,17 @@ mod tests {
             &mut sprites,
             &mut physics,
         );
-        assert!(visual.pending_sleep, "Transition to speaking must preserve pending_sleep");
-        assert_eq!(visual.pose, "normal");
+        assert_eq!(visual.pose, "normal", "Next user turn must wake Capri up");
+        assert!(visual.manual_pose_override.is_none());
+        assert!(visual.waking_active);
+        visual.waking_active = false;
 
-        // 3. Turn/TTS finishes (`idle`) — Capri smoothly enters `sleep`
+        // 4. Put her to sleep while idle, verify blink_timer stays frozen, and tap wakes cleanly
         visual.apply_ipc(
             IpcCommand::StateUpdate {
                 state: Some("idle".to_string()),
                 text: None,
-                pose: None,
+                pose: Some("sleep".to_string()),
                 pose_auto: false,
                 mood: None,
                 mouth_envelope: None,
@@ -2589,18 +2625,13 @@ mod tests {
             &mut sprites,
             &mut physics,
         );
-        assert!(!visual.pending_sleep);
         assert_eq!(visual.pose, "sleep");
-        assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
-
-        // 4. Blink timer must not drain into negative numbers while asleep
         let timer_before = visual.blink_timer;
         for _ in 0..120 {
             visual.tick(1.0 / 60.0, &mut sprites, &mut physics);
         }
         assert_eq!(visual.blink_timer, timer_before);
 
-        // 5. Tapping sleeping Capri wakes her with clean `wake` animation (no glitch overwrite, override cleared)
         visual.trigger_tap_reaction(&mut sprites, &mut physics);
         assert_eq!(visual.pose, "normal");
         assert!(
@@ -2611,7 +2642,7 @@ mod tests {
         assert!(!visual.glitch_active, "Tap wake-up must not overwrite wake animation with glitch");
         assert!(!visual.blink_active, "Tap wake-up must not overwrite wake animation with blink");
 
-        // 6. Auto poses (`perch_music`) work again after waking from manual sleep
+        // 5. Auto poses (`perch_music`) work again after waking from manual sleep
         physics.perched = true;
         visual.apply_ipc(
             IpcCommand::StateUpdate {

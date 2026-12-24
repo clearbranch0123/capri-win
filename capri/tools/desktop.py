@@ -9,10 +9,18 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import weakref
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from .registry import tool
+
+_LIVE_BRAIN_SERVICES: "weakref.WeakSet[Any]" = weakref.WeakSet()
+
+
+def register_brain_service_for_self_control(service: Any) -> None:
+    if service is not None:
+        _LIVE_BRAIN_SERVICES.add(service)
 from ..platform.windows import (
     capture_fullscreen_to_file,
     desktop_backend,
@@ -533,9 +541,17 @@ async def capri_self_control(action: str, value: str = "") -> str:
         if val_clean in valid_modes:
             from ..core.config import load_config, save_config
             from ..ui.client import send_avatar_control
-            cfg = load_config()
-            cfg.companion.mode = val_clean
-            save_config(cfg)
+            live_svcs = list(_LIVE_BRAIN_SERVICES)
+            if live_svcs:
+                for svc in live_svcs:
+                    try:
+                        svc.apply_self_companion_mode(val_clean)
+                    except Exception:
+                        pass
+            else:
+                cfg = load_config()
+                cfg.companion.mode = val_clean
+                save_config(cfg)
             send_avatar_control({"type": "config_sync", "companion_mode": val_clean})
             return f"Режим Капри успешно переключен на [{val_clean.upper()}]."
         return f"Неверный режим '{value}'. Доступно: {', '.join(valid_modes)}."

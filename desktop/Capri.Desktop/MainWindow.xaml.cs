@@ -1780,6 +1780,16 @@ public partial class MainWindow : Window
     // CONTROL HUB HANDLERS
     // =========================================================================
 
+    public void ApplyExternalCompanionMode(string mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        var clean = mode.Trim().ToLowerInvariant();
+        _settingsSnap.CompanionMode = clean;
+        HighlightHubMode(clean);
+        SidebarModeText.Text = clean.ToUpperInvariant();
+        SelectComboValue(CompanionModeCombo, clean);
+    }
+
     private async void OnHubModeClick(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: string mode }) return;

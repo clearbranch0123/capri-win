@@ -566,6 +566,20 @@ public partial class App : System.Windows.Application
             }
             return;
         }
+        if (string.Equals(ev.EventType, "system.status", StringComparison.Ordinal))
+        {
+            if (ev.Data.ValueKind == JsonValueKind.Object
+                && ev.Data.TryGetProperty("companion_mode", out var modeProp)
+                && modeProp.ValueKind == JsonValueKind.String)
+            {
+                var newMode = modeProp.GetString();
+                if (!string.IsNullOrWhiteSpace(newMode))
+                {
+                    Dispatcher.InvokeAsync(() => _mainWindow?.ApplyExternalCompanionMode(newMode));
+                }
+            }
+            return;
+        }
         if (!string.Equals(ev.EventType, "companion.proactive", StringComparison.Ordinal))
         {
             return;
