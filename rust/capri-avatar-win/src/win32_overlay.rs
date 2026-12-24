@@ -920,24 +920,19 @@ impl OverlayApp {
                     .try_send_line(r#"{"v":1,"cmd":"open_settings"}"#.to_string());
             }
             CMD_POSE_NORMAL => {
-                self.visual.pose = "normal".to_string();
-                self.visual.manual_pose_override = None;
+                self.visual.request_manual_pose("normal", &mut self.sprites);
             }
             CMD_POSE_PERCH => {
-                self.visual.pose = "perch".to_string();
-                self.visual.manual_pose_override = Some("perch".to_string());
+                self.visual.request_manual_pose("perch", &mut self.sprites);
             }
             CMD_POSE_PERCH_MUSIC => {
-                self.visual.pose = "perch_music".to_string();
-                self.visual.manual_pose_override = Some("perch_music".to_string());
+                self.visual.request_manual_pose("perch_music", &mut self.sprites);
             }
             CMD_POSE_DANCE => {
-                self.visual.pose = "dance".to_string();
-                self.visual.manual_pose_override = Some("dance".to_string());
+                self.visual.request_manual_pose("dance", &mut self.sprites);
             }
             CMD_POSE_SLEEP => {
-                self.visual.pose = "sleep".to_string();
-                self.visual.manual_pose_override = Some("sleep".to_string());
+                self.visual.request_manual_pose("sleep", &mut self.sprites);
             }
             CMD_LAYER_TOPMOST | CMD_LAYER_NORMAL | CMD_LAYER_DESKTOP => {
                 let layer = match cmd {

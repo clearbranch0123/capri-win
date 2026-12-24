@@ -115,6 +115,7 @@ pub struct AvatarVisualState {
     pub avatar_layer: AvatarLayer,
     pub ui_language: String,
     pub manual_pose_override: Option<String>,
+    pub pending_sleep: bool,
 
     pub focus_active: bool,
     pub focus_progress: f32,
@@ -196,6 +197,7 @@ impl Default for AvatarVisualState {
             avatar_layer: AvatarLayer::Topmost,
             ui_language: "ru".to_string(),
             manual_pose_override: None,
+            pending_sleep: false,
             focus_active: false,
             focus_progress: 0.0,
             focus_started_at: None,
@@ -293,12 +295,57 @@ impl AvatarVisualState {
 
     pub fn wake_up(&mut self, sprites: &mut SpriteStore) {
         self.idle_ticks = 0;
+        self.pending_sleep = false;
+        if self.manual_pose_override.as_deref() == Some("sleep") {
+            self.manual_pose_override = None;
+        }
         if self.pose == "sleep" {
             self.pose = "normal".to_string();
+            self.blink_active = false;
+            self.blink_timer = self.next_blink_delay();
             if !sprites.get_slot("wake").is_empty() {
                 self.waking_active = true;
                 self.wake_frame = 0;
             }
+        }
+    }
+
+    pub fn request_manual_pose(&mut self, p: &str, sprites: &mut SpriteStore) {
+        if p == "sleep" {
+            self.idle_ticks = 0;
+            self.waking_active = false;
+            self.wake_frame = 0;
+            if self.state != "idle" {
+                // Defer curling into sleep until Capri finishes her current reply/TTS turn
+                self.pending_sleep = true;
+                if self.manual_pose_override.is_some() && self.pose != "normal" {
+                    self.pose = "normal".to_string();
+                    self.manual_pose_override = None;
+                }
+            } else {
+                self.pending_sleep = false;
+                self.blink_active = false;
+                self.pose = "sleep".to_string();
+                self.manual_pose_override = Some("sleep".to_string());
+            }
+            return;
+        }
+
+        self.pending_sleep = false;
+        if self.pose == "sleep" {
+            if p == "normal" {
+                self.wake_up(sprites);
+                return;
+            }
+            self.idle_ticks = 0;
+            self.blink_active = false;
+            self.blink_timer = self.next_blink_delay();
+        }
+        self.pose = p.to_string();
+        if p == "normal" {
+            self.manual_pose_override = None;
+        } else {
+            self.manual_pose_override = Some(p.to_string());
         }
     }
 
@@ -311,17 +358,25 @@ impl AvatarVisualState {
     }
 
     pub fn trigger_tap_reaction(&mut self, sprites: &mut SpriteStore, physics: &mut AvatarPhysics2D) {
+        let was_sleeping = self.pose == "sleep";
         self.wake_up(sprites);
         if !self.reduced_motion {
-            physics.scale_x = 1.11;
-            physics.scale_y = 0.89;
-            physics.impact_ripple = 0.9;
-            if self.next_rand_f32() < 0.45 {
-                self.trigger_glitch(sprites);
+            if was_sleeping {
+                // Let the 13-frame `wake.png` animation play out cleanly without glitch overwriting it
+                physics.scale_x = 1.06;
+                physics.scale_y = 0.94;
+                physics.impact_ripple = 0.65;
             } else {
-                self.blink_active = true;
-                self.blink_frame = 0;
-                self.blink_is_glitch = true;
+                physics.scale_x = 1.11;
+                physics.scale_y = 0.89;
+                physics.impact_ripple = 0.9;
+                if self.next_rand_f32() < 0.45 {
+                    self.trigger_glitch(sprites);
+                } else {
+                    self.blink_active = true;
+                    self.blink_frame = 0;
+                    self.blink_is_glitch = true;
+                }
             }
         }
     }
@@ -529,28 +584,41 @@ impl AvatarVisualState {
                 mouth_envelope,
             } => {
                 if let Some(s) = state {
-                    if s != "idle" {
-                        self.wake_up(sprites);
-                    }
                     if s != "speaking" {
                         self.mouth_envelope.clear();
                         self.mouth_env_pos = 0;
                         self.current_mouth_idx = 0;
                     }
-                    self.state = s;
+                    if s == "idle" {
+                        self.state = s;
+                        if self.pending_sleep {
+                            self.pending_sleep = false;
+                            self.waking_active = false;
+                            self.wake_frame = 0;
+                            self.blink_active = false;
+                            self.idle_ticks = 0;
+                            self.pose = "sleep".to_string();
+                            self.manual_pose_override = Some("sleep".to_string());
+                        }
+                    } else {
+                        // Keep `pending_sleep` alive across `thinking` -> `speaking` of the same reply turn,
+                        // but cancel immediately on fresh user voice input (`listening`) or when already asleep.
+                        if !self.pending_sleep || s == "listening" {
+                            self.wake_up(sprites);
+                        }
+                        self.state = s;
+                    }
                 }
                 if let Some(p) = pose {
                     if pose_auto {
-                        if self.manual_pose_override.is_none() {
+                        if self.manual_pose_override.is_none() && !self.pending_sleep {
+                            if self.pose == "sleep" && p != "sleep" {
+                                self.wake_up(sprites);
+                            }
                             self.pose = p;
                         }
                     } else {
-                        self.pose = p.clone();
-                        if p == "normal" {
-                            self.manual_pose_override = None;
-                        } else {
-                            self.manual_pose_override = Some(p);
-                        }
+                        self.request_manual_pose(&p, sprites);
                     }
                 }
                 if let Some(m) = mood {
@@ -760,9 +828,9 @@ impl AvatarVisualState {
                     self.blink_timer = self.next_blink_delay();
                 }
             }
-        } else {
+        } else if self.pose != "sleep" && !self.waking_active {
             self.blink_timer -= step_ticks as i64;
-            if self.blink_timer <= 0 && self.pose != "sleep" {
+            if self.blink_timer <= 0 {
                 self.blink_active = true;
                 self.blink_frame = 0;
                 self.blink_is_glitch = !self.reduced_motion && self.next_rand_f32() < 0.22;
@@ -2450,5 +2518,113 @@ mod tests {
             0,
             "Glitching while perched must stay seated (never jump up to standing glitch pose)"
         );
+    }
+
+    #[test]
+    fn self_commanded_sleep_defers_until_turn_finishes_and_wakes_cleanly() {
+        let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("capri")
+            .join("assets")
+            .join("sprites_v2");
+        let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
+        let mut visual = AvatarVisualState::default();
+        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+
+        // 1. Chat turn starts (`thinking`), then Capri invokes `avatar_action("sleep")` tool mid-turn
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: Some("thinking".to_string()),
+                text: None,
+                pose: None,
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: None,
+                text: None,
+                pose: Some("sleep".to_string()),
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert!(visual.pending_sleep, "Sleep requested mid-turn should be deferred");
+        assert_eq!(visual.pose, "normal", "Capri should finish speaking before curling into sleep");
+
+        // 2. Final reply streams (`speaking`) — must NOT cancel `pending_sleep`
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: Some("speaking".to_string()),
+                text: None,
+                pose: None,
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert!(visual.pending_sleep, "Transition to speaking must preserve pending_sleep");
+        assert_eq!(visual.pose, "normal");
+
+        // 3. Turn/TTS finishes (`idle`) — Capri smoothly enters `sleep`
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: Some("idle".to_string()),
+                text: None,
+                pose: None,
+                pose_auto: false,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert!(!visual.pending_sleep);
+        assert_eq!(visual.pose, "sleep");
+        assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
+
+        // 4. Blink timer must not drain into negative numbers while asleep
+        let timer_before = visual.blink_timer;
+        for _ in 0..120 {
+            visual.tick(1.0 / 60.0, &mut sprites, &mut physics);
+        }
+        assert_eq!(visual.blink_timer, timer_before);
+
+        // 5. Tapping sleeping Capri wakes her with clean `wake` animation (no glitch overwrite, override cleared)
+        visual.trigger_tap_reaction(&mut sprites, &mut physics);
+        assert_eq!(visual.pose, "normal");
+        assert!(
+            visual.manual_pose_override.is_none(),
+            "Waking from manual sleep must clear manual_pose_override so auto-poses & auto-sleep work again"
+        );
+        assert!(visual.waking_active, "Wake animation should play cleanly");
+        assert!(!visual.glitch_active, "Tap wake-up must not overwrite wake animation with glitch");
+        assert!(!visual.blink_active, "Tap wake-up must not overwrite wake animation with blink");
+
+        // 6. Auto poses (`perch_music`) work again after waking from manual sleep
+        physics.perched = true;
+        visual.apply_ipc(
+            IpcCommand::StateUpdate {
+                state: None,
+                text: None,
+                pose: Some("perch_music".to_string()),
+                pose_auto: true,
+                mood: None,
+                mouth_envelope: None,
+            },
+            &mut sprites,
+            &mut physics,
+        );
+        assert_eq!(visual.pose, "perch_music");
     }
 }
