@@ -26,6 +26,7 @@ public sealed class DesktopSidecarConfigTests
                 OpenCyberdeckOnStartup = true,
                 GlobalHotkeysEnabled = true,
                 UiLanguage = "en",
+                OnboardingCompleted = true,
             };
 
             DesktopSidecarStore.Save(cfg, tempDir);
@@ -45,6 +46,7 @@ public sealed class DesktopSidecarConfigTests
             Assert.True(loaded.OpenCyberdeckOnStartup);
             Assert.True(loaded.GlobalHotkeysEnabled);
             Assert.Equal("en", loaded.UiLanguage);
+            Assert.True(loaded.OnboardingCompleted);
 
             // Corrupt JSON degrades gracefully to defaults
             File.WriteAllText(Path.Combine(tempDir, DesktopSidecarStore.FileName), "{not-valid-json");
@@ -53,6 +55,7 @@ public sealed class DesktopSidecarConfigTests
             Assert.Equal(5000, fallback.HeartbeatMs);
             Assert.False(fallback.OpenCyberdeckOnStartup);
             Assert.False(fallback.GlobalHotkeysEnabled);
+            Assert.False(fallback.OnboardingCompleted);
         }
         finally
         {

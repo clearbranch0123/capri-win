@@ -393,6 +393,16 @@ class EventWatcherRegistry:
         with self._lock:
             return list(self._watchers.values())
 
+    def cancel_by_id(self, watcher_id: str) -> int:
+        wid = (watcher_id or "").strip()
+        if not wid:
+            return 0
+        with self._lock:
+            if wid in self._watchers:
+                del self._watchers[wid]
+                return 1
+            return 0
+
     def cancel(self, watcher_id: str) -> int:
         q = (watcher_id or "").strip()
         with self._lock:

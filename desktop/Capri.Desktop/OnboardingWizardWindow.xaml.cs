@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,23 +11,55 @@ namespace Capri.Desktop;
 
 public partial class OnboardingWizardWindow : Window
 {
+    private enum ProbeUiState
+    {
+        Scanning,
+        LocalFound,
+        NoLocalFound,
+    }
+
+    private enum VerifyUiKind
+    {
+        None,
+        LocalSelected,
+        Verifying,
+        SaveFailed,
+        ResultCode,
+    }
+
+    private static readonly SolidColorBrush MutedBrush = new(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+    private static readonly SolidColorBrush OkBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+    private static readonly SolidColorBrush ErrBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x5A, 0x7E));
+    private static readonly SolidColorBrush ActiveLangBorder = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
+    private static readonly SolidColorBrush IdleLangBorder = new(System.Windows.Media.Color.FromRgb(0x2D, 0x31, 0x52));
+
     private readonly BrainIpcClient _brain;
     private readonly Action<string> _onLanguageChanged;
     private readonly List<string> _ollamaModels = new();
     private readonly List<string> _lmStudioModels = new();
     private bool _busy;
+    private ProbeUiState _probeState = ProbeUiState.Scanning;
+    private VerifyUiKind _verifyKind = VerifyUiKind.None;
+    private bool _verifyOk;
+    private string _verifyCode = string.Empty;
+    private string _verifyProvider = string.Empty;
+    private string _verifyModel = string.Empty;
+    private int _verifyLatencyMs;
+    private int _verifyHttpStatus;
 
-    private static readonly Dictionary<string, (string BaseUrl, string DefaultModel, string SecretKey)> ProviderPresets =
-        new(StringComparer.OrdinalIgnoreCase)
+    // Synchronized 1:1 with PROVIDER_DEFAULTS in capri/core/config.py
+    public static readonly IReadOnlyDictionary<string, (string BaseUrl, string DefaultModel, string SecretKey)> ProviderPresets =
+        new Dictionary<string, (string BaseUrl, string DefaultModel, string SecretKey)>(StringComparer.OrdinalIgnoreCase)
         {
-            ["deepseek"] = ("https://api.deepseek.com", "deepseek-chat", "DEEPSEEK_API_KEY"),
-            ["groq"] = ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY"),
+            ["deepseek"] = ("https://api.deepseek.com", "deepseek-flash", "DEEPSEEK_API_KEY"),
+            ["groq"] = ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY"),
             ["gemini"] = ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash", "GEMINI_API_KEY"),
             ["openrouter"] = ("https://openrouter.ai/api/v1", "deepseek/deepseek-chat", "OPENROUTER_API_KEY"),
             ["openai"] = ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
             ["sambanova"] = ("https://api.sambanova.ai/v1", "Meta-Llama-3.3-70B-Instruct", "SAMBANOVA_API_KEY"),
-            ["ollama"] = ("http://127.0.0.1:11434/v1", "qwen2.5:7b", "OLLAMA_API_KEY"),
+            ["ollama"] = ("http://127.0.0.1:11434/v1", "llama3.2", "OLLAMA_API_KEY"),
             ["lmstudio"] = ("http://127.0.0.1:1234/v1", "local-model", "LMSTUDIO_API_KEY"),
+            ["local"] = ("http://127.0.0.1:8080/v1", "local-model", "LOCAL_LLM_API_KEY"),
         };
 
     public bool Saved { get; private set; }
@@ -37,8 +70,85 @@ public partial class OnboardingWizardWindow : Window
         _onLanguageChanged = onLanguageChanged;
         InitializeComponent();
         SelectProvider("deepseek");
+        RefreshLocalizedDynamicTexts();
         Loaded += async (_, _) => await RunProbeAsync().ConfigureAwait(true);
     }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_busy)
+        {
+            e.Cancel = true;
+        }
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        VerifyBtn.IsEnabled = !busy;
+        FinishBtn.IsEnabled = !busy;
+        SkipBtn.IsEnabled = !busy;
+        RescanBtn.IsEnabled = !busy;
+        UseOllamaBtn.IsEnabled = !busy;
+        UseLmStudioBtn.IsEnabled = !busy;
+        ProviderCombo.IsEnabled = !busy;
+        ModelBox.IsEnabled = !busy;
+        ApiKeyBox.IsEnabled = !busy;
+        LangRuBtn.IsEnabled = !busy;
+        LangEnBtn.IsEnabled = !busy;
+    }
+
+    private void RefreshLocalizedDynamicTexts()
+    {
+        bool isRu = string.Equals(UiStrings.CurrentLanguage, "ru", StringComparison.OrdinalIgnoreCase);
+        LangRuBtn.BorderBrush = isRu ? ActiveLangBorder : IdleLangBorder;
+        LangEnBtn.BorderBrush = !isRu ? ActiveLangBorder : IdleLangBorder;
+
+        LocalProbeStatus.Text = _probeState switch
+        {
+            ProbeUiState.Scanning => UiStrings.T("Wizard.Scanning"),
+            ProbeUiState.LocalFound => UiStrings.T("Wizard.LocalFound"),
+            _ => UiStrings.T("Wizard.NoLocalFound"),
+        };
+
+        switch (_verifyKind)
+        {
+            case VerifyUiKind.None:
+                VerifyStatusText.Text = string.Empty;
+                VerifyStatusText.Foreground = MutedBrush;
+                break;
+            case VerifyUiKind.LocalSelected:
+                VerifyStatusText.Text = UiStrings.T("Wizard.LocalSelected");
+                VerifyStatusText.Foreground = OkBrush;
+                break;
+            case VerifyUiKind.Verifying:
+                VerifyStatusText.Text = UiStrings.T("Wizard.Verifying");
+                VerifyStatusText.Foreground = MutedBrush;
+                break;
+            case VerifyUiKind.SaveFailed:
+                VerifyStatusText.Text = UiStrings.T("Wizard.SaveFailed");
+                VerifyStatusText.Foreground = ErrBrush;
+                break;
+            case VerifyUiKind.ResultCode:
+                VerifyStatusText.Text = FormatVerifyResultMessage();
+                VerifyStatusText.Foreground = _verifyOk ? OkBrush : ErrBrush;
+                break;
+        }
+    }
+
+    private string FormatVerifyResultMessage() =>
+        _verifyCode switch
+        {
+            "connected" => UiStrings.F("Wizard.VerifyConnected", _verifyProvider, _verifyLatencyMs),
+            "verified_chat" => UiStrings.F("Wizard.VerifyChatOk", _verifyProvider, _verifyModel, _verifyLatencyMs),
+            "auth_failed" => UiStrings.F("Wizard.VerifyAuthFailed", _verifyHttpStatus > 0 ? _verifyHttpStatus : 401),
+            "http_error" => UiStrings.F("Wizard.VerifyHttpError", _verifyHttpStatus > 0 ? _verifyHttpStatus : 500),
+            "timeout" => UiStrings.T("Wizard.VerifyTimeout"),
+            "connect_error" => UiStrings.T("Wizard.VerifyConnectError"),
+            "dns_error" => UiStrings.T("Wizard.VerifyDnsError"),
+            "invalid_url" => UiStrings.T("Wizard.VerifyInvalidUrl"),
+            _ => UiStrings.T("Wizard.VerifyFailed"),
+        };
 
     private void OnDragAreaMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -50,9 +160,11 @@ public partial class OnboardingWizardWindow : Window
 
     private void OnLangClick(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         if (sender is System.Windows.Controls.Button { Tag: string lang })
         {
             _onLanguageChanged(lang);
+            RefreshLocalizedDynamicTexts();
         }
     }
 
@@ -86,7 +198,7 @@ public partial class OnboardingWizardWindow : Window
     private void RefreshModelChoices(string provider)
     {
         if (ModelBox is null || ApiKeyPanel is null) return;
-        bool isLocal = provider is "ollama" or "lmstudio";
+        bool isLocal = provider is "ollama" or "lmstudio" or "local";
         ApiKeyPanel.Visibility = isLocal ? Visibility.Collapsed : Visibility.Visible;
 
         if (provider == "ollama" && _ollamaModels.Count > 0)
@@ -105,7 +217,10 @@ public partial class OnboardingWizardWindow : Window
 
     private async Task RunProbeAsync()
     {
-        LocalProbeStatus.Text = UiStrings.T("Wizard.Scanning");
+        if (_busy) return;
+        SetBusy(true);
+        _probeState = ProbeUiState.Scanning;
+        RefreshLocalizedDynamicTexts();
         LocalQuickButtonsPanel.Visibility = Visibility.Collapsed;
         UseOllamaBtn.Visibility = Visibility.Collapsed;
         UseLmStudioBtn.Visibility = Visibility.Collapsed;
@@ -117,7 +232,8 @@ public partial class OnboardingWizardWindow : Window
             var resp = await _brain.ProbeOnboardingAsync().ConfigureAwait(true);
             if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object)
             {
-                LocalProbeStatus.Text = UiStrings.T("Wizard.NoLocalFound");
+                _probeState = ProbeUiState.NoLocalFound;
+                RefreshLocalizedDynamicTexts();
                 return;
             }
 
@@ -142,12 +258,13 @@ public partial class OnboardingWizardWindow : Window
             if (hasOllama || hasLm)
             {
                 LocalQuickButtonsPanel.Visibility = Visibility.Visible;
-                LocalProbeStatus.Text = UiStrings.T("Wizard.LocalFound");
+                _probeState = ProbeUiState.LocalFound;
             }
             else
             {
-                LocalProbeStatus.Text = UiStrings.T("Wizard.NoLocalFound");
+                _probeState = ProbeUiState.NoLocalFound;
             }
+            RefreshLocalizedDynamicTexts();
 
             if (resp.Result.TryGetProperty("current_provider", out var cp) && cp.ValueKind == JsonValueKind.String)
             {
@@ -162,7 +279,12 @@ public partial class OnboardingWizardWindow : Window
         }
         catch
         {
-            LocalProbeStatus.Text = UiStrings.T("Wizard.NoLocalFound");
+            _probeState = ProbeUiState.NoLocalFound;
+            RefreshLocalizedDynamicTexts();
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -183,30 +305,32 @@ public partial class OnboardingWizardWindow : Window
 
     private async void OnRescanClick(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         await RunProbeAsync().ConfigureAwait(true);
     }
 
     private void OnUseOllamaClick(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         SelectProvider("ollama");
-        VerifyStatusText.Text = UiStrings.T("Wizard.LocalSelected");
-        VerifyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+        _verifyKind = VerifyUiKind.LocalSelected;
+        RefreshLocalizedDynamicTexts();
     }
 
     private void OnUseLmStudioClick(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         SelectProvider("lmstudio");
-        VerifyStatusText.Text = UiStrings.T("Wizard.LocalSelected");
-        VerifyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+        _verifyKind = VerifyUiKind.LocalSelected;
+        RefreshLocalizedDynamicTexts();
     }
 
     private async void OnVerifyClick(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        _busy = true;
-        VerifyBtn.IsEnabled = false;
-        VerifyStatusText.Text = UiStrings.T("Wizard.Verifying");
-        VerifyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+        SetBusy(true);
+        _verifyKind = VerifyUiKind.Verifying;
+        RefreshLocalizedDynamicTexts();
 
         try
         {
@@ -224,45 +348,54 @@ public partial class OnboardingWizardWindow : Window
                 model: model,
                 apiKey: ApiKeyBox.Password).ConfigureAwait(true);
 
-            bool ok = resp.Ok
+            _verifyOk = resp.Ok
                 && resp.Result.ValueKind == JsonValueKind.Object
                 && resp.Result.TryGetProperty("ok", out var okProp)
                 && okProp.ValueKind == JsonValueKind.True;
-            string msg = resp.Result.ValueKind == JsonValueKind.Object
-                && resp.Result.TryGetProperty("message", out var mp)
-                && mp.ValueKind == JsonValueKind.String
-                ? mp.GetString() ?? ""
-                : "Error";
-
-            VerifyStatusText.Text = msg;
-            VerifyStatusText.Foreground = ok
-                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
-                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x5A, 0x7E));
+            _verifyCode = resp.Result.ValueKind == JsonValueKind.Object
+                && resp.Result.TryGetProperty("code", out var cp)
+                && cp.ValueKind == JsonValueKind.String
+                ? cp.GetString() ?? "failed"
+                : (_verifyOk ? "connected" : "failed");
+            _verifyProvider = prov;
+            _verifyModel = model;
+            _verifyLatencyMs = resp.Result.ValueKind == JsonValueKind.Object
+                && resp.Result.TryGetProperty("latency_ms", out var lp)
+                && lp.TryGetInt32(out var ms)
+                ? ms
+                : 0;
+            _verifyHttpStatus = resp.Result.ValueKind == JsonValueKind.Object
+                && resp.Result.TryGetProperty("http_status", out var hp)
+                && hp.TryGetInt32(out var hs)
+                ? hs
+                : 0;
+            _verifyKind = VerifyUiKind.ResultCode;
+            RefreshLocalizedDynamicTexts();
         }
-        catch (Exception ex)
+        catch
         {
-            VerifyStatusText.Text = ex.Message;
-            VerifyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x5A, 0x7E));
+            _verifyOk = false;
+            _verifyCode = "failed";
+            _verifyKind = VerifyUiKind.ResultCode;
+            RefreshLocalizedDynamicTexts();
         }
         finally
         {
-            VerifyBtn.IsEnabled = true;
-            _busy = false;
+            SetBusy(false);
         }
     }
 
     private async void OnFinishClick(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        _busy = true;
-        FinishBtn.IsEnabled = false;
+        SetBusy(true);
 
         try
         {
             var prov = SelectedProvider();
             if (!ProviderPresets.TryGetValue(prov, out var preset))
             {
-                preset = (BaseUrl: "https://api.deepseek.com", DefaultModel: "deepseek-chat", SecretKey: "DEEPSEEK_API_KEY");
+                preset = (BaseUrl: "https://api.deepseek.com", DefaultModel: "deepseek-flash", SecretKey: "DEEPSEEK_API_KEY");
             }
             var model = (ModelBox.Text ?? "").Trim();
             if (string.IsNullOrWhiteSpace(model)) model = preset.DefaultModel;
@@ -295,20 +428,21 @@ public partial class OnboardingWizardWindow : Window
             }
 
             Saved = true;
+            SetBusy(false);
             DialogResult = true;
             Close();
         }
-        catch (Exception ex)
+        catch
         {
-            VerifyStatusText.Text = ex.Message;
-            VerifyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x5A, 0x7E));
-            FinishBtn.IsEnabled = true;
-            _busy = false;
+            _verifyKind = VerifyUiKind.SaveFailed;
+            SetBusy(false);
+            RefreshLocalizedDynamicTexts();
         }
     }
 
     private void OnSkipClick(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         Saved = false;
         DialogResult = false;
         Close();

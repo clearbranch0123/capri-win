@@ -128,6 +128,46 @@ public sealed class CrossRuntimeE2ETests
                 Assert.DoesNotContain("sk-e2e-phase3-secret", cfgAfterSecret.Result.GetRawText());
                 Assert.Contains("sk-e2e-phase3-secret", File.ReadAllText(Path.Combine(cfgDir, ".env")));
 
+                // v0.6.0 Stage 2 RPCs end-to-end (Capabilities, Onboarding SSRF guard, Organizer CRUD)
+                var caps = await brain.GetCapabilitiesSnapshotAsync();
+                Assert.True(caps.Ok);
+                Assert.Equal(5, caps.Result.GetProperty("categories").GetArrayLength());
+
+                var blockedVerify = await brain.VerifyOnboardingAsync(
+                    provider: "deepseek",
+                    baseUrl: "http://127.0.0.1:8080/admin",
+                    model: "deepseek-flash");
+                Assert.True(blockedVerify.Ok);
+                Assert.False(blockedVerify.Result.GetProperty("ok").GetBoolean());
+                Assert.Equal("invalid_url", blockedVerify.Result.GetProperty("code").GetString());
+
+                var addedTodo = await brain.MutateOrganizerAsync(new Dictionary<string, object?>
+                {
+                    ["action"] = "add_note",
+                    ["title"] = "E2E Todo Task",
+                    ["kind"] = "todo",
+                });
+                var todoId = addedTodo.Result.GetProperty("note").GetProperty("id").GetString();
+                Assert.False(string.IsNullOrWhiteSpace(todoId));
+
+                var orgSnap = await brain.GetOrganizerSnapshotAsync(includeDone: false);
+                Assert.Contains(orgSnap.Result.GetProperty("notes").EnumerateArray(),
+                    n => n.GetProperty("id").GetString() == todoId);
+
+                var toggled = await brain.MutateOrganizerAsync(new Dictionary<string, object?>
+                {
+                    ["action"] = "toggle_todo",
+                    ["id"] = todoId,
+                });
+                Assert.True(toggled.Result.GetProperty("done").GetBoolean());
+
+                var delTodo = await brain.MutateOrganizerAsync(new Dictionary<string, object?>
+                {
+                    ["action"] = "delete_note",
+                    ["id"] = todoId,
+                });
+                Assert.True(delTodo.Result.GetProperty("deleted").GetBoolean());
+
                 // Verify live Avatar IPC + DesktopCommandRouter end-to-end against both live runtimes
                 var avatar = new AvatarIpcClient(avatarPipe);
                 bool syncOk = false;

@@ -76,7 +76,7 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "method": { "enum": ["ping", "shutdown", "config.get", "voice.stop", "memory.snapshot", "diagnostics.doctor", "diagnostics.bugreport"] } } },
+          "if": { "properties": { "method": { "enum": ["ping", "shutdown", "config.get", "voice.stop", "memory.snapshot", "onboarding.probe", "capabilities.snapshot", "diagnostics.doctor", "diagnostics.bugreport"] } } },
           "then": {
             "properties": {
               "params": { "type": "object", "additionalProperties": false }

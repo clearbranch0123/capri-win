@@ -10,7 +10,8 @@
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
-        Topmost="True">
+        Topmost="True"
+        Closing="OnWindowClosing">
 
     <Window.Resources>
         <LinearGradientBrush x:Key="WizardBorderBrush" StartPoint="0,0" EndPoint="1,1">
@@ -109,6 +110,7 @@
                                             <ComboBoxItem Content="sambanova" />
                                             <ComboBoxItem Content="ollama" />
                                             <ComboBoxItem Content="lmstudio" />
+                                            <ComboBoxItem Content="local" />
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">

@@ -132,3 +132,29 @@ def test_session_mutation_methods_schema_and_protocol():
         assert not brain_validator.is_valid(frame)
         parsed, err = validate_brain_request((json.dumps(frame) + "\n").encode("utf-8"))
         assert parsed is None and err is not None
+
+
+def test_brain_schema_and_protocol_method_sets_stay_in_sync():
+    from capri.brain.protocol import _EMPTY_PARAM_METHODS, VALID_BRAIN_METHODS, validate_brain_request
+
+    schema = _load_schema("brain_ipc.v1.schema.json")
+    brain_validator = Draft202012Validator(schema)
+
+    req_def = schema["$defs"]["Request"]
+    schema_methods = set(req_def["properties"]["method"]["enum"])
+    assert schema_methods == set(VALID_BRAIN_METHODS)
+
+    empty_rule = req_def["allOf"][0]
+    schema_empty_methods = set(empty_rule["if"]["properties"]["method"]["enum"])
+    assert schema_empty_methods == set(_EMPTY_PARAM_METHODS)
+
+    for method in sorted(_EMPTY_PARAM_METHODS):
+        ok_frame = {"v": 1, "request_id": f"ok-{method}", "method": method, "params": {}}
+        brain_validator.validate(ok_frame)
+        parsed, err = validate_brain_request((json.dumps(ok_frame) + "\n").encode("utf-8"))
+        assert err is None and parsed is not None
+
+        bad_frame = {"v": 1, "request_id": f"bad-{method}", "method": method, "params": {"unexpected": 1}}
+        assert not brain_validator.is_valid(bad_frame), f"Schema allowed params on empty-param method {method}"
+        parsed_bad, err_bad = validate_brain_request((json.dumps(bad_frame) + "\n").encode("utf-8"))
+        assert parsed_bad is None and err_bad is not None

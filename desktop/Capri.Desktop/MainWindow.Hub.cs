@@ -22,6 +22,13 @@ namespace Capri.Desktop;
 
 public partial class MainWindow
 {
+    private bool _organizerMutationInFlight;
+
+    public void SetHubStatus(string message)
+    {
+        HubStatusText.Text = message;
+    }
+
     private void HighlightHubMode(string mode)
     {
         HighlightChip(HubModeNormalBtn, string.Equals(mode, "normal", StringComparison.OrdinalIgnoreCase));
@@ -313,30 +320,50 @@ public partial class MainWindow
 
     private async void OnHubAddTodoClick(object sender, RoutedEventArgs e)
     {
+        if (_organizerMutationInFlight || !_brain.IsConnected) return;
         var title = (HubTodoInput.Text ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(title) || !_brain.IsConnected) return;
-        HubTodoInput.Text = "";
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 240)
+        {
+            HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+            return;
+        }
+        _organizerMutationInFlight = true;
         try
         {
-            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
             {
                 ["action"] = "add_note",
                 ["title"] = title,
                 ["kind"] = "todo",
             }).ConfigureAwait(true);
+            if (!resp.Ok)
+            {
+                HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+                return;
+            }
+            HubTodoInput.Text = "";
             HubStatusText.Text = UiStrings.T("Hub.StatusTodoAdded");
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
-        catch (Exception ex)
+        catch (BrainRpcException)
         {
-            HubStatusText.Text = ex.Message;
+            HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+        }
+        catch
+        {
+            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
         }
     }
 
     private async void OnHubTodoToggleClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.CheckBox cb || cb.Tag is not string id || !_brain.IsConnected) return;
+        if (_organizerMutationInFlight || sender is not System.Windows.Controls.CheckBox cb || cb.Tag is not string id || !_brain.IsConnected) return;
         bool done = cb.IsChecked == true;
+        _organizerMutationInFlight = true;
         try
         {
             await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
@@ -349,12 +376,18 @@ public partial class MainWindow
         }
         catch
         {
+            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
         }
     }
 
     private async void OnHubDeleteTodoClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        if (_organizerMutationInFlight || sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        _organizerMutationInFlight = true;
         try
         {
             await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
@@ -366,14 +399,25 @@ public partial class MainWindow
         }
         catch
         {
+            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
         }
     }
 
     private async void OnHubAddReminderClick(object sender, RoutedEventArgs e)
     {
+        if (_organizerMutationInFlight || !_brain.IsConnected) return;
         var title = (HubRemTitleInput.Text ?? "").Trim();
         var when = (HubRemWhenInput.Text ?? "15m").Trim();
-        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(when) || !_brain.IsConnected) return;
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 240 || string.IsNullOrWhiteSpace(when) || when.Length > 80)
+        {
+            HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
+            return;
+        }
+        _organizerMutationInFlight = true;
         try
         {
             var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
@@ -384,22 +428,31 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = "Invalid reminder";
+                HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
                 return;
             }
             HubRemTitleInput.Text = "";
             HubStatusText.Text = UiStrings.T("Hub.StatusReminderAdded");
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
-        catch (Exception ex)
+        catch (BrainRpcException)
         {
-            HubStatusText.Text = ex.Message;
+            HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
+        }
+        catch
+        {
+            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
         }
     }
 
     private async void OnHubCancelReminderClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        if (_organizerMutationInFlight || sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        _organizerMutationInFlight = true;
         try
         {
             await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
@@ -411,6 +464,11 @@ public partial class MainWindow
         }
         catch
         {
+            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
         }
     }
 

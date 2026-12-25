@@ -289,6 +289,14 @@ class OrganizerStore:
             for r in rows
         ]
 
+    def cancel_reminder_by_id(self, reminder_id: str) -> int:
+        rid = (reminder_id or "").strip()
+        if not rid:
+            return 0
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("UPDATE reminders SET enabled = 0 WHERE id = ? AND enabled = 1", (rid,))
+            return cur.rowcount
+
     def cancel_reminder(self, reminder_id_or_query: str) -> int:
         q = (reminder_id_or_query or "").strip()
         if not q:
@@ -420,6 +428,22 @@ class OrganizerStore:
             )
             for r in rows
         ]
+
+    def toggle_todo_by_id(self, note_id: str, done: Optional[bool] = None) -> Optional[bool]:
+        nid = (note_id or "").strip()
+        if not nid:
+            return None
+        ts = time.time()
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT done FROM notes WHERE id = ?", (nid,)).fetchone()
+            if row is None:
+                return None
+            target_done = (not bool(row["done"])) if done is None else bool(done)
+            conn.execute(
+                "UPDATE notes SET done = ?, updated_at = ? WHERE id = ?",
+                (1 if target_done else 0, ts, nid),
+            )
+            return target_done
 
     def set_todo_done(self, note_id_or_query: str, done: bool = True) -> bool:
         q = (note_id_or_query or "").strip()

@@ -145,7 +145,7 @@ public partial class App : System.Windows.Application
             _mainWindow.RunQuickAskAsync(text, atts, previewCb);
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
-        _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardAsync();
+        _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
         _mainWindow.GameModeOverrideChanged += ov =>
@@ -269,27 +269,67 @@ public partial class App : System.Windows.Application
         try
         {
             var probe = await _brainClient.ProbeOnboardingAsync().ConfigureAwait(true);
-            bool hasKey = probe.Ok
-                && probe.Result.ValueKind == JsonValueKind.Object
-                && probe.Result.TryGetProperty("has_api_key", out var hk)
-                && hk.ValueKind == JsonValueKind.True;
-            if (hasKey)
+            if (!probe.Ok || probe.Result.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+            if (!probe.Result.TryGetProperty("has_api_key", out var hk))
+            {
+                return;
+            }
+            if (hk.ValueKind == JsonValueKind.True)
             {
                 // Existing configured users skip the first-run wizard automatically
                 _sidecar.OnboardingCompleted = true;
                 DesktopSidecarStore.Save(_sidecar);
                 return;
             }
-            await OpenOnboardingWizardAsync().ConfigureAwait(true);
+            if (hk.ValueKind == JsonValueKind.False)
+            {
+                await OpenOnboardingWizardAsync().ConfigureAwait(true);
+            }
         }
         catch
         {
         }
     }
 
+    private async Task OpenOnboardingWizardSafeAsync()
+    {
+        try
+        {
+            await OpenOnboardingWizardAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+            _mainWindow?.SetHubStatus(UiStrings.T("Hub.StatusBrainOffline"));
+        }
+    }
+
     private async Task OpenOnboardingWizardAsync()
     {
-        if (_brainClient is null || !_brainClient.IsConnected) return;
+        if (_brainClient is null)
+        {
+            _mainWindow?.SetHubStatus(UiStrings.T("Hub.StatusBrainOffline"));
+            return;
+        }
+        if (!_brainClient.IsConnected)
+        {
+            try
+            {
+                await EnsureBrainConnectedAsync().ConfigureAwait(true);
+            }
+            catch
+            {
+                _mainWindow?.SetHubStatus(UiStrings.T("Hub.StatusBrainOffline"));
+                return;
+            }
+        }
+        if (!_brainClient.IsConnected)
+        {
+            _mainWindow?.SetHubStatus(UiStrings.T("Hub.StatusBrainOffline"));
+            return;
+        }
         var wizard = new OnboardingWizardWindow(_brainClient, ApplyUiLanguage);
         if (_mainWindow is not null && _mainWindow.IsVisible)
         {
