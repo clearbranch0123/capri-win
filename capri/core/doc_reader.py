@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
 import zipfile
 import zlib
 from pathlib import Path
 
 MAX_ARCHIVE_MEMBER_BYTES = 16 * 1024 * 1024
+MAX_PDF_FILE_BYTES = 32 * 1024 * 1024
+MAX_PDF_STREAM_BYTES = 4 * 1024 * 1024
 MAX_DOC_CHARS = 24000
 MAX_XLSX_SHEETS = 10
 MAX_XLSX_ROWS_PER_SHEET = 200
@@ -31,10 +34,26 @@ def _safe_zip_read(zf: zipfile.ZipFile, member_name: str) -> bytes:
     data = zf.read(member_name)
     if len(data) > MAX_ARCHIVE_MEMBER_BYTES:
         raise ValueError(f"Decompressed '{member_name}' exceeds safety limit")
-    upper_head = data[:4096].upper()
-    if b"<!DOCTYPE" in upper_head or b"<!ENTITY" in upper_head:
-        raise ValueError(f"Rejected unsafe XML DTD/entity declaration in '{member_name}'")
     return data
+
+
+def _parse_xml_safe(xml_bytes: bytes, *, source_name: str = "xml") -> ET.Element:
+    """
+    Validate XML with native C Expat before building the ElementTree, unconditionally
+    forbidding DTD and entity declarations across UTF-8/UTF-16/UTF-32 and any preamble length.
+    """
+    exp = expat.ParserCreate()
+    exp.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+
+    def _forbid_dtd(*_args: object) -> None:
+        raise ValueError(f"Rejected unsafe XML DTD/entity declaration in '{source_name}'")
+
+    exp.StartDoctypeDeclHandler = _forbid_dtd
+    exp.EntityDeclHandler = _forbid_dtd
+    exp.UnparsedEntityDeclHandler = _forbid_dtd
+    exp.ExternalEntityRefHandler = lambda *_a: 0
+    exp.Parse(xml_bytes, True)
+    return ET.fromstring(xml_bytes)
 
 
 def _clip(text: str, max_chars: int) -> str:
@@ -50,7 +69,7 @@ def extract_docx_text(path: Path, *, max_chars: int = 16000) -> str:
             raise ValueError("Файл не является корректным .docx (отсутствует word/document.xml)")
         xml_bytes = _safe_zip_read(zf, "word/document.xml")
 
-    root = ET.fromstring(xml_bytes)
+    root = _parse_xml_safe(xml_bytes, source_name="word/document.xml")
     ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
     blocks: list[str] = []
 
@@ -79,7 +98,7 @@ def extract_xlsx_text(path: Path, *, max_chars: int = 16000) -> str:
         names = zf.namelist()
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names:
-            ss_root = ET.fromstring(_safe_zip_read(zf, "xl/sharedStrings.xml"))
+            ss_root = _parse_xml_safe(_safe_zip_read(zf, "xl/sharedStrings.xml"), source_name="xl/sharedStrings.xml")
             for si in ss_root:
                 if si.tag.rsplit("}", 1)[-1] == "si":
                     parts = [el.text for el in si.iter() if el.tag.rsplit("}", 1)[-1] == "t" and el.text]
@@ -93,7 +112,7 @@ def extract_xlsx_text(path: Path, *, max_chars: int = 16000) -> str:
 
         out_lines: list[str] = []
         for idx, sf in enumerate(sheet_files, 1):
-            sh_root = ET.fromstring(_safe_zip_read(zf, sf))
+            sh_root = _parse_xml_safe(_safe_zip_read(zf, sf), source_name=sf)
             out_lines.append(f"=== Sheet {idx} ({Path(sf).stem}) ===")
             row_count = 0
             for row in sh_root.iter():
@@ -127,16 +146,25 @@ def extract_xlsx_text(path: Path, *, max_chars: int = 16000) -> str:
 
 
 def _fallback_extract_pdf_text(data: bytes) -> str:
-    """Minimal stdlib PDF text-stream fallback when `pypdf` is unavailable."""
+    """Minimal stdlib PDF text-stream fallback when `pypdf` is unavailable (bounded decompression)."""
     chunks: list[str] = []
-    # 1. Decompress FlateDecode streams and collect raw content streams
     candidates: list[bytes] = [data]
+    total_decompressed = 0
     for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, re.DOTALL):
         raw_stream = m.group(1)
+        if total_decompressed >= MAX_ARCHIVE_MEMBER_BYTES:
+            break
         try:
-            candidates.append(zlib.decompress(raw_stream))
+            dobj = zlib.decompressobj()
+            decompressed = dobj.decompress(raw_stream, MAX_PDF_STREAM_BYTES)
+            if not dobj.eof:
+                raise ValueError("PDF FlateDecode stream exceeds 4 MB safety cap")
+            total_decompressed += len(decompressed)
+            candidates.append(decompressed)
+        except ValueError:
+            raise
         except Exception:
-            candidates.append(raw_stream)
+            candidates.append(raw_stream[:MAX_PDF_STREAM_BYTES])
 
     for blob in candidates:
         for bt in re.finditer(rb"BT(.*?)ET", blob, re.DOTALL):
@@ -150,6 +178,10 @@ def _fallback_extract_pdf_text(data: bytes) -> str:
 
 
 def extract_pdf_text(path: Path, *, max_chars: int = 16000) -> str:
+    file_size = path.stat().st_size
+    if file_size > MAX_PDF_FILE_BYTES:
+        raise ValueError(f"PDF превышает лимит {MAX_PDF_FILE_BYTES // (1024 * 1024)} МБ")
+
     try:
         from pypdf import PdfReader  # type: ignore[import-not-found]
     except Exception:
@@ -167,9 +199,9 @@ def extract_pdf_text(path: Path, *, max_chars: int = 16000) -> str:
             pages_out.append(f"... [показано {MAX_PDF_PAGES} из {total} страниц]")
         return _clip("\n\n".join(pages_out), max_chars)
 
-    raw_bytes = path.read_bytes()
-    if len(raw_bytes) > MAX_ARCHIVE_MEMBER_BYTES:
+    if file_size > MAX_ARCHIVE_MEMBER_BYTES:
         raise ValueError("PDF превышает лимит 16 MB для встроенного парсера")
+    raw_bytes = path.read_bytes()
     return _clip(_fallback_extract_pdf_text(raw_bytes), max_chars)
 
 

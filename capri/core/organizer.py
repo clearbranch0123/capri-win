@@ -95,7 +95,7 @@ def parse_reminder_due_time(when: str, *, now: Optional[float] = None) -> Option
                 int(iso_m.group(6) or 0),
             )
             return dt.timestamp()
-        except ValueError:
+        except (ValueError, OSError, OverflowError):
             return None
 
     # 2. Pure numeric seconds fallback (e.g. "300")

@@ -111,6 +111,8 @@ def _list_audio_outputs_sync() -> list[tuple[str, str]]:
         from pycaw.pycaw import AudioUtilities
 
         comtypes.CoInitialize()
+        devices = None
+        d = None
         try:
             devices = AudioUtilities.GetAllDevices()
             out: list[tuple[str, str]] = []
@@ -124,6 +126,8 @@ def _list_audio_outputs_sync() -> list[tuple[str, str]]:
                     out.append((dev_id, name))
             return out
         finally:
+            d = None
+            devices = None
             comtypes.CoUninitialize()
     except Exception as e:
         logger.debug("list_audio_outputs failed: %s", e)
@@ -165,6 +169,7 @@ def _set_default_audio_endpoint_sync(device_id: str) -> bool:
             ]
 
         comtypes.CoInitialize()
+        policy_cfg = None
         try:
             policy_cfg = comtypes.CoCreateInstance(
                 CLSID_PolicyConfigClient, interface=IPolicyConfig
@@ -174,6 +179,7 @@ def _set_default_audio_endpoint_sync(device_id: str) -> bool:
                 policy_cfg.SetDefaultEndpoint(device_id, role)
             return True
         finally:
+            policy_cfg = None
             comtypes.CoUninitialize()
     except Exception as e:
         logger.warning("SetDefaultEndpoint failed: %s", e)
@@ -411,7 +417,7 @@ class EventWatcherRegistry:
                         sz = p.stat().st_size
                     except OSError:
                         continue
-                    if sz == w.last_size and sz > 0:
+                    if w.last_size >= 0 and sz == w.last_size:
                         w.stable_ticks += 1
                     else:
                         w.last_size = sz
@@ -446,7 +452,7 @@ class EventWatcherRegistry:
                 if running_procs is None:
                     running_procs = _get_running_process_names(process_names_fn)
                 needle = w.target.lower().removesuffix(".exe")
-                alive = any(p == needle or p.startswith(needle) for p in running_procs)
+                alive = needle in running_procs
                 if alive:
                     w.seen_running = True
                 elif w.seen_running or (time.time() - w.created_at) >= 5.0:

@@ -5,8 +5,70 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from ..core.policy import _touches_sensitive_path, is_unsafe_windows_fs_path
+from ..core.policy import _is_sensitive_write_target, _touches_sensitive_path, is_unsafe_windows_fs_path
 from .registry import tool
+
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+
+
+def _is_reparse_or_symlink(p: Path) -> bool:
+    """Detect symlinks, NTFS directory junctions, and Windows reparse points without following them."""
+    try:
+        if p.is_symlink():
+            return True
+    except OSError:
+        pass
+    is_junc = getattr(p, "is_junction", None)
+    if callable(is_junc):
+        try:
+            if is_junc():
+                return True
+        except OSError:
+            pass
+    try:
+        st = os.lstat(p)
+        attrs = getattr(st, "st_file_attributes", 0)
+        if attrs & _FILE_ATTRIBUTE_REPARSE_POINT:
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def _expand_unnormalized_path(raw_path: str) -> Optional[Path]:
+    raw = (raw_path or "").strip().strip("\"'")
+    if not raw:
+        return None
+    expanded = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if not expanded.is_absolute():
+        expanded = Path.home() / expanded
+    return expanded
+
+
+def _has_reparse_component(raw_path: str) -> bool:
+    """Return True if the path itself or any existing ancestor component is a symlink/NTFS junction."""
+    p = _expand_unnormalized_path(raw_path)
+    if p is None:
+        return False
+    cur = p
+    visited: set[str] = set()
+    while True:
+        key = str(cur)
+        if key in visited:
+            break
+        visited.add(key)
+        if _is_reparse_or_symlink(cur):
+            return True
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    return False
+
+
+def _is_protected_mutating_path(target: Path) -> bool:
+    s = str(target)
+    return _touches_sensitive_path(s) or _is_sensitive_write_target(s)
 
 
 def _resolve_safe_path(p: str) -> tuple[Optional[Path], Optional[str]]:
@@ -183,18 +245,23 @@ async def find_files(pattern: str, search_path: str = "~") -> str:
 async def move_file(source: str, destination: str, overwrite: bool = False) -> str:
     import shutil
 
+    if _has_reparse_component(source) or _has_reparse_component(destination):
+        return "Отклонено политикой безопасности: перемещение символических ссылок, NTFS-junction или путей через них запрещено."
+
     src, err_s = _resolve_safe_path(source)
     if err_s or src is None:
         return err_s or "Некорректный исходный путь."
     dst, err_d = _resolve_safe_path(destination)
     if err_d or dst is None:
         return err_d or "Некорректный целевой путь."
-    if _touches_sensitive_path(str(src)) or _touches_sensitive_path(str(dst)):
+    if _is_protected_mutating_path(src) or _is_protected_mutating_path(dst):
         return "Отклонено политикой безопасности: системные или чувствительные пути запрещены."
     if not src.exists():
         return f"Исходный путь не найден: {src}"
 
     final_dst = (dst / src.name) if (dst.exists() and dst.is_dir()) else dst
+    if _is_protected_mutating_path(final_dst):
+        return "Отклонено политикой безопасности: системные или чувствительные пути запрещены."
     if final_dst == src:
         return f"Исходный и целевой пути совпадают: {src}"
     if src.is_dir() and final_dst.is_relative_to(src):
@@ -234,20 +301,24 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
     raw_sources = [p.strip() for p in (source_paths or "").split(";") if p.strip()]
     if not raw_sources:
         return "Укажи хотя бы один файл или папку для архивации."
+    if _has_reparse_component(archive_path):
+        return "Отклонено политикой безопасности: путь архива не может проходить через символическую ссылку или NTFS-junction."
     dst, err_d = _resolve_safe_path(archive_path)
     if err_d or dst is None:
         return err_d or "Некорректный путь архива."
-    if _touches_sensitive_path(str(dst)):
+    if _is_protected_mutating_path(dst):
         return "Отклонено политикой безопасности: запрещено сохранять архив в системную/чувствительную папку."
     if dst.suffix.lower() != ".zip":
         dst = dst.with_suffix(".zip")
 
     resolved_sources: list[Path] = []
     for raw_s in raw_sources:
+        if _has_reparse_component(raw_s):
+            return f"Отклонено политикой безопасности: путь '{raw_s}' содержит символическую ссылку или NTFS-junction."
         sp, err_s = _resolve_safe_path(raw_s)
         if err_s or sp is None:
             return err_s or f"Некорректный путь: {raw_s}"
-        if _touches_sensitive_path(str(sp)):
+        if _is_protected_mutating_path(sp):
             return f"Отклонено политикой безопасности: чувствительный путь '{sp}' нельзя архивировать."
         if not sp.exists():
             return f"Путь не найден: {sp}"
@@ -259,7 +330,7 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         total_bytes = 0
         with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for sp in resolved_sources:
-                if sp.is_symlink():
+                if _is_reparse_or_symlink(sp):
                     continue
                 if sp.is_file():
                     file_count += 1
@@ -269,12 +340,13 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
                     zf.write(sp, arcname=sp.name)
                 elif sp.is_dir():
                     for root_dir, dirs, files in os.walk(sp, followlinks=False):
-                        dirs[:] = [d for d in dirs if not (Path(root_dir) / d).is_symlink()]
+                        dirs[:] = [d for d in dirs if not _is_reparse_or_symlink(Path(root_dir) / d)]
                         for fn in files:
                             full = Path(root_dir) / fn
-                            if full.is_symlink():
+                            if _is_reparse_or_symlink(full):
                                 continue
-                            if full.resolve() == dst.resolve() or _touches_sensitive_path(str(full)):
+                            resolved_full = full.resolve()
+                            if resolved_full == dst.resolve() or _is_protected_mutating_path(resolved_full):
                                 continue
                             file_count += 1
                             total_bytes += full.stat().st_size
@@ -292,6 +364,102 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         return f"Ошибка создания ZIP-архива: {e}"
 
 
+def _measure_path_bytes_capped(target: Path, limit_bytes: int) -> int:
+    """Measure file or directory tree size without following symlinks/junctions, stopping past limit_bytes."""
+    if target.is_file():
+        return target.stat().st_size
+    total = 0
+    for root_dir, dirs, files in os.walk(target, followlinks=False):
+        dirs[:] = [d for d in dirs if not _is_reparse_or_symlink(Path(root_dir) / d)]
+        for fn in files:
+            full = Path(root_dir) / fn
+            if _is_reparse_or_symlink(full):
+                continue
+            try:
+                total += full.stat().st_size
+            except OSError:
+                continue
+            if total > limit_bytes:
+                return total
+    return total
+
+
+def _verify_recycle_bin_safe_win32(target: Path) -> tuple[bool, str]:
+    """
+    Guarantee the target volume supports Windows Recycle Bin, is not configured for
+    NukeOnDelete/NoRecycleFiles, and can fit `target` without silent permanent deletion.
+    """
+    import ctypes
+    import ctypes.wintypes as wt
+    import sys
+
+    if sys.platform != "win32":
+        return False, "Отправка в Корзину поддерживается только на Windows."
+
+    anchor = target.anchor
+    if not anchor or not anchor.endswith("\\"):
+        return False, f"Том '{anchor}' не поддерживает Корзину Windows — безвозвратное удаление запрещено."
+
+    DRIVE_FIXED = 3
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetDriveTypeW.argtypes = [wt.LPCWSTR]
+    k32.GetDriveTypeW.restype = wt.UINT
+    drive_type = int(k32.GetDriveTypeW(anchor))
+    if drive_type != DRIVE_FIXED:
+        return False, f"Том {anchor} (тип {drive_type}) не является локальным диском с Корзиной — безвозвратное удаление запрещено."
+
+    try:
+        import winreg
+
+        # 1. Global Explorer policy: NoRecycleFiles
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+            ) as pol_key:
+                no_recycle, _ = winreg.QueryValueEx(pol_key, "NoRecycleFiles")
+                if int(no_recycle) != 0:
+                    return False, "Политика Windows (NoRecycleFiles) отключает Корзину — безвозвратное удаление запрещено."
+        except OSError:
+            pass
+
+        # 2. Per-volume BitBucket settings (NukeOnDelete & MaxCapacity in MB)
+        k32.GetVolumeNameForVolumeMountPointW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
+        k32.GetVolumeNameForVolumeMountPointW.restype = wt.BOOL
+        vol_buf = ctypes.create_unicode_buffer(128)
+        if k32.GetVolumeNameForVolumeMountPointW(anchor, vol_buf, len(vol_buf)):
+            vol_str = vol_buf.value
+            guid = vol_str.split("Volume", 1)[-1].rstrip("\\") if "Volume" in vol_str else ""
+            if guid:
+                try:
+                    with winreg.OpenKey(
+                        winreg.HKEY_CURRENT_USER,
+                        rf"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}",
+                    ) as vol_key:
+                        try:
+                            nuke, _ = winreg.QueryValueEx(vol_key, "NukeOnDelete")
+                            if int(nuke) != 0:
+                                return False, f"Корзина Windows отключена для диска {anchor} (NukeOnDelete=1) — безвозвратное удаление запрещено."
+                        except OSError:
+                            pass
+                        try:
+                            max_cap_mb, _ = winreg.QueryValueEx(vol_key, "MaxCapacity")
+                            cap_bytes = int(max_cap_mb) * 1024 * 1024
+                            if cap_bytes <= 0:
+                                return False, f"Лимит Корзины для диска {anchor} равен 0 МБ — безвозвратное удаление запрещено."
+                            item_bytes = _measure_path_bytes_capped(target, cap_bytes)
+                            if item_bytes > cap_bytes:
+                                return False, f"Объект превышает лимит Корзины для диска {anchor} ({max_cap_mb} МБ) — безвозвратное удаление запрещено."
+                        except OSError:
+                            pass
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+    return True, ""
+
+
 def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
     import ctypes
     import ctypes.wintypes as wt
@@ -299,6 +467,10 @@ def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
 
     if sys.platform != "win32":
         return False, "Отправка в Корзину поддерживается только на Windows."
+
+    safe_ok, safe_err = _verify_recycle_bin_safe_win32(target)
+    if not safe_ok:
+        return False, safe_err
 
     FO_DELETE = 3
     FOF_SILENT = 0x0004
@@ -344,17 +516,12 @@ def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
     )
 )
 async def trash_file(path: str) -> str:
-    raw = (path or "").strip().strip("\"'")
-    if raw:
-        expanded_raw = Path(os.path.expandvars(os.path.expanduser(raw)))
-        if not expanded_raw.is_absolute():
-            expanded_raw = Path.home() / expanded_raw
-        if expanded_raw.is_symlink():
-            return "Отклонено политикой безопасности: удаление символических ссылок/junction через trash_file запрещено."
+    if _has_reparse_component(path):
+        return "Отклонено политикой безопасности: удаление символических ссылок, NTFS-junction или путей через них запрещено."
     target, err = _resolve_safe_path(path)
     if err or target is None:
         return err or "Некорректный путь."
-    if _touches_sensitive_path(str(target)):
+    if _is_protected_mutating_path(target):
         return "Отклонено политикой безопасности: запрещено удалять системные или чувствительные файлы/папки."
     if not target.exists():
         return f"Путь не найден: {target}"

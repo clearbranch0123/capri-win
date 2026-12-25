@@ -1161,6 +1161,8 @@ _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "run_shell",
     "kill_process",
     "write_file",
+    "move_file",
+    "create_zip_archive",
     "trash_file",
     "schedule_pc_power",
 })

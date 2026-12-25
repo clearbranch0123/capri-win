@@ -302,3 +302,107 @@ async def test_hardening_xml_entity_past_reminder_and_self_move(tmp_path: Path, 
     sub_dir.mkdir(parents=True)
     self_mv = await move_file(str(parent_dir), str(sub_dir))
     assert "внутрь самой себя" in self_mv
+
+
+@pytest.mark.asyncio
+async def test_audit_regression_junctions_utf16_xml_pdf_bomb_watchers_and_session_exclusions(
+    tmp_path: Path, monkeypatch
+):
+    import subprocess
+    import sys
+    import zlib
+    from capri.core.doc_reader import _fallback_extract_pdf_text
+    from capri.tools.fs import create_zip_archive, move_file, trash_file
+
+    # M1 & M2: Real Windows NTFS junction must be blocked by trash_file/move_file and skipped by create_zip_archive
+    if sys.platform == "win32":
+        secret_dir = tmp_path / "secret_target"
+        secret_dir.mkdir()
+        (secret_dir / "secret.txt").write_text("TOP_SECRET", encoding="utf-8")
+
+        work_dir = tmp_path / "work"
+        work_dir.mkdir()
+        (work_dir / "normal.txt").write_text("hello", encoding="utf-8")
+        junc = work_dir / "link_to_secret"
+        subprocess.run(
+            ["cmd.exe", "/c", "mklink", "/J", str(junc), str(secret_dir)],
+            check=True,
+            capture_output=True,
+        )
+
+        called_recycle = []
+        monkeypatch.setattr(
+            "capri.tools.fs._send_to_recycle_bin_win32",
+            lambda p: (called_recycle.append(p) or True, "ok"),
+        )
+        res_trash = await trash_file(str(junc))
+        assert "Отклонено" in res_trash and called_recycle == []
+
+        res_mv = await move_file(str(junc), str(tmp_path / "moved_junc"))
+        assert "Отклонено" in res_mv and secret_dir.exists()
+
+        zip_out = tmp_path / "safe.zip"
+        res_zip = await create_zip_archive(str(work_dir), str(zip_out))
+        assert "ZIP-архив создан" in res_zip
+        with zipfile.ZipFile(zip_out, "r") as zf:
+            names = zf.namelist()
+            assert any("normal.txt" in n for n in names)
+            assert not any("secret.txt" in n for n in names)
+
+        # Clean up junction safely before tmp_path teardown
+        subprocess.run(["cmd.exe", "/c", "rmdir", str(junc)], capture_output=True)
+
+    # M3: UTF-16LE XML and >4KB comment preamble billion-laughs must both be rejected by Expat handler
+    utf16_docx = tmp_path / "utf16_evil.docx"
+    utf16_xml = (
+        '<?xml version="1.0" encoding="utf-16"?>'
+        '<!DOCTYPE lolz [<!ENTITY a "xxxxxxxxxx">]>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'
+    ).encode("utf-16")
+    with zipfile.ZipFile(utf16_docx, "w") as zf:
+        zf.writestr("word/document.xml", utf16_xml)
+    with pytest.raises(ValueError, match="DTD/entity"):
+        extract_document_text(utf16_docx)
+
+    padded_docx = tmp_path / "padded_evil.docx"
+    padding = "<!-- " + ("A" * 5000) + " -->"
+    padded_xml = (
+        f'<?xml version="1.0" encoding="UTF-8"?>{padding}'
+        '<!DOCTYPE lolz [<!ENTITY a "bbbbbbbbbb">]>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'
+    )
+    with zipfile.ZipFile(padded_docx, "w") as zf:
+        zf.writestr("word/document.xml", padded_xml)
+    with pytest.raises(ValueError, match="DTD/entity"):
+        extract_document_text(padded_docx)
+
+    # L6: move_file and create_zip_archive must be excluded from session-level approval bypass in ASK mode
+    ask_pol = ToolPolicyEngine(mode="ask")
+    ask_pol.approve_for_session("move_file", session_id="s1")
+    ask_pol.approve_for_session("create_zip_archive", session_id="s1")
+    assert "move_file" not in ask_pol._session_approved_tools
+    assert "create_zip_archive" not in ask_pol._session_approved_tools
+
+    # L7: Pre-1970 ISO dates on Windows must return None cleanly instead of raising OSError
+    for pre_epoch in ("1970-01-01 00:00", "1960-01-01 00:00", "0001-01-01 00:00"):
+        assert parse_reminder_due_time(pre_epoch) is None
+
+    # L8: Exact process matching ("car" != "cargo") and 0-byte file_ready support
+    reg = EventWatcherRegistry()
+    reg.add("process_exit", "car", label="car")
+    # First poll: "cargo.exe" is running, NOT "car.exe" -> must not mark seen_running=True
+    assert reg.poll_triggered(process_names_fn=lambda: ["cargo.exe"]) == []
+    assert reg.list_all()[0].seen_running is False
+
+    empty_file = tmp_path / "empty.flag"
+    empty_file.write_bytes(b"")
+    reg.add("file_ready", str(empty_file), label="empty.flag")
+    assert reg.poll_triggered() == []  # first observation records last_size=0
+    hits_empty = reg.poll_triggered()  # second observation confirms stable 0-byte file
+    assert len(hits_empty) == 1 and "empty.flag" in hits_empty[0][1]
+
+    # L9: Bounded zlib decompression in PDF fallback rejects >4MB decompressed stream bomb
+    bomb_stream = zlib.compress(b"A" * (5 * 1024 * 1024))
+    bomb_pdf = b"%PDF-1.4\nstream\n" + bomb_stream + b"\nendstream\n%%EOF"
+    with pytest.raises(ValueError, match="4 MB safety cap"):
+        _fallback_extract_pdf_text(bomb_pdf)

@@ -338,11 +338,18 @@ class LivingCompanionController:
         except Exception as exc:
             logger.debug("SMTC probe failed: %s", exc)
 
-        # 3b. Due persistent reminders & background event watchers (always active, independent of proactive cooldown)
+        # 3b. Due persistent reminders & background event watchers (offloaded to worker thread so event loop never blocks)
         try:
+            from ..core.config import get_user_config_dir
             from ..core.organizer import OrganizerStore
 
-            due_items = OrganizerStore().pop_due_reminders(now=ts)
+            expected_db = get_user_config_dir() / "organizer.db"
+            cached_store = getattr(self, "_organizer_store", None)
+            if cached_store is None or cached_store.db_path != expected_db:
+                cached_store = await asyncio.to_thread(OrganizerStore, expected_db)
+                self._organizer_store = cached_store
+
+            due_items = await asyncio.to_thread(cached_store.pop_due_reminders, now=ts)
             for rem in due_items:
                 msg_text = f"⏰ Напоминание: {rem.title}"
                 self._service.broadcast_event(
@@ -361,17 +368,19 @@ class LivingCompanionController:
         try:
             from ..tools.win_controls import event_watchers
 
-            for watcher, summary in event_watchers.poll_triggered():
-                self._service.broadcast_event(
-                    "companion.proactive",
-                    {
-                        "kind": "watcher",
-                        "watcher_id": watcher.id,
-                        "text": f"🔔 {summary}",
-                        "mood": "playful",
-                        "auto_hide_ms": 11000,
-                    },
-                )
+            if event_watchers.list_all():
+                triggered_watchers = await asyncio.to_thread(event_watchers.poll_triggered)
+                for watcher, summary in triggered_watchers:
+                    self._service.broadcast_event(
+                        "companion.proactive",
+                        {
+                            "kind": "watcher",
+                            "watcher_id": watcher.id,
+                            "text": f"🔔 {summary}",
+                            "mood": "playful",
+                            "auto_hide_ms": 11000,
+                        },
+                    )
         except Exception as exc:
             logger.debug("Event watcher poll failed: %s", exc)
 
