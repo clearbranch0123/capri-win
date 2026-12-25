@@ -10,6 +10,15 @@ from .registry import tool
 
 _IO_REPARSE_TAG_SYMLINK = 0xA000000C
 _IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
+_IO_REPARSE_TAG_APPEXECLINK = 0x8000001B
+
+
+def _is_appexec_link(p: Path) -> bool:
+    """Detect Windows Store AppExecLink stubs (cannot be opened/archived as regular files)."""
+    try:
+        return getattr(os.lstat(p), "st_reparse_tag", 0) == _IO_REPARSE_TAG_APPEXECLINK
+    except OSError:
+        return False
 
 
 def _is_reparse_or_symlink(p: Path) -> bool:
@@ -36,25 +45,38 @@ def _is_reparse_or_symlink(p: Path) -> bool:
     return False
 
 
-def _contains_nested_link(root: Path, *, max_entries: int = 25000) -> bool:
-    """Return True if a directory tree contains any nested symlink or NTFS junction/mount point."""
+def _check_nested_tree_safety(root: Path, *, max_entries: int = 25000) -> Optional[str]:
+    """
+    Inspect a directory tree off the event loop before move/trash.
+    Returns an error reason string if the tree contains symlinks/junctions,
+    unreadable subdirectories (fail-closed), or exceeds `max_entries`; None if safe.
+    """
     if not root.is_dir():
-        return False
+        return None
     seen = 0
-    for cur_root, dirs, files in os.walk(root, followlinks=False):
+    walk_errors: list[OSError] = []
+
+    def _on_err(err: OSError) -> None:
+        walk_errors.append(err)
+
+    for cur_root, dirs, files in os.walk(root, followlinks=False, onerror=_on_err):
+        if walk_errors:
+            return f"Отклонено политикой безопасности: нет доступа к вложенному подкаталогу ({walk_errors[0]})."
         for d in dirs:
             seen += 1
             if _is_reparse_or_symlink(Path(cur_root) / d):
-                return True
+                return "Отклонено политикой безопасности: папка содержит символическую ссылку или NTFS-junction."
             if seen >= max_entries:
-                return True  # fail-closed on excessively deep/huge trees
+                return f"Отклонено политикой безопасности: папка содержит более {max_entries} вложенных элементов."
         for fn in files:
             seen += 1
             if _is_reparse_or_symlink(Path(cur_root) / fn):
-                return True
+                return "Отклонено политикой безопасности: папка содержит символическую ссылку или NTFS-junction."
             if seen >= max_entries:
-                return True
-    return False
+                return f"Отклонено политикой безопасности: папка содержит более {max_entries} вложенных элементов."
+    if walk_errors:
+        return f"Отклонено политикой безопасности: нет доступа к вложенному подкаталогу ({walk_errors[0]})."
+    return None
 
 
 def _expand_unnormalized_path(raw_path: str) -> Optional[Path]:
@@ -280,8 +302,10 @@ async def move_file(source: str, destination: str, overwrite: bool = False) -> s
         return "Отклонено политикой безопасности: системные или чувствительные пути запрещены."
     if not src.exists():
         return f"Исходный путь не найден: {src}"
-    if src.is_dir() and _contains_nested_link(src):
-        return "Отклонено политикой безопасности: перемещаемая папка содержит символическую ссылку или NTFS-junction."
+    if src.is_dir():
+        tree_err = await asyncio.to_thread(_check_nested_tree_safety, src)
+        if tree_err:
+            return tree_err
 
     final_dst = (dst / src.name) if (dst.exists() and dst.is_dir()) else dst
     if _is_protected_mutating_path(final_dst):
@@ -352,32 +376,40 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         dst.parent.mkdir(parents=True, exist_ok=True)
         file_count = 0
         total_bytes = 0
-        with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for sp in resolved_sources:
-                if _is_reparse_or_symlink(sp):
-                    continue
-                if sp.is_file():
-                    file_count += 1
-                    total_bytes += sp.stat().st_size
-                    if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
-                        raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
-                    zf.write(sp, arcname=sp.name)
-                elif sp.is_dir():
-                    for root_dir, dirs, files in os.walk(sp, followlinks=False):
-                        dirs[:] = [d for d in dirs if not _is_reparse_or_symlink(Path(root_dir) / d)]
-                        for fn in files:
-                            full = Path(root_dir) / fn
-                            if _is_reparse_or_symlink(full):
-                                continue
-                            resolved_full = full.resolve()
-                            if resolved_full == dst.resolve() or _is_protected_mutating_path(resolved_full):
-                                continue
-                            file_count += 1
-                            total_bytes += full.stat().st_size
-                            if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
-                                raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
-                            rel = Path(sp.name) / full.relative_to(sp)
-                            zf.write(full, arcname=str(rel))
+        try:
+            with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for sp in resolved_sources:
+                    if _is_reparse_or_symlink(sp) or _is_appexec_link(sp):
+                        continue
+                    if sp.is_file():
+                        file_count += 1
+                        total_bytes += sp.stat().st_size
+                        if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
+                            raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
+                        zf.write(sp, arcname=sp.name)
+                    elif sp.is_dir():
+                        for root_dir, dirs, files in os.walk(sp, followlinks=False):
+                            dirs[:] = [d for d in dirs if not _is_reparse_or_symlink(Path(root_dir) / d)]
+                            for fn in files:
+                                full = Path(root_dir) / fn
+                                if _is_reparse_or_symlink(full) or _is_appexec_link(full):
+                                    continue
+                                resolved_full = full.resolve()
+                                if resolved_full == dst.resolve() or _is_protected_mutating_path(resolved_full):
+                                    continue
+                                file_count += 1
+                                total_bytes += full.stat().st_size
+                                if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
+                                    raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
+                                rel = Path(sp.name) / full.relative_to(sp)
+                                zf.write(full, arcname=str(rel))
+        except Exception:
+            if dst.exists():
+                try:
+                    dst.unlink()
+                except OSError:
+                    pass
+            raise
         return file_count, total_bytes
 
     try:
@@ -441,7 +473,7 @@ def _verify_recycle_bin_safe_win32(target: Path) -> tuple[bool, str]:
         if drive_type != DRIVE_FIXED:
             return False, f"Том {mount_root} (тип {drive_type}) не является локальным диском с Корзиной — безвозвратное удаление запрещено."
 
-        # 1. Global Explorer policy: NoRecycleFiles (check both HKCU and HKLM)
+        # 1. Global Explorer policy: NoRecycleFiles (check both HKCU and HKLM; absent key/value is normal, other errors fail-closed)
         for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
             try:
                 with winreg.OpenKey(
@@ -453,8 +485,8 @@ def _verify_recycle_bin_safe_win32(target: Path) -> tuple[bool, str]:
                         return False, "Политика Windows (NoRecycleFiles) отключает Корзину — безвозвратное удаление запрещено."
             except FileNotFoundError:
                 pass
-            except OSError:
-                pass
+            except (OSError, ValueError, TypeError) as pol_err:
+                return False, f"Не удалось проверить политику Корзины Windows ({pol_err}) — безвозвратное удаление запрещено."
 
         # 2. Per-volume BitBucket settings (strictly fail-closed if volume GUID or settings cannot be verified)
         k32.GetVolumeNameForVolumeMountPointW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
@@ -557,8 +589,10 @@ async def trash_file(path: str) -> str:
         return f"Путь не найден: {target}"
     if target == Path(target.anchor) or target == Path.home().resolve():
         return "Отклонено политикой безопасности: нельзя удалить корень диска или домашнюю папку."
-    if target.is_dir() and _contains_nested_link(target):
-        return "Отклонено политикой безопасности: папка содержит символическую ссылку или NTFS-junction."
+    if target.is_dir():
+        tree_err = await asyncio.to_thread(_check_nested_tree_safety, target)
+        if tree_err:
+            return tree_err
 
     ok, msg = await asyncio.to_thread(_send_to_recycle_bin_win32, target)
     return msg

@@ -79,7 +79,10 @@ def parse_reminder_due_time(when: str, *, now: Optional[float] = None) -> Option
     if not raw:
         return None
     ts_now = time.time() if now is None else float(now)
-    dt_now = datetime.fromtimestamp(ts_now)
+    try:
+        dt_now = datetime.fromtimestamp(ts_now)
+    except (ValueError, OSError, OverflowError):
+        return None
     low = raw.lower()
 
     # 1. Explicit ISO date-time

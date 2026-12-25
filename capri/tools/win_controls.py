@@ -50,6 +50,7 @@ def _get_brightness_sync() -> tuple[bool, str]:
             ],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=5,
             creationflags=_NO_WINDOW,
         )
@@ -76,6 +77,7 @@ def _set_brightness_sync(level: int) -> tuple[bool, str]:
             ],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=5,
             creationflags=_NO_WINDOW,
         )
@@ -303,6 +305,7 @@ async def schedule_pc_power(action: str, minutes: int = 30) -> str:
             ["shutdown.exe", "/s", "/t", str(secs)],
             capture_output=True,
             text=True,
+            errors="replace",
             creationflags=_NO_WINDOW,
         )
         if res.returncode != 0:
@@ -316,6 +319,7 @@ async def schedule_pc_power(action: str, minutes: int = 30) -> str:
             ["shutdown.exe", "/r", "/t", str(secs)],
             capture_output=True,
             text=True,
+            errors="replace",
             creationflags=_NO_WINDOW,
         )
         if res.returncode != 0:
@@ -489,6 +493,7 @@ def _get_running_process_names(override_fn=None) -> set[str]:
             ["tasklist.exe", "/FO", "CSV", "/NH"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=4,
             creationflags=_NO_WINDOW,
         )
