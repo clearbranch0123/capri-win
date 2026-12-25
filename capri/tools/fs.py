@@ -197,6 +197,8 @@ async def move_file(source: str, destination: str, overwrite: bool = False) -> s
     final_dst = (dst / src.name) if (dst.exists() and dst.is_dir()) else dst
     if final_dst == src:
         return f"Исходный и целевой пути совпадают: {src}"
+    if src.is_dir() and final_dst.is_relative_to(src):
+        return f"Нельзя переместить папку внутрь самой себя: {src} -> {final_dst}"
     if final_dst.exists() and not overwrite:
         return f"Цель уже существует: {final_dst}. Укажи overwrite=true для перезаписи."
 
@@ -257,6 +259,8 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         total_bytes = 0
         with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for sp in resolved_sources:
+                if sp.is_symlink():
+                    continue
                 if sp.is_file():
                     file_count += 1
                     total_bytes += sp.stat().st_size
@@ -264,9 +268,12 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
                         raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
                     zf.write(sp, arcname=sp.name)
                 elif sp.is_dir():
-                    for root_dir, _dirs, files in os.walk(sp):
+                    for root_dir, dirs, files in os.walk(sp, followlinks=False):
+                        dirs[:] = [d for d in dirs if not (Path(root_dir) / d).is_symlink()]
                         for fn in files:
                             full = Path(root_dir) / fn
+                            if full.is_symlink():
+                                continue
                             if full.resolve() == dst.resolve() or _touches_sensitive_path(str(full)):
                                 continue
                             file_count += 1
@@ -315,10 +322,12 @@ def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
     shell32.SHFileOperationW.argtypes = [ctypes.POINTER(SHFILEOPSTRUCTW)]
     shell32.SHFileOperationW.restype = ctypes.c_int
 
+    clean_str = str(target).rstrip("\\/")
+    p_from_buf = ctypes.create_unicode_buffer(clean_str + "\0\0")
     op = SHFILEOPSTRUCTW()
     op.hwnd = None
     op.wFunc = FO_DELETE
-    op.pFrom = str(target) + "\0\0"
+    op.pFrom = ctypes.cast(p_from_buf, wt.LPCWSTR)
     op.pTo = None
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
 
@@ -335,6 +344,13 @@ def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
     )
 )
 async def trash_file(path: str) -> str:
+    raw = (path or "").strip().strip("\"'")
+    if raw:
+        expanded_raw = Path(os.path.expandvars(os.path.expanduser(raw)))
+        if not expanded_raw.is_absolute():
+            expanded_raw = Path.home() / expanded_raw
+        if expanded_raw.is_symlink():
+            return "Отклонено политикой безопасности: удаление символических ссылок/junction через trash_file запрещено."
     target, err = _resolve_safe_path(path)
     if err or target is None:
         return err or "Некорректный путь."

@@ -82,9 +82,10 @@ RU_EMBODIMENT_AND_TOOLS = (
     "Просьбы по позам/движению выполняй сразу ими, без `run_bash`. Не спамь прыжками в `FOCUS`/`QUIET`.\n"
     "- `<situational_context>` — только фон (окно, музыка, позиция). На приветствия и болтовню НЕ приписывай задачи по заголовку окна.\n"
     "- Предпочитай нативные инструменты перед `run_bash` (в обычной болтовне инструменты не вызывай; теги `<tool_call>` текстом не пиши):\n"
-    "  система/окна (`get_system_status`, `list_top_processes`, `list_windows`, `focus_window`, `window_action`, `open_app`, `close_app`), "
-    "файлы (`read_file`, `list_directory`, `find_files`, `write_file`), звук/экран (`set_volume`, `get_volume`, `media_control`, `look_at_screen`, `read_screen`, `take_screenshot`), "
-    "веб/таймеры (`web_search`, `fetch_web_page`, `get_weather`, `set_timer`, `add_work_item`)."
+    "  система/окна (`get_system_status`, `list_top_processes`, `list_windows`, `focus_window`, `window_action`, `open_app`, `close_app`, `get_brightness`, `set_brightness`, `schedule_pc_power`), "
+    "файлы/документы (`read_file`, `read_document` для `.pdf/.docx/.xlsx`, `list_directory`, `find_files`, `write_file`, `move_file`, `create_zip_archive`, `trash_file` в Корзину), "
+    "звук/экран/буфер (`set_volume`, `get_volume`, `list_audio_outputs`, `set_audio_output`, `media_control`, `read_clipboard`, `write_clipboard`, `look_at_screen`, `read_screen`, `take_screenshot`), "
+    "органайзер/веб (`add_reminder`, `list_reminders`, `add_note`, `list_notes`, `complete_todo`, `watch_event`, `set_timer`, `add_work_item`, `web_search`, `fetch_web_page`, `get_weather`)."
 )
 
 RU_APPRAISAL_TEMPLATE = (
@@ -166,9 +167,10 @@ EN_EMBODIMENT_AND_TOOLS = (
     "Use them directly for pose/movement requests, never `run_bash`. Don't spam movement in `FOCUS`/`QUIET`.\n"
     "- `<situational_context>` is passive background (active window, music, position). On greetings or casual chat, NEVER assume or invent a task from a window title.\n"
     "- Prefer native tools over `run_bash` (don't call tools during casual chat; never write `<tool_call>` as text):\n"
-    "  system/windows (`get_system_status`, `list_top_processes`, `list_windows`, `focus_window`, `window_action`, `open_app`, `close_app`), "
-    "files (`read_file`, `list_directory`, `find_files`, `write_file`), audio/screen (`set_volume`, `get_volume`, `media_control`, `look_at_screen`, `read_screen`, `take_screenshot`), "
-    "web/timers (`web_search`, `fetch_web_page`, `get_weather`, `set_timer`, `add_work_item`)."
+    "  system/windows (`get_system_status`, `list_top_processes`, `list_windows`, `focus_window`, `window_action`, `open_app`, `close_app`, `get_brightness`, `set_brightness`, `schedule_pc_power`), "
+    "files/docs (`read_file`, `read_document` for `.pdf/.docx/.xlsx`, `list_directory`, `find_files`, `write_file`, `move_file`, `create_zip_archive`, `trash_file` to Recycle Bin), "
+    "audio/screen/clipboard (`set_volume`, `get_volume`, `list_audio_outputs`, `set_audio_output`, `media_control`, `read_clipboard`, `write_clipboard`, `look_at_screen`, `read_screen`, `take_screenshot`), "
+    "organizer/web (`add_reminder`, `list_reminders`, `add_note`, `list_notes`, `complete_todo`, `watch_event`, `set_timer`, `add_work_item`, `web_search`, `fetch_web_page`, `get_weather`)."
 )
 
 EN_APPRAISAL_TEMPLATE = (

@@ -37,7 +37,17 @@ async def add_reminder(title: str, when: str, recurrence: str = "none") -> str:
             f"Не удалось разобрать время '{when}'. "
             "Примеры: '15m', '2h', 'через 20 минут', '18:30', 'завтра 09:00', '2026-12-26 10:00'."
         )
+    import time as _time
+    from ..core.organizer import _advance_recurrence
+
+    now_ts = _time.time()
     rec = normalize_recurrence(recurrence)
+    if due_ts <= now_ts:
+        if rec == "none":
+            return "Указанное время уже в прошлом — укажи будущее время для однократного напоминания."
+        advanced = _advance_recurrence(due_ts, rec, now_ts)
+        if advanced is not None:
+            due_ts = advanced
     item = _get_store().add_reminder(clean_title, due_ts, recurrence=rec)
     due_str = datetime.fromtimestamp(item.due_at).strftime("%Y-%m-%d %H:%M")
     rec_part = f", повтор: {item.recurrence}" if item.recurrence != "none" else ""

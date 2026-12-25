@@ -251,7 +251,12 @@ def _trigger_windows_sleep() -> None:
         _SLEEP_TIMER_DUE = 0.0
     if sys.platform == "win32":
         try:
-            ctypes.WinDLL("powrprof", use_last_error=True).SetSuspendState(False, False, False)
+            import ctypes.wintypes as wt
+
+            powrprof = ctypes.WinDLL("powrprof", use_last_error=True)
+            powrprof.SetSuspendState.argtypes = [wt.BOOLEAN, wt.BOOLEAN, wt.BOOLEAN]
+            powrprof.SetSuspendState.restype = wt.BOOLEAN
+            powrprof.SetSuspendState(0, 0, 0)
         except Exception as e:
             logger.error("Failed to enter Windows sleep: %s", e)
 
@@ -494,12 +499,18 @@ event_watchers = EventWatcherRegistry()
 )
 async def watch_event(kind: str, target: str = "", label: str = "") -> str:
     clean_kind = (kind or "").strip().lower()
-    if clean_kind in ("download_complete", "file_ready") and target.strip():
-        unsafe, reason = is_unsafe_windows_fs_path(target)
-        if unsafe:
-            return f"Отклонено политикой безопасности: {reason}"
-        if _touches_sensitive_path(os.path.expandvars(os.path.expanduser(target))):
-            return "Отклонено политикой безопасности: системные/чувствительные пути нельзя отслеживать."
+    if clean_kind in ("download_complete", "file_ready"):
+        raw_t = target.strip() or (str(Path.home() / "Downloads") if clean_kind == "download_complete" else "")
+        if raw_t:
+            unsafe, reason = is_unsafe_windows_fs_path(raw_t)
+            if unsafe:
+                return f"Отклонено политикой безопасности: {reason}"
+            expanded = Path(os.path.expandvars(os.path.expanduser(raw_t)))
+            if not expanded.is_absolute():
+                expanded = Path.home() / expanded
+            resolved_str = str(expanded.resolve())
+            if _touches_sensitive_path(raw_t) or _touches_sensitive_path(resolved_str):
+                return "Отклонено политикой безопасности: системные/чувствительные пути нельзя отслеживать."
     try:
         w = event_watchers.add(clean_kind, target, label=label)
         return f"Наблюдатель запущен [{w.id}] ({w.kind}): {w.label}. Сообщу, как только завершится."

@@ -31,6 +31,9 @@ def _safe_zip_read(zf: zipfile.ZipFile, member_name: str) -> bytes:
     data = zf.read(member_name)
     if len(data) > MAX_ARCHIVE_MEMBER_BYTES:
         raise ValueError(f"Decompressed '{member_name}' exceeds safety limit")
+    upper_head = data[:4096].upper()
+    if b"<!DOCTYPE" in upper_head or b"<!ENTITY" in upper_head:
+        raise ValueError(f"Rejected unsafe XML DTD/entity declaration in '{member_name}'")
     return data
 
 

@@ -9,6 +9,7 @@ Reminders survive reboots and support one-shot and recurring schedules
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import sqlite3
@@ -18,7 +19,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 from .config import get_user_config_dir
 
@@ -175,12 +176,20 @@ class OrganizerStore:
             return self._explicit_db_path
         return get_user_config_dir() / "organizer.db"
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         path = self.db_path
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(path), timeout=5.0)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._lock, self._connect() as conn:

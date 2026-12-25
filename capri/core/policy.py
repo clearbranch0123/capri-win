@@ -61,7 +61,6 @@ READ_ONLY_TOOLS: frozenset[str] = frozenset({
     "list_timers",
     "list_reminders",
     "list_notes",
-    "read_clipboard",
     "read_document",
     "get_brightness",
     "list_audio_outputs",
@@ -108,6 +107,7 @@ OS_MUTATING_TOOLS: frozenset[str] = frozenset({
     "media_control",
     "set_volume",
     "window_action",
+    "read_clipboard",
     "write_clipboard",
     "set_brightness",
     "set_audio_output",
@@ -1400,6 +1400,18 @@ class ToolPolicyEngine:
                 "Запланированное выключение, перезагрузка или сон ПК всегда требуют явного подтверждения.",
                 summary,
             )
+
+        if tool_name == "watch_event":
+            w_kind = str(args.get("kind", "") or "").strip().lower()
+            w_target = str(args.get("target", "") or "").strip()
+            if w_kind in ("download_complete", "file_ready") and w_target:
+                unsafe_p, unsafe_reason = is_unsafe_windows_fs_path(w_target)
+                if unsafe_p:
+                    return PolicyDecision("deny", "forbidden", unsafe_reason, summary)
+                if _touches_sensitive_path(w_target):
+                    if self.mode == "safe":
+                        return PolicyDecision("deny", "destructive", "Наблюдение за чувствительным путём запрещено в режиме SAFE.", summary)
+                    return PolicyDecision("ask", "destructive", "Наблюдение за чувствительным путём требует подтверждения.", summary)
 
         if tool_name == "kill_process":
             if self.mode == "safe":

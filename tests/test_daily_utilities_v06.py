@@ -224,8 +224,17 @@ def test_policy_engine_gates_v06_daily_utility_tools():
     trusted_pol = ToolPolicyEngine(mode="trusted")
 
     # Read-only utilities allowed in all modes (except sensitive paths in read_document)
-    for t in ("list_reminders", "list_notes", "read_clipboard", "get_brightness", "list_audio_outputs", "list_watchers"):
+    for t in ("list_reminders", "list_notes", "get_brightness", "list_audio_outputs", "list_watchers"):
         assert safe_pol.evaluate(t, {}).action == "allow"
+
+    # Clipboard reads are protected against silent prompt-injection exfiltration in SAFE/ASK, seamless in TRUSTED
+    assert safe_pol.evaluate("read_clipboard", {}).action == "deny"
+    assert ask_pol.evaluate("read_clipboard", {}).action == "ask"
+    assert trusted_pol.evaluate("read_clipboard", {}).action == "allow"
+
+    # watch_event rejects sensitive paths in SAFE and prompts in ASK/TRUSTED
+    assert safe_pol.evaluate("watch_event", {"kind": "file_ready", "target": r"C:\Users\demo\.env"}).action == "deny"
+    assert trusted_pol.evaluate("watch_event", {"kind": "file_ready", "target": r"C:\Users\demo\.env"}).action == "ask"
 
     assert safe_pol.evaluate("read_document", {"path": r"C:\Users\demo\Documents\report.pdf"}).action == "allow"
     assert safe_pol.evaluate("read_document", {"path": r"C:\Users\demo\.env"}).action == "deny"
@@ -264,3 +273,32 @@ def test_start_menu_lnk_ranking_skips_uninstallers(tmp_path: Path, monkeypatch):
 
     found = _resolve_windows_app_target("mytool")
     assert found == real_lnk
+
+
+@pytest.mark.asyncio
+async def test_hardening_xml_entity_past_reminder_and_self_move(tmp_path: Path, monkeypatch):
+    from capri.tools.fs import move_file
+    from capri.tools.organizer import add_reminder
+
+    monkeypatch.setenv("CAPRI_CONFIG_DIR", str(tmp_path / "cfg"))
+
+    # 1. XML DTD/ENTITY bomb rejected inside .docx
+    evil_docx = tmp_path / "evil.docx"
+    with zipfile.ZipFile(evil_docx, "w") as zf:
+        zf.writestr(
+            "word/document.xml",
+            '<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol">]><root>&lol;</root>',
+        )
+    with pytest.raises(ValueError, match="DTD/entity"):
+        extract_document_text(evil_docx)
+
+    # 2. Explicit past one-shot reminder rejected
+    past_res = await add_reminder("Старый год", "2020-01-01 10:00", recurrence="none")
+    assert "в прошлом" in past_res
+
+    # 3. Moving a directory into itself is rejected cleanly
+    parent_dir = tmp_path / "project"
+    sub_dir = parent_dir / "nested"
+    sub_dir.mkdir(parents=True)
+    self_mv = await move_file(str(parent_dir), str(sub_dir))
+    assert "внутрь самой себя" in self_mv
