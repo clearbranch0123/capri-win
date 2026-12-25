@@ -402,13 +402,16 @@ class EventWatcherRegistry:
             return 0
 
     def poll_triggered(self, *, process_names_fn=None) -> list[tuple[BackgroundWatcher, str]]:
-        """Evaluate all active watchers; remove and return any that triggered."""
-        triggered: list[tuple[BackgroundWatcher, str]] = []
+        """Evaluate all active watchers; atomically confirm & remove any that triggered."""
         with self._lock:
             items = list(self._watchers.values())
+            needs_procs = any(w.kind == "process_exit" for w in items)
 
-        running_procs: Optional[set[str]] = None
+        running_procs: Optional[set[str]] = (
+            _get_running_process_names(process_names_fn) if needs_procs else None
+        )
 
+        candidates: list[tuple[BackgroundWatcher, str]] = []
         for w in items:
             if w.kind == "file_ready":
                 p = Path(os.path.expandvars(os.path.expanduser(w.target)))
@@ -417,13 +420,17 @@ class EventWatcherRegistry:
                         sz = p.stat().st_size
                     except OSError:
                         continue
-                    if w.last_size >= 0 and sz == w.last_size:
-                        w.stable_ticks += 1
-                    else:
-                        w.last_size = sz
-                        w.stable_ticks = 0
-                    if w.stable_ticks >= 1:
-                        triggered.append((w, f"Файл готов: {p.name} ({sz / 1024:.1f} KB)"))
+                    with self._lock:
+                        if w.id not in self._watchers:
+                            continue
+                        if w.last_size >= 0 and sz == w.last_size:
+                            w.stable_ticks += 1
+                        else:
+                            w.last_size = sz
+                            w.stable_ticks = 0
+                        ready = w.stable_ticks >= 1
+                    if ready:
+                        candidates.append((w, f"Файл готов: {p.name} ({sz / 1024:.1f} KB)"))
 
             elif w.kind == "download_complete":
                 p = Path(os.path.expandvars(os.path.expanduser(w.target)))
@@ -446,23 +453,30 @@ class EventWatcherRegistry:
                 ]
                 if new_completed and not has_temp:
                     names = ", ".join(new_completed[:3])
-                    triggered.append((w, f"Загрузка завершена: {names}"))
+                    candidates.append((w, f"Загрузка завершена: {names}"))
 
-            elif w.kind == "process_exit":
-                if running_procs is None:
-                    running_procs = _get_running_process_names(process_names_fn)
+            elif w.kind == "process_exit" and running_procs is not None:
                 needle = w.target.lower().removesuffix(".exe")
                 alive = needle in running_procs
-                if alive:
-                    w.seen_running = True
-                elif w.seen_running or (time.time() - w.created_at) >= 5.0:
-                    triggered.append((w, f"Процесс завершился: {w.label}"))
+                with self._lock:
+                    if w.id not in self._watchers:
+                        continue
+                    if alive:
+                        w.seen_running = True
+                        exited = False
+                    else:
+                        exited = w.seen_running or (time.time() - w.created_at) >= 5.0
+                if exited:
+                    candidates.append((w, f"Процесс завершился: {w.label}"))
 
-        if triggered:
+        confirmed: list[tuple[BackgroundWatcher, str]] = []
+        if candidates:
             with self._lock:
-                for w, _ in triggered:
-                    self._watchers.pop(w.id, None)
-        return triggered
+                for w, msg in candidates:
+                    if w.id in self._watchers:
+                        self._watchers.pop(w.id, None)
+                        confirmed.append((w, msg))
+        return confirmed
 
 
 def _get_running_process_names(override_fn=None) -> set[str]:

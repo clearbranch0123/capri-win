@@ -8,11 +8,12 @@ from typing import Optional
 from ..core.policy import _is_sensitive_write_target, _touches_sensitive_path, is_unsafe_windows_fs_path
 from .registry import tool
 
-_FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+_IO_REPARSE_TAG_SYMLINK = 0xA000000C
+_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
 
 
 def _is_reparse_or_symlink(p: Path) -> bool:
-    """Detect symlinks, NTFS directory junctions, and Windows reparse points without following them."""
+    """Detect symlinks and NTFS directory junctions/mount points without false-positiving on OneDrive/AppExecLink."""
     try:
         if p.is_symlink():
             return True
@@ -27,11 +28,32 @@ def _is_reparse_or_symlink(p: Path) -> bool:
             pass
     try:
         st = os.lstat(p)
-        attrs = getattr(st, "st_file_attributes", 0)
-        if attrs & _FILE_ATTRIBUTE_REPARSE_POINT:
+        tag = getattr(st, "st_reparse_tag", 0)
+        if tag in (_IO_REPARSE_TAG_SYMLINK, _IO_REPARSE_TAG_MOUNT_POINT):
             return True
     except OSError:
         pass
+    return False
+
+
+def _contains_nested_link(root: Path, *, max_entries: int = 25000) -> bool:
+    """Return True if a directory tree contains any nested symlink or NTFS junction/mount point."""
+    if not root.is_dir():
+        return False
+    seen = 0
+    for cur_root, dirs, files in os.walk(root, followlinks=False):
+        for d in dirs:
+            seen += 1
+            if _is_reparse_or_symlink(Path(cur_root) / d):
+                return True
+            if seen >= max_entries:
+                return True  # fail-closed on excessively deep/huge trees
+        for fn in files:
+            seen += 1
+            if _is_reparse_or_symlink(Path(cur_root) / fn):
+                return True
+            if seen >= max_entries:
+                return True
     return False
 
 
@@ -258,6 +280,8 @@ async def move_file(source: str, destination: str, overwrite: bool = False) -> s
         return "Отклонено политикой безопасности: системные или чувствительные пути запрещены."
     if not src.exists():
         return f"Исходный путь не найден: {src}"
+    if src.is_dir() and _contains_nested_link(src):
+        return "Отклонено политикой безопасности: перемещаемая папка содержит символическую ссылку или NTFS-junction."
 
     final_dst = (dst / src.name) if (dst.exists() and dst.is_dir()) else dst
     if _is_protected_mutating_path(final_dst):
@@ -386,8 +410,9 @@ def _measure_path_bytes_capped(target: Path, limit_bytes: int) -> int:
 
 def _verify_recycle_bin_safe_win32(target: Path) -> tuple[bool, str]:
     """
-    Guarantee the target volume supports Windows Recycle Bin, is not configured for
-    NukeOnDelete/NoRecycleFiles, and can fit `target` without silent permanent deletion.
+    Fail-closed verification that the real target volume (via GetVolumePathNameW)
+    supports Windows Recycle Bin, is not blocked by HKCU/HKLM NoRecycleFiles or
+    BitBucket NukeOnDelete, and has enough MaxCapacity to fit `target`.
     """
     import ctypes
     import ctypes.wintypes as wt
@@ -396,68 +421,73 @@ def _verify_recycle_bin_safe_win32(target: Path) -> tuple[bool, str]:
     if sys.platform != "win32":
         return False, "Отправка в Корзину поддерживается только на Windows."
 
-    anchor = target.anchor
-    if not anchor or not anchor.endswith("\\"):
-        return False, f"Том '{anchor}' не поддерживает Корзину Windows — безвозвратное удаление запрещено."
-
-    DRIVE_FIXED = 3
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.GetDriveTypeW.argtypes = [wt.LPCWSTR]
-    k32.GetDriveTypeW.restype = wt.UINT
-    drive_type = int(k32.GetDriveTypeW(anchor))
-    if drive_type != DRIVE_FIXED:
-        return False, f"Том {anchor} (тип {drive_type}) не является локальным диском с Корзиной — безвозвратное удаление запрещено."
-
     try:
         import winreg
 
-        # 1. Global Explorer policy: NoRecycleFiles
-        try:
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
-            ) as pol_key:
-                no_recycle, _ = winreg.QueryValueEx(pol_key, "NoRecycleFiles")
-                if int(no_recycle) != 0:
-                    return False, "Политика Windows (NoRecycleFiles) отключает Корзину — безвозвратное удаление запрещено."
-        except OSError:
-            pass
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetVolumePathNameW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
+        k32.GetVolumePathNameW.restype = wt.BOOL
+        mount_buf = ctypes.create_unicode_buffer(512)
+        if not k32.GetVolumePathNameW(str(target), mount_buf, len(mount_buf)) or not mount_buf.value:
+            return False, "Не удалось определить том Windows (GetVolumePathNameW) — безвозвратное удаление запрещено."
+        mount_root = mount_buf.value
+        if not mount_root.endswith("\\"):
+            mount_root += "\\"
 
-        # 2. Per-volume BitBucket settings (NukeOnDelete & MaxCapacity in MB)
+        DRIVE_FIXED = 3
+        k32.GetDriveTypeW.argtypes = [wt.LPCWSTR]
+        k32.GetDriveTypeW.restype = wt.UINT
+        drive_type = int(k32.GetDriveTypeW(mount_root))
+        if drive_type != DRIVE_FIXED:
+            return False, f"Том {mount_root} (тип {drive_type}) не является локальным диском с Корзиной — безвозвратное удаление запрещено."
+
+        # 1. Global Explorer policy: NoRecycleFiles (check both HKCU and HKLM)
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(
+                    hive,
+                    r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                ) as pol_key:
+                    no_recycle, _ = winreg.QueryValueEx(pol_key, "NoRecycleFiles")
+                    if int(no_recycle) != 0:
+                        return False, "Политика Windows (NoRecycleFiles) отключает Корзину — безвозвратное удаление запрещено."
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+        # 2. Per-volume BitBucket settings (strictly fail-closed if volume GUID or settings cannot be verified)
         k32.GetVolumeNameForVolumeMountPointW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
         k32.GetVolumeNameForVolumeMountPointW.restype = wt.BOOL
         vol_buf = ctypes.create_unicode_buffer(128)
-        if k32.GetVolumeNameForVolumeMountPointW(anchor, vol_buf, len(vol_buf)):
-            vol_str = vol_buf.value
-            guid = vol_str.split("Volume", 1)[-1].rstrip("\\") if "Volume" in vol_str else ""
-            if guid:
-                try:
-                    with winreg.OpenKey(
-                        winreg.HKEY_CURRENT_USER,
-                        rf"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}",
-                    ) as vol_key:
-                        try:
-                            nuke, _ = winreg.QueryValueEx(vol_key, "NukeOnDelete")
-                            if int(nuke) != 0:
-                                return False, f"Корзина Windows отключена для диска {anchor} (NukeOnDelete=1) — безвозвратное удаление запрещено."
-                        except OSError:
-                            pass
-                        try:
-                            max_cap_mb, _ = winreg.QueryValueEx(vol_key, "MaxCapacity")
-                            cap_bytes = int(max_cap_mb) * 1024 * 1024
-                            if cap_bytes <= 0:
-                                return False, f"Лимит Корзины для диска {anchor} равен 0 МБ — безвозвратное удаление запрещено."
-                            item_bytes = _measure_path_bytes_capped(target, cap_bytes)
-                            if item_bytes > cap_bytes:
-                                return False, f"Объект превышает лимит Корзины для диска {anchor} ({max_cap_mb} МБ) — безвозвратное удаление запрещено."
-                        except OSError:
-                            pass
-                except OSError:
-                    pass
-    except Exception:
-        pass
+        if not k32.GetVolumeNameForVolumeMountPointW(mount_root, vol_buf, len(vol_buf)):
+            return False, f"Не удалось получить GUID тома {mount_root} — безвозвратное удаление запрещено."
+        vol_str = vol_buf.value
+        guid = vol_str.split("Volume", 1)[-1].rstrip("\\") if "Volume" in vol_str else ""
+        if not guid:
+            return False, f"Не удалось разобрать GUID тома {mount_root} — безвозвратное удаление запрещено."
 
-    return True, ""
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                rf"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}",
+            ) as vol_key:
+                nuke, _ = winreg.QueryValueEx(vol_key, "NukeOnDelete")
+                if int(nuke) != 0:
+                    return False, f"Корзина Windows отключена для тома {mount_root} (NukeOnDelete=1) — безвозвратное удаление запрещено."
+                max_cap_mb, _ = winreg.QueryValueEx(vol_key, "MaxCapacity")
+                cap_bytes = int(max_cap_mb) * 1024 * 1024
+                if cap_bytes <= 0:
+                    return False, f"Лимит Корзины для тома {mount_root} равен 0 МБ — безвозвратное удаление запрещено."
+                item_bytes = _measure_path_bytes_capped(target, cap_bytes)
+                if item_bytes > cap_bytes:
+                    return False, f"Объект превышает лимит Корзины для тома {mount_root} ({max_cap_mb} МБ) — безвозвратное удаление запрещено."
+        except (OSError, ValueError, TypeError) as reg_err:
+            return False, f"Не удалось подтвердить настройки Корзины Windows для тома {mount_root} ({reg_err}) — безвозвратное удаление запрещено."
+
+        return True, ""
+    except Exception as exc:
+        return False, f"Ошибка проверки безопасности Корзины Windows ({exc}) — безвозвратное удаление запрещено."
 
 
 def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
@@ -527,6 +557,8 @@ async def trash_file(path: str) -> str:
         return f"Путь не найден: {target}"
     if target == Path(target.anchor) or target == Path.home().resolve():
         return "Отклонено политикой безопасности: нельзя удалить корень диска или домашнюю папку."
+    if target.is_dir() and _contains_nested_link(target):
+        return "Отклонено политикой безопасности: папка содержит символическую ссылку или NTFS-junction."
 
     ok, msg = await asyncio.to_thread(_send_to_recycle_bin_win32, target)
     return msg

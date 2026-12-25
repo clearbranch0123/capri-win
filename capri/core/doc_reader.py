@@ -158,11 +158,10 @@ def _fallback_extract_pdf_text(data: bytes) -> str:
             dobj = zlib.decompressobj()
             decompressed = dobj.decompress(raw_stream, MAX_PDF_STREAM_BYTES)
             if not dobj.eof:
-                raise ValueError("PDF FlateDecode stream exceeds 4 MB safety cap")
+                # Skip oversized binary/image/bomb stream cleanly instead of aborting the whole PDF
+                continue
             total_decompressed += len(decompressed)
             candidates.append(decompressed)
-        except ValueError:
-            raise
         except Exception:
             candidates.append(raw_stream[:MAX_PDF_STREAM_BYTES])
 

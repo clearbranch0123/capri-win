@@ -338,8 +338,15 @@ async def test_audit_regression_junctions_utf16_xml_pdf_bomb_watchers_and_sessio
         res_trash = await trash_file(str(junc))
         assert "Отклонено" in res_trash and called_recycle == []
 
+        # Nested junction inside a folder must also block both trash_file(work_dir) and move_file(work_dir, ...)
+        res_trash_parent = await trash_file(str(work_dir))
+        assert "Отклонено" in res_trash_parent and called_recycle == []
+
         res_mv = await move_file(str(junc), str(tmp_path / "moved_junc"))
         assert "Отклонено" in res_mv and secret_dir.exists()
+
+        res_mv_parent = await move_file(str(work_dir), str(tmp_path / "moved_work_dir"))
+        assert "Отклонено" in res_mv_parent and work_dir.exists() and not (tmp_path / "moved_work_dir").exists()
 
         zip_out = tmp_path / "safe.zip"
         res_zip = await create_zip_archive(str(work_dir), str(zip_out))
@@ -351,6 +358,23 @@ async def test_audit_regression_junctions_utf16_xml_pdf_bomb_watchers_and_sessio
 
         # Clean up junction safely before tmp_path teardown
         subprocess.run(["cmd.exe", "/c", "rmdir", str(junc)], capture_output=True)
+
+        # M5: _verify_recycle_bin_safe_win32 must fail-closed if BitBucket registry cannot be read
+        import winreg
+        from capri.tools.fs import _verify_recycle_bin_safe_win32
+
+        sample_f = tmp_path / "rb_check.txt"
+        sample_f.write_text("hi", encoding="utf-8")
+        orig_open_key = winreg.OpenKey
+
+        def _fail_bitbucket(hive, sub_key, *a, **kw):
+            if "BitBucket" in str(sub_key):
+                raise FileNotFoundError("BitBucket volume key missing")
+            return orig_open_key(hive, sub_key, *a, **kw)
+
+        monkeypatch.setattr(winreg, "OpenKey", _fail_bitbucket)
+        rb_ok, rb_err = _verify_recycle_bin_safe_win32(sample_f)
+        assert rb_ok is False and "безвозвратное удаление запрещено" in rb_err
 
     # M3: UTF-16LE XML and >4KB comment preamble billion-laughs must both be rejected by Expat handler
     utf16_docx = tmp_path / "utf16_evil.docx"
@@ -401,8 +425,12 @@ async def test_audit_regression_junctions_utf16_xml_pdf_bomb_watchers_and_sessio
     hits_empty = reg.poll_triggered()  # second observation confirms stable 0-byte file
     assert len(hits_empty) == 1 and "empty.flag" in hits_empty[0][1]
 
-    # L9: Bounded zlib decompression in PDF fallback rejects >4MB decompressed stream bomb
+    # L9/L3: Oversized >4MB FlateDecode stream is safely skipped without aborting extraction of remaining PDF text
     bomb_stream = zlib.compress(b"A" * (5 * 1024 * 1024))
-    bomb_pdf = b"%PDF-1.4\nstream\n" + bomb_stream + b"\nendstream\n%%EOF"
-    with pytest.raises(ValueError, match="4 MB safety cap"):
-        _fallback_extract_pdf_text(bomb_pdf)
+    ok_stream = zlib.compress(b"BT /F1 12 Tf (After Big Stream) Tj ET")
+    bomb_pdf = (
+        b"%PDF-1.4\nstream\n" + bomb_stream + b"\nendstream\n"
+        b"stream\n" + ok_stream + b"\nendstream\n%%EOF"
+    )
+    extracted_after_skip = _fallback_extract_pdf_text(bomb_pdf)
+    assert "After Big Stream" in extracted_after_skip
