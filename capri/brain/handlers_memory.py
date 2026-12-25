@@ -1,0 +1,201 @@
+"""Long-term memory, emotion snapshot, and companion reset RPC handlers (Zero-Qt)."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any, Callable
+
+from .protocol import make_error, make_response
+
+logger = logging.getLogger(__name__)
+
+
+class MemoryHandlersMixin:
+    async def _handle_memory_rpc(
+        self,
+        client_id: str,
+        request_id: str,
+        method: str,
+        params: dict[str, Any],
+        send_fn: Callable[[dict[str, Any]], bool],
+    ) -> bool:
+        if method == "memory.snapshot":
+            mem = getattr(self.agent, "memory_store", None)
+            emo = getattr(self.agent, "emotions", None)
+            ctx = getattr(self.agent, "context_store", None)
+            ui_lang = str(getattr(getattr(self.config, "ui", None), "language", "ru") or "ru")
+
+            entries_out: list[dict[str, Any]] = []
+            pending_out: list[dict[str, Any]] = []
+            if mem is not None:
+                mem.prune_expired()
+                for entry in sorted(mem.entries.values(), key=lambda e: float(getattr(e, "updated_at", 0.0)), reverse=True):
+                    entries_out.append(
+                        {
+                            "key": entry.key,
+                            "fact": entry.fact,
+                            "category": entry.category,
+                            "importance": entry.importance,
+                            "source": entry.source,
+                            "updated_at": entry.updated_at,
+                        }
+                    )
+                for cand in mem.list_pending():
+                    pending_out.append(
+                        {
+                            "id": cand.id,
+                            "key": cand.key,
+                            "fact": cand.fact,
+                            "category": cand.category,
+                            "importance": cand.importance,
+                        }
+                    )
+
+            ctx_out: list[dict[str, Any]] = []
+            if ctx is not None:
+                for item in ctx.get_active_items():
+                    ctx_out.append(
+                        {
+                            "id": item.id,
+                            "kind": item.kind,
+                            "content": item.content,
+                            "project": item.project,
+                        }
+                    )
+
+            emo_out: dict[str, Any] = {
+                "mood": str(getattr(emo, "mood", "neutral") or "neutral") if emo else "neutral",
+                "trust": int(getattr(emo, "trust", 25)) if emo else 25,
+                "irritation": int(getattr(emo, "irritation", 0)) if emo else 0,
+                "relationship_stage": str(getattr(emo, "relationship_stage", "cautious_ally")) if emo else "cautious_ally",
+                "relationship_label": emo.get_relationship_stage_label(ui_lang) if emo else "",
+                "interaction_counter": int(getattr(emo, "interaction_counter", 0)) if emo else 0,
+            }
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "emotions": emo_out,
+                        "entries": entries_out,
+                        "pending": pending_out,
+                        "context_items": ctx_out,
+                    },
+                )
+            )
+            return True
+
+        if method == "memory.upsert":
+            from ..core.memory import memory_payload_contains_secret
+
+            mem = getattr(self.agent, "memory_store", None)
+            if mem is None:
+                send_fn(make_error(request_id, "internal_error", "MemoryStore is not initialized"))
+                return True
+            fact = params["fact"].strip()
+            cat = str(params.get("category") or "general").strip().lower()
+            imp = int(params.get("importance") or 3)
+            raw_key = str(params.get("key") or "").strip()
+            if not raw_key:
+                raw_key = f"user_{uuid.uuid4().hex[:10]}"
+            if memory_payload_contains_secret(key=raw_key, fact=fact):
+                send_fn(make_error(request_id, "invalid_params", "Refusing to store secret/credential text in memory"))
+                return True
+            entry = mem.add_or_update(key=raw_key, fact=fact, category=cat, importance=imp, source="user")
+            if self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "entry": {
+                            "key": entry.key,
+                            "fact": entry.fact,
+                            "category": entry.category,
+                            "importance": entry.importance,
+                            "source": entry.source,
+                        }
+                    },
+                )
+            )
+            return True
+
+        if method == "memory.delete":
+            mem = getattr(self.agent, "memory_store", None)
+            key = params["key"]
+            deleted = bool(mem.delete(key)) if mem is not None else False
+            if deleted and self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(make_response(request_id, {"deleted": deleted, "key": key}))
+            return True
+
+        if method == "memory.pending_decide":
+            mem = getattr(self.agent, "memory_store", None)
+            cid = params["candidate_id"]
+            approve = bool(params["approve"])
+            ok = False
+            if mem is not None:
+                if approve:
+                    ok = mem.approve_candidate(cid) is not None
+                else:
+                    ok = bool(mem.reject_candidate(cid))
+            if ok and self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+            send_fn(make_response(request_id, {"handled": ok, "candidate_id": cid, "approved": approve}))
+            return True
+
+        if method == "companion.reset":
+            scope = params["scope"]
+            mem = getattr(self.agent, "memory_store", None)
+            emo = getattr(self.agent, "emotions", None)
+            ctx = getattr(self.agent, "context_store", None)
+
+            cleared_memory = 0
+            cleared_sessions = 0
+            if scope in ("emotions", "full") and emo is not None:
+                emo.reset_emotions()
+                self.living.emit_avatar_state(None, text=None, metadata={"mood": emo.mood})
+            if scope in ("memory", "full") and mem is not None:
+                cleared_memory = int(mem.clear())
+                mem.clear_pending()
+            if scope in ("memory", "context", "full") and ctx is not None:
+                ctx.clear_context()
+            if scope == "full":
+                init_eng = getattr(self.agent, "initiative_engine", None)
+                if init_eng is not None:
+                    init_eng.history.clear()
+                    init_eng.pending_proposals.clear()
+                    init_eng.last_initiative_time = 0.0
+                    init_eng.save()
+            if scope in ("sessions", "full"):
+                while True:
+                    batch = self.session_manager.list_sessions(limit=500)
+                    if not batch:
+                        break
+                    deleted_any = False
+                    for s in batch:
+                        if self.session_manager.soft_delete_session(s.id):
+                            cleared_sessions += 1
+                            deleted_any = True
+                    if not deleted_any:
+                        break
+                if ctx is not None and hasattr(ctx, "set_session_summary"):
+                    ctx.set_session_summary("")
+                self.agent.current_session_id = ""
+                self.agent.clear_history()
+            elif self.agent.history:
+                self.agent.history[0] = {"role": "system", "content": self.agent._build_full_prompt()}
+
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "reset": True,
+                        "scope": scope,
+                        "cleared_memory": cleared_memory,
+                        "cleared_sessions": cleared_sessions,
+                    },
+                )
+            )
+            return True
+        return False
