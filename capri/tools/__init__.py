@@ -12,6 +12,9 @@ from . import memory
 from . import timers
 from . import context
 from . import initiative
+from . import organizer
+from . import clipboard
+from . import win_controls
 
 __all__ = [
     "registry",
@@ -27,4 +30,7 @@ __all__ = [
     "timers",
     "context",
     "initiative",
+    "organizer",
+    "clipboard",
+    "win_controls",
 ]

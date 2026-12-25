@@ -338,6 +338,43 @@ class LivingCompanionController:
         except Exception as exc:
             logger.debug("SMTC probe failed: %s", exc)
 
+        # 3b. Due persistent reminders & background event watchers (always active, independent of proactive cooldown)
+        try:
+            from ..core.organizer import OrganizerStore
+
+            due_items = OrganizerStore().pop_due_reminders(now=ts)
+            for rem in due_items:
+                msg_text = f"⏰ Напоминание: {rem.title}"
+                self._service.broadcast_event(
+                    "companion.proactive",
+                    {
+                        "kind": "reminder",
+                        "reminder_id": rem.id,
+                        "text": msg_text,
+                        "mood": "playful",
+                        "auto_hide_ms": 14000,
+                    },
+                )
+        except Exception as exc:
+            logger.debug("Organizer reminder poll failed: %s", exc)
+
+        try:
+            from ..tools.win_controls import event_watchers
+
+            for watcher, summary in event_watchers.poll_triggered():
+                self._service.broadcast_event(
+                    "companion.proactive",
+                    {
+                        "kind": "watcher",
+                        "watcher_id": watcher.id,
+                        "text": f"🔔 {summary}",
+                        "mood": "playful",
+                        "auto_hide_ms": 11000,
+                    },
+                )
+        except Exception as exc:
+            logger.debug("Event watcher poll failed: %s", exc)
+
         # 4. Periodic InitiativeEngine check
         if self._last_initiative_eval_ts > 0.0 and (ts - self._last_initiative_eval_ts) < self.initiative_interval_secs:
             return None

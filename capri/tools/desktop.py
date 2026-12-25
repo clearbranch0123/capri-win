@@ -119,27 +119,41 @@ _COMMON_WIN_APP_PATHS: dict[str, tuple[str, ...]] = {
 
 
 def _resolve_windows_app_target(name: str) -> Optional[Path]:
-    """Find a Windows 11 executable or Start Menu `.lnk` shortcut for `name`."""
-    key = Path(name).stem.lower()
+    """Find a Windows 11 executable or Start Menu `.lnk` shortcut for `name` (ranked best match)."""
+    key = Path(name).stem.lower().strip()
+    if not key:
+        return None
     for raw_p in _COMMON_WIN_APP_PATHS.get(key, ()):
         expanded = Path(os.path.expandvars(raw_p))
         if expanded.exists():
             return expanded
-    # Search user & system Start Menu shortcuts (`.lnk`)
+    # Search user & system Start Menu shortcuts (`.lnk`), ranking exact > prefix > substring
+    # and skipping uninstall/readme shortcuts so `open_app("telegram")` never launches an uninstaller.
     start_roots = [
         Path(os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs")),
         Path(os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs")),
     ]
+    best_rank = 99
+    best_path: Optional[Path] = None
     for root in start_roots:
         if not root.exists():
             continue
         try:
             for lnk in root.rglob("*.lnk"):
-                if key in lnk.stem.lower():
+                stem = lnk.stem.lower()
+                if any(bad in stem for bad in ("uninstall", "удалить", "удаление", "readme", "help")):
+                    continue
+                if stem == key:
                     return lnk
+                if stem.startswith(key) and best_rank > 1:
+                    best_rank = 1
+                    best_path = lnk
+                elif key in stem and best_rank > 2:
+                    best_rank = 2
+                    best_path = lnk
         except OSError:
             continue
-    return None
+    return best_path
 
 
 @tool(description="Запустить приложение Windows 11 или перевести на него фокус (проводник, терминал, chrome, firefox, code, spotify, telegram).")

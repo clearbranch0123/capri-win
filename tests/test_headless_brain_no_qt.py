@@ -21,6 +21,8 @@ HEADLESS_BRAIN_MODULES = [
     "capri.core.backup",
     "capri.core.models",
     "capri.core.prompts",
+    "capri.core.organizer",
+    "capri.core.doc_reader",
     "capri.voice.tts",
     "capri.voice.stt",
     "capri.voice.wake",
@@ -46,6 +48,9 @@ HEADLESS_BRAIN_MODULES = [
     "capri.tools.web",
     "capri.tools.media",
     "capri.tools.desktop",
+    "capri.tools.organizer",
+    "capri.tools.clipboard",
+    "capri.tools.win_controls",
 ]
 
 _BLOCKER_PREAMBLE = """

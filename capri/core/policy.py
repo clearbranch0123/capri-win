@@ -59,6 +59,13 @@ READ_ONLY_TOOLS: frozenset[str] = frozenset({
     "get_work_context",
     "get_initiative_status",
     "list_timers",
+    "list_reminders",
+    "list_notes",
+    "read_clipboard",
+    "read_document",
+    "get_brightness",
+    "list_audio_outputs",
+    "list_watchers",
     "look_at_screen",
     "read_screen",
 })
@@ -71,6 +78,13 @@ COMPANION_STATE_TOOLS: frozenset[str] = frozenset({
     "configure_initiative",
     "set_timer",
     "cancel_timer",
+    "add_reminder",
+    "cancel_reminder",
+    "add_note",
+    "complete_todo",
+    "delete_note",
+    "watch_event",
+    "cancel_watcher",
     "send_desktop_notification",
     "capri_locomotion",
     "capri_self_control",
@@ -94,11 +108,18 @@ OS_MUTATING_TOOLS: frozenset[str] = frozenset({
     "media_control",
     "set_volume",
     "window_action",
+    "write_clipboard",
+    "set_brightness",
+    "set_audio_output",
 })
 
 # High-impact OS tools (file writes, process termination, shell execution)
 HIGH_IMPACT_TOOLS: frozenset[str] = frozenset({
     "write_file",
+    "move_file",
+    "create_zip_archive",
+    "trash_file",
+    "schedule_pc_power",
     "kill_process",
     "run_bash",
     "run_shell",
@@ -1140,6 +1161,8 @@ _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "run_shell",
     "kill_process",
     "write_file",
+    "trash_file",
+    "schedule_pc_power",
 })
 
 
@@ -1234,7 +1257,7 @@ class ToolPolicyEngine:
                 summary,
             )
 
-        if tool_name in ("read_file", "list_directory", "find_files"):
+        if tool_name in ("read_file", "list_directory", "find_files", "read_document"):
             raw_path = str(args.get("path") or args.get("search_path") or "")
             raw_pattern = str(args.get("pattern") or "") if tool_name == "find_files" else ""
             unsafe_p, unsafe_reason = is_unsafe_windows_fs_path(raw_path)
@@ -1297,6 +1320,84 @@ class ToolPolicyEngine:
                 "ask",
                 "mutating",
                 "Запись в файл изменяет данные на диске и требует подтверждения.",
+                summary,
+            )
+
+        if tool_name in ("move_file", "create_zip_archive", "trash_file"):
+            paths_to_check: list[str] = []
+            if tool_name == "move_file":
+                paths_to_check.extend([str(args.get("source", "") or ""), str(args.get("destination", "") or "")])
+            elif tool_name == "create_zip_archive":
+                raw_src = str(args.get("source_paths", "") or "")
+                paths_to_check.extend([p.strip() for p in raw_src.split(";") if p.strip()])
+                paths_to_check.append(str(args.get("archive_path", "") or ""))
+            else:
+                paths_to_check.append(str(args.get("path", "") or ""))
+
+            for raw_p in paths_to_check:
+                if not raw_p:
+                    continue
+                unsafe_p, unsafe_reason = is_unsafe_windows_fs_path(raw_p)
+                if unsafe_p:
+                    return PolicyDecision("deny", "forbidden", unsafe_reason, summary)
+                if _is_sensitive_write_target(raw_p):
+                    if self.mode == "safe":
+                        return PolicyDecision(
+                            "deny",
+                            "forbidden",
+                            f"Операция '{tool_name}' над защищённым/системным путём запрещена в режиме SAFE.",
+                            summary,
+                        )
+                    return PolicyDecision(
+                        "ask",
+                        "destructive",
+                        f"Операция '{tool_name}' затрагивает чувствительный или системный путь Windows и требует подтверждения.",
+                        summary,
+                    )
+
+            if self.mode == "safe":
+                return PolicyDecision(
+                    "deny",
+                    "destructive" if tool_name == "trash_file" else "mutating",
+                    f"Операция '{tool_name}' запрещена в режиме политики SAFE.",
+                    summary,
+                )
+            if tool_name == "trash_file":
+                return PolicyDecision(
+                    "ask",
+                    "destructive",
+                    "Отправка файла или папки в Корзину Windows требует явного подтверждения пользователя.",
+                    summary,
+                )
+            if self.mode == "trusted":
+                return PolicyDecision(
+                    "allow",
+                    "mutating",
+                    f"Файловая операция '{tool_name}' над обычным пользовательским путём (режим TRUSTED).",
+                    summary,
+                )
+            return PolicyDecision(
+                "ask",
+                "mutating",
+                f"Файловая операция '{tool_name}' изменяет файлы на диске и требует подтверждения.",
+                summary,
+            )
+
+        if tool_name == "schedule_pc_power":
+            act = str(args.get("action", "") or "").strip().lower()
+            if act in ("cancel", "отмена", "отменить", "abort"):
+                return PolicyDecision("allow", "companion", "Отмена таймера питания ПК безопасна.", summary)
+            if self.mode == "safe":
+                return PolicyDecision(
+                    "deny",
+                    "destructive",
+                    "Таймер сна/выключения ПК запрещён в режиме политики SAFE.",
+                    summary,
+                )
+            return PolicyDecision(
+                "ask",
+                "destructive",
+                "Запланированное выключение, перезагрузка или сон ПК всегда требуют явного подтверждения.",
                 summary,
             )
 

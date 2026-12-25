@@ -172,3 +172,206 @@ async def find_files(pattern: str, search_path: str = "~") -> str:
         return f"Найдено {len(lines)} совпадений по '{pat}':\n" + "\n".join(shown + suffix)
     except Exception as e:
         return f"Ошибка при поиске файлов: {e}"
+
+
+@tool(
+    description=(
+        "Безопасно переместить или переименовать файл/папку. "
+        "source: исходный путь, destination: новый путь или целевая папка, overwrite: перезаписать если цель существует (default false)."
+    )
+)
+async def move_file(source: str, destination: str, overwrite: bool = False) -> str:
+    import shutil
+
+    src, err_s = _resolve_safe_path(source)
+    if err_s or src is None:
+        return err_s or "Некорректный исходный путь."
+    dst, err_d = _resolve_safe_path(destination)
+    if err_d or dst is None:
+        return err_d or "Некорректный целевой путь."
+    if _touches_sensitive_path(str(src)) or _touches_sensitive_path(str(dst)):
+        return "Отклонено политикой безопасности: системные или чувствительные пути запрещены."
+    if not src.exists():
+        return f"Исходный путь не найден: {src}"
+
+    final_dst = (dst / src.name) if (dst.exists() and dst.is_dir()) else dst
+    if final_dst == src:
+        return f"Исходный и целевой пути совпадают: {src}"
+    if final_dst.exists() and not overwrite:
+        return f"Цель уже существует: {final_dst}. Укажи overwrite=true для перезаписи."
+
+    try:
+        def _move() -> Path:
+            final_dst.parent.mkdir(parents=True, exist_ok=True)
+            if final_dst.exists() and overwrite:
+                if final_dst.is_dir():
+                    raise IsADirectoryError(f"Нельзя перезаписать существующую папку: {final_dst}")
+                final_dst.unlink()
+            shutil.move(str(src), str(final_dst))
+            return final_dst
+
+        moved = await asyncio.to_thread(_move)
+        return f"Успешно перемещено: {src} -> {moved}"
+    except Exception as e:
+        return f"Ошибка перемещения {src} -> {final_dst}: {e}"
+
+
+MAX_ZIP_FILES = 2000
+MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024
+
+
+@tool(
+    description=(
+        "Создать ZIP-архив из файла или папки (можно несколько путей через ';'). "
+        "source_paths: путь или пути через ';', archive_path: путь к итоговому .zip файлу."
+    )
+)
+async def create_zip_archive(source_paths: str, archive_path: str) -> str:
+    import zipfile
+
+    raw_sources = [p.strip() for p in (source_paths or "").split(";") if p.strip()]
+    if not raw_sources:
+        return "Укажи хотя бы один файл или папку для архивации."
+    dst, err_d = _resolve_safe_path(archive_path)
+    if err_d or dst is None:
+        return err_d or "Некорректный путь архива."
+    if _touches_sensitive_path(str(dst)):
+        return "Отклонено политикой безопасности: запрещено сохранять архив в системную/чувствительную папку."
+    if dst.suffix.lower() != ".zip":
+        dst = dst.with_suffix(".zip")
+
+    resolved_sources: list[Path] = []
+    for raw_s in raw_sources:
+        sp, err_s = _resolve_safe_path(raw_s)
+        if err_s or sp is None:
+            return err_s or f"Некорректный путь: {raw_s}"
+        if _touches_sensitive_path(str(sp)):
+            return f"Отклонено политикой безопасности: чувствительный путь '{sp}' нельзя архивировать."
+        if not sp.exists():
+            return f"Путь не найден: {sp}"
+        resolved_sources.append(sp)
+
+    def _build_zip() -> tuple[int, int]:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        file_count = 0
+        total_bytes = 0
+        with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for sp in resolved_sources:
+                if sp.is_file():
+                    file_count += 1
+                    total_bytes += sp.stat().st_size
+                    if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
+                        raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
+                    zf.write(sp, arcname=sp.name)
+                elif sp.is_dir():
+                    for root_dir, _dirs, files in os.walk(sp):
+                        for fn in files:
+                            full = Path(root_dir) / fn
+                            if full.resolve() == dst.resolve() or _touches_sensitive_path(str(full)):
+                                continue
+                            file_count += 1
+                            total_bytes += full.stat().st_size
+                            if file_count > MAX_ZIP_FILES or total_bytes > MAX_ZIP_TOTAL_BYTES:
+                                raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
+                            rel = Path(sp.name) / full.relative_to(sp)
+                            zf.write(full, arcname=str(rel))
+        return file_count, total_bytes
+
+    try:
+        cnt, total_b = await asyncio.to_thread(_build_zip)
+        size_kb = dst.stat().st_size / 1024 if dst.exists() else 0.0
+        return f"ZIP-архив создан: {dst} ({cnt} файлов, исходно {total_b / 1024:.1f} KB, архив {size_kb:.1f} KB)."
+    except Exception as e:
+        return f"Ошибка создания ZIP-архива: {e}"
+
+
+def _send_to_recycle_bin_win32(target: Path) -> tuple[bool, str]:
+    import ctypes
+    import ctypes.wintypes as wt
+    import sys
+
+    if sys.platform != "win32":
+        return False, "Отправка в Корзину поддерживается только на Windows."
+
+    FO_DELETE = 3
+    FOF_SILENT = 0x0004
+    FOF_NOCONFIRMATION = 0x0010
+    FOF_ALLOWUNDO = 0x0040
+    FOF_NOERRORUI = 0x0400
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wt.HWND),
+            ("wFunc", wt.UINT),
+            ("pFrom", wt.LPCWSTR),
+            ("pTo", wt.LPCWSTR),
+            ("fFlags", ctypes.c_uint16),
+            ("fAnyOperationsAborted", wt.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wt.LPCWSTR),
+        ]
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.SHFileOperationW.argtypes = [ctypes.POINTER(SHFILEOPSTRUCTW)]
+    shell32.SHFileOperationW.restype = ctypes.c_int
+
+    op = SHFILEOPSTRUCTW()
+    op.hwnd = None
+    op.wFunc = FO_DELETE
+    op.pFrom = str(target) + "\0\0"
+    op.pTo = None
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
+
+    rc = shell32.SHFileOperationW(ctypes.byref(op))
+    if rc != 0 or op.fAnyOperationsAborted:
+        return False, f"SHFileOperationW вернул код {rc} (aborted={bool(op.fAnyOperationsAborted)})."
+    return True, f"Отправлено в Корзину Windows: {target}"
+
+
+@tool(
+    description=(
+        "Безопасно удалить файл или папку В КОРЗИНУ Windows (можно восстановить; безвозвратное удаление запрещено). "
+        "path: путь к файлу или папке."
+    )
+)
+async def trash_file(path: str) -> str:
+    target, err = _resolve_safe_path(path)
+    if err or target is None:
+        return err or "Некорректный путь."
+    if _touches_sensitive_path(str(target)):
+        return "Отклонено политикой безопасности: запрещено удалять системные или чувствительные файлы/папки."
+    if not target.exists():
+        return f"Путь не найден: {target}"
+    if target == Path(target.anchor) or target == Path.home().resolve():
+        return "Отклонено политикой безопасности: нельзя удалить корень диска или домашнюю папку."
+
+    ok, msg = await asyncio.to_thread(_send_to_recycle_bin_win32, target)
+    return msg
+
+
+@tool(
+    description=(
+        "Прочитать текст из документа Microsoft Office или PDF (.pdf, .docx, .xlsx). "
+        "path: путь к документу, max_chars: лимит символов (по умолчанию 16000)."
+    )
+)
+async def read_document(path: str, max_chars: int = 16000) -> str:
+    from ..core.doc_reader import SUPPORTED_DOCUMENT_EXTENSIONS, extract_document_text
+
+    target, err = _resolve_safe_path(path)
+    if err or target is None:
+        return err or "Некорректный путь."
+    if not target.exists():
+        return f"Документ не найден: {target}"
+    if target.is_dir():
+        return f"Путь {target} является директорией."
+    if target.suffix.lower() not in SUPPORTED_DOCUMENT_EXTENSIONS:
+        return f"Формат '{target.suffix}' не поддерживается read_document (используй read_file для текстовых файлов)."
+
+    try:
+        text = await asyncio.to_thread(extract_document_text, target, max_chars=max_chars)
+        if not text.strip():
+            return f"Документ {target.name} прочитан, но извлекаемого текста не найдено (возможно, это скан/изображение)."
+        return f"Содержимое документа {target.name}:\n---\n{text}\n---"
+    except Exception as e:
+        return f"Ошибка чтения документа {target.name}: {e}"
