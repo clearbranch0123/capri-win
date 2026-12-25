@@ -35,6 +35,7 @@ HEADLESS_BRAIN_MODULES = [
     "capri.brain.handlers_config",
     "capri.brain.handlers_memory",
     "capri.brain.handlers_sessions",
+    "capri.brain.handlers_v06",
     "capri.brain.handlers_voice",
     "capri.brain.service",
     "capri.brain.client",

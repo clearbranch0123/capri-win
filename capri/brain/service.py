@@ -35,6 +35,7 @@ from .handlers_config import (
 )
 from .handlers_memory import MemoryHandlersMixin
 from .handlers_sessions import SessionHandlersMixin
+from .handlers_v06 import DailyCompanionHandlersMixin
 from .handlers_voice import VoiceHandlersMixin
 from .living_loop import LivingCompanionController
 from .protocol import (
@@ -54,6 +55,7 @@ class CapriBrainService(
     ConfigHandlersMixin,
     VoiceHandlersMixin,
     MemoryHandlersMixin,
+    DailyCompanionHandlersMixin,
 ):
     r"""Async headless RPC dispatcher backing `\\.\pipe\capri-brain-<user>`."""
 
@@ -238,6 +240,7 @@ class CapriBrainService(
             self._handle_config_rpc,
             self._handle_voice_rpc,
             self._handle_memory_rpc,
+            self._handle_v06_rpc,
         ):
             if await handler(client_id, request_id, method, params, send_fn):
                 return

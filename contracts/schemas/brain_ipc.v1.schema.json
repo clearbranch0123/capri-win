@@ -62,6 +62,11 @@
             "memory.upsert",
             "memory.delete",
             "memory.pending_decide",
+            "onboarding.probe",
+            "onboarding.verify",
+            "capabilities.snapshot",
+            "organizer.snapshot",
+            "organizer.mutate",
             "diagnostics.doctor",
             "diagnostics.bugreport"
           ]
@@ -418,6 +423,65 @@
                 "properties": {
                   "candidate_id": { "type": "string", "minLength": 1, "maxLength": 128 },
                   "approve": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "onboarding.verify" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["provider"],
+                "properties": {
+                  "provider": { "type": "string", "minLength": 1, "maxLength": 40 },
+                  "base_url": { "type": "string", "maxLength": 300 },
+                  "model": { "type": "string", "maxLength": 120 },
+                  "api_key": { "type": "string", "maxLength": 512 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "organizer.snapshot" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "include_done": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "organizer.mutate" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["action"],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": ["add_reminder", "cancel_reminder", "add_note", "toggle_todo", "delete_note", "cancel_watcher"]
+                  },
+                  "id": { "type": "string", "maxLength": 128 },
+                  "title": { "type": "string", "maxLength": 240 },
+                  "body": { "type": "string", "maxLength": 4000 },
+                  "when": { "type": "string", "maxLength": 80 },
+                  "recurrence": { "type": "string", "maxLength": 40 },
+                  "kind": { "type": "string", "enum": ["note", "todo"] },
+                  "done": { "type": "boolean" }
                 }
               }
             }

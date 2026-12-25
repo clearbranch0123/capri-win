@@ -494,3 +494,26 @@ public sealed class SessionSummaryItem : INotifyPropertyChanged
 }
 
 public sealed record ComposerAttachmentItem(string Label, string FullPath, string Kind);
+
+public sealed record CapabilityItemView(
+    string Id,
+    string Label,
+    string StatusText,
+    string Detail,
+    System.Windows.Media.Brush StatusBrush);
+
+public sealed record CapabilityCategoryView(
+    string Id,
+    string Title,
+    IReadOnlyList<CapabilityItemView> Items);
+
+public sealed record ReminderItemView(
+    string Id,
+    string Title,
+    string DueText,
+    string RecurrenceBadge);
+
+public sealed record TodoItemView(
+    string Id,
+    string Title,
+    bool Done);

@@ -47,6 +47,11 @@ VALID_BRAIN_METHODS: frozenset[str] = frozenset(
         "memory.upsert",
         "memory.delete",
         "memory.pending_decide",
+        "onboarding.probe",
+        "onboarding.verify",
+        "capabilities.snapshot",
+        "organizer.snapshot",
+        "organizer.mutate",
         "diagnostics.doctor",
         "diagnostics.bugreport",
     }
@@ -69,7 +74,20 @@ VALID_EVENT_TYPES: frozenset[str] = frozenset(
 )
 
 _EMPTY_PARAM_METHODS = frozenset(
-    {"ping", "shutdown", "config.get", "voice.stop", "memory.snapshot", "diagnostics.doctor", "diagnostics.bugreport"}
+    {
+        "ping",
+        "shutdown",
+        "config.get",
+        "voice.stop",
+        "memory.snapshot",
+        "onboarding.probe",
+        "capabilities.snapshot",
+        "diagnostics.doctor",
+        "diagnostics.bugreport",
+    }
+)
+_ORGANIZER_MUTATE_ACTIONS = frozenset(
+    {"add_reminder", "cancel_reminder", "add_note", "toggle_todo", "delete_note", "cancel_watcher"}
 )
 _RESET_SCOPES = frozenset({"emotions", "memory", "context", "sessions", "full"})
 _CHAT_SOURCES = frozenset({"cyberdeck", "quick_ask", "voice", "cli"})
@@ -352,6 +370,57 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
             return "memory.pending_decide requires 'params.candidate_id' and boolean 'params.approve'"
         if not _is_nonempty_str(params.get("candidate_id"), max_len=128) or not isinstance(params.get("approve"), bool):
             return "memory.pending_decide has invalid candidate_id or approve"
+        return None
+
+    if method == "onboarding.verify":
+        if not has_params:
+            return "onboarding.verify requires params"
+        extra = set(params.keys()) - {"provider", "base_url", "model", "api_key"}
+        if extra:
+            return f"Unexpected params for onboarding.verify: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("provider"), max_len=40):
+            return "onboarding.verify requires non-empty string 'params.provider'"
+        if "base_url" in params and (not isinstance(params["base_url"], str) or len(params["base_url"]) > 300):
+            return "onboarding.verify 'params.base_url' must be string <= 300 chars"
+        if "model" in params and (not isinstance(params["model"], str) or len(params["model"]) > 120):
+            return "onboarding.verify 'params.model' must be string <= 120 chars"
+        if "api_key" in params and (not isinstance(params["api_key"], str) or len(params["api_key"]) > 512):
+            return "onboarding.verify 'params.api_key' must be string <= 512 chars"
+        return None
+
+    if method == "organizer.snapshot":
+        if has_params:
+            extra = set(params.keys()) - {"include_done"}
+            if extra:
+                return f"Unexpected params for organizer.snapshot: {sorted(extra)}"
+            if "include_done" in params and not isinstance(params["include_done"], bool):
+                return "organizer.snapshot 'params.include_done' must be boolean"
+        return None
+
+    if method == "organizer.mutate":
+        if not has_params:
+            return "organizer.mutate requires params"
+        allowed = {"action", "id", "title", "body", "when", "recurrence", "kind", "done"}
+        extra = set(params.keys()) - allowed
+        if extra:
+            return f"Unexpected params for organizer.mutate: {sorted(extra)}"
+        act = params.get("action")
+        if not isinstance(act, str) or act not in _ORGANIZER_MUTATE_ACTIONS:
+            return "organizer.mutate 'params.action' has invalid enum value"
+        if "id" in params and (not isinstance(params["id"], str) or len(params["id"]) > 128):
+            return "organizer.mutate 'params.id' must be string <= 128 chars"
+        if "title" in params and (not isinstance(params["title"], str) or len(params["title"]) > 240):
+            return "organizer.mutate 'params.title' must be string <= 240 chars"
+        if "body" in params and (not isinstance(params["body"], str) or len(params["body"]) > 4000):
+            return "organizer.mutate 'params.body' must be string <= 4000 chars"
+        if "when" in params and (not isinstance(params["when"], str) or len(params["when"]) > 80):
+            return "organizer.mutate 'params.when' must be string <= 80 chars"
+        if "recurrence" in params and (not isinstance(params["recurrence"], str) or len(params["recurrence"]) > 40):
+            return "organizer.mutate 'params.recurrence' must be string <= 40 chars"
+        if "kind" in params and (not isinstance(params["kind"], str) or params["kind"] not in ("note", "todo")):
+            return "organizer.mutate 'params.kind' must be 'note' or 'todo'"
+        if "done" in params and not isinstance(params["done"], bool):
+            return "organizer.mutate 'params.done' must be boolean"
         return None
 
     return f"Unsupported method '{method}'"

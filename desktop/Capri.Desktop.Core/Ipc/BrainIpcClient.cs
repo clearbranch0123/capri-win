@@ -509,6 +509,32 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public Task<BrainResponse> RunBugReportAsync(CancellationToken ct = default) =>
         CallAsync("diagnostics.bugreport", ct: ct);
 
+    public Task<BrainResponse> ProbeOnboardingAsync(CancellationToken ct = default) =>
+        CallAsync("onboarding.probe", timeoutMs: 5000, ct: ct);
+
+    public Task<BrainResponse> VerifyOnboardingAsync(
+        string provider,
+        string? baseUrl = null,
+        string? model = null,
+        string? apiKey = null,
+        CancellationToken ct = default)
+    {
+        var p = new Dictionary<string, object?> { ["provider"] = provider };
+        if (!string.IsNullOrWhiteSpace(baseUrl)) p["base_url"] = baseUrl.Trim();
+        if (!string.IsNullOrWhiteSpace(model)) p["model"] = model.Trim();
+        if (!string.IsNullOrWhiteSpace(apiKey)) p["api_key"] = apiKey.Trim();
+        return CallAsync("onboarding.verify", p, timeoutMs: 12_000, ct: ct);
+    }
+
+    public Task<BrainResponse> GetCapabilitiesSnapshotAsync(CancellationToken ct = default) =>
+        CallAsync("capabilities.snapshot", timeoutMs: 5000, ct: ct);
+
+    public Task<BrainResponse> GetOrganizerSnapshotAsync(bool includeDone = false, CancellationToken ct = default) =>
+        CallAsync("organizer.snapshot", new { include_done = includeDone }, timeoutMs: 5000, ct: ct);
+
+    public Task<BrainResponse> MutateOrganizerAsync(Dictionary<string, object?> payload, CancellationToken ct = default) =>
+        CallAsync("organizer.mutate", payload, timeoutMs: 5000, ct: ct);
+
     public Task<BrainResponse> StartVoiceAsync(
         string mode = "ptt",
         Action<BrainEvent>? onEvent = null,

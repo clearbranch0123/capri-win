@@ -145,6 +145,7 @@ public partial class App : System.Windows.Application
             _mainWindow.RunQuickAskAsync(text, atts, previewCb);
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
+        _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardAsync();
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
         _mainWindow.GameModeOverrideChanged += ov =>
@@ -251,10 +252,56 @@ public partial class App : System.Windows.Application
             await EnsureBrainConnectedAsync().ConfigureAwait(true);
             _brainClient.Disconnected += _reason => { _ = ReconnectBrainLoopAsync(); };
             await _mainWindow.InitializeAfterBrainReadyAsync().ConfigureAwait(true);
+            await MaybeShowFirstRunOnboardingAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             _mainWindow.AppendSystemNotice(UiStrings.F("Chat.StartupError", ex.Message));
+        }
+    }
+
+    private async Task MaybeShowFirstRunOnboardingAsync()
+    {
+        if (_sidecar.OnboardingCompleted || _brainClient is null || !_brainClient.IsConnected)
+        {
+            return;
+        }
+        try
+        {
+            var probe = await _brainClient.ProbeOnboardingAsync().ConfigureAwait(true);
+            bool hasKey = probe.Ok
+                && probe.Result.ValueKind == JsonValueKind.Object
+                && probe.Result.TryGetProperty("has_api_key", out var hk)
+                && hk.ValueKind == JsonValueKind.True;
+            if (hasKey)
+            {
+                // Existing configured users skip the first-run wizard automatically
+                _sidecar.OnboardingCompleted = true;
+                DesktopSidecarStore.Save(_sidecar);
+                return;
+            }
+            await OpenOnboardingWizardAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task OpenOnboardingWizardAsync()
+    {
+        if (_brainClient is null || !_brainClient.IsConnected) return;
+        var wizard = new OnboardingWizardWindow(_brainClient, ApplyUiLanguage);
+        if (_mainWindow is not null && _mainWindow.IsVisible)
+        {
+            wizard.Owner = _mainWindow;
+        }
+        bool? result = wizard.ShowDialog();
+        _sidecar.OnboardingCompleted = true;
+        try { DesktopSidecarStore.Save(_sidecar); } catch { }
+        if (result == true && wizard.Saved && _mainWindow is not null)
+        {
+            await _mainWindow.InitializeAfterBrainReadyAsync().ConfigureAwait(true);
+            await _mainWindow.RefreshHubPanelsAsync().ConfigureAwait(true);
         }
     }
 

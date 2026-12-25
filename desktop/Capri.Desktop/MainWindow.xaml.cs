@@ -42,6 +42,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ComposerAttachmentItem> _attachments = new();
     private readonly ObservableCollection<MemoryEntryItem> _memoryEntries = new();
     private readonly ObservableCollection<PendingMemoryItem> _pendingMemories = new();
+    private readonly ObservableCollection<CapabilityCategoryView> _capabilityCategories = new();
+    private readonly ObservableCollection<TodoItemView> _hubTodos = new();
+    private readonly ObservableCollection<ReminderItemView> _hubReminders = new();
 
     private SharedSettingsSnapshot _settingsSnap = new();
     private CyberdeckSection _activeSection = CyberdeckSection.Chat;
@@ -91,6 +94,7 @@ public partial class MainWindow : Window
     public event Action<string?>? ActiveChatPreviewSynced;
     public event Action? CyberdeckHiddenOrMinimized;
     public event Action? StreamingTurnEnded;
+    public event Action? SetupWizardRequested;
 
     public MainWindow(
         DesktopSidecarConfig sidecar,
@@ -121,6 +125,9 @@ public partial class MainWindow : Window
         AttachmentStrip.ItemsSource = _attachments;
         MemoryEntriesList.ItemsSource = _memoryEntries;
         PendingMemoryList.ItemsSource = _pendingMemories;
+        HubCapabilitiesList.ItemsSource = _capabilityCategories;
+        HubTodoList.ItemsSource = _hubTodos;
+        HubReminderList.ItemsSource = _hubReminders;
         _messages.CollectionChanged += (_, _) => UpdateEmptyChatVisibility();
         MemTurnsText.Text = UiStrings.F("Memory.Interactions", 0);
         MemCountText.Text = FormatFactCount(0);
@@ -298,6 +305,10 @@ public partial class MainWindow : Window
         {
             _ = LoadMemorySnapshotAsync();
         }
+        if (_activeSection == CyberdeckSection.Hub && _brain.IsConnected)
+        {
+            _ = RefreshHubPanelsAsync();
+        }
     }
 
     private static string FormatFactCount(int count) =>
@@ -378,6 +389,10 @@ public partial class MainWindow : Window
         {
             _ = LoadMemorySnapshotAsync();
         }
+        else if (section == CyberdeckSection.Hub && _brain.IsConnected)
+        {
+            _ = RefreshHubPanelsAsync();
+        }
     }
 
     private static void AnimateSectionEntrance(UIElement view)
@@ -407,6 +422,10 @@ public partial class MainWindow : Window
             else if (_activeSection == CyberdeckSection.Memory)
             {
                 await LoadMemorySnapshotAsync().ConfigureAwait(true);
+            }
+            else if (_activeSection == CyberdeckSection.Hub)
+            {
+                await RefreshHubPanelsAsync().ConfigureAwait(true);
             }
             else if (_activeSection == CyberdeckSection.Chat)
             {

@@ -196,5 +196,223 @@ public partial class MainWindow
         }
     }
 
+    private void OnHubSetupWizardClick(object sender, RoutedEventArgs e)
+    {
+        SetupWizardRequested?.Invoke();
+    }
+
+    private async void OnHubCapabilitiesRefreshClick(object sender, RoutedEventArgs e)
+    {
+        await RefreshHubPanelsAsync().ConfigureAwait(true);
+    }
+
+    public async Task RefreshHubPanelsAsync()
+    {
+        if (!_brain.IsConnected) return;
+        await Task.WhenAll(LoadCapabilitiesAsync(), LoadOrganizerAsync()).ConfigureAwait(true);
+    }
+
+    private async Task LoadCapabilitiesAsync()
+    {
+        try
+        {
+            var resp = await _brain.GetCapabilitiesSnapshotAsync().ConfigureAwait(true);
+            if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object) return;
+            if (!resp.Result.TryGetProperty("categories", out var catsEl) || catsEl.ValueKind != JsonValueKind.Array) return;
+
+            var readyBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+            var setupBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+            var offBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
+
+            _capabilityCategories.Clear();
+            foreach (var cat in catsEl.EnumerateArray())
+            {
+                var catId = cat.TryGetProperty("id", out var cid) ? cid.GetString() ?? "" : "";
+                var catTitle = UiStrings.T($"Cap.Cat.{catId}");
+                var items = new List<CapabilityItemView>();
+                if (cat.TryGetProperty("items", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var it in arr.EnumerateArray())
+                    {
+                        var itemId = it.TryGetProperty("id", out var iid) ? iid.GetString() ?? "" : "";
+                        var st = it.TryGetProperty("status", out var sp) ? sp.GetString() ?? "disabled" : "disabled";
+                        var det = it.TryGetProperty("detail", out var dp) ? dp.GetString() ?? "" : "";
+                        var brush = st switch
+                        {
+                            "ready" => readyBrush,
+                            "needs_setup" => setupBrush,
+                            _ => offBrush,
+                        };
+                        items.Add(new CapabilityItemView(
+                            itemId,
+                            UiStrings.T($"Cap.Item.{itemId}"),
+                            UiStrings.T($"Cap.Status.{st}"),
+                            det,
+                            brush));
+                    }
+                }
+                _capabilityCategories.Add(new CapabilityCategoryView(catId, catTitle, items));
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task LoadOrganizerAsync()
+    {
+        try
+        {
+            var resp = await _brain.GetOrganizerSnapshotAsync(includeDone: false).ConfigureAwait(true);
+            if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object) return;
+
+            _hubTodos.Clear();
+            if (resp.Result.TryGetProperty("notes", out var notesEl) && notesEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var n in notesEl.EnumerateArray())
+                {
+                    var id = n.TryGetProperty("id", out var idp) ? idp.GetString() ?? "" : "";
+                    var title = n.TryGetProperty("title", out var tp) ? tp.GetString() ?? "" : "";
+                    bool done = n.TryGetProperty("done", out var dp) && dp.ValueKind == JsonValueKind.True;
+                    if (!string.IsNullOrWhiteSpace(id))
+                    {
+                        _hubTodos.Add(new TodoItemView(id, title, done));
+                    }
+                }
+            }
+            HubTodoEmptyText.Visibility = _hubTodos.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            _hubReminders.Clear();
+            if (resp.Result.TryGetProperty("reminders", out var remsEl) && remsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in remsEl.EnumerateArray())
+                {
+                    var id = r.TryGetProperty("id", out var idp) ? idp.GetString() ?? "" : "";
+                    var title = r.TryGetProperty("title", out var tp) ? tp.GetString() ?? "" : "";
+                    double dueSec = r.TryGetProperty("due_at", out var duep) && duep.TryGetDouble(out var dVal) ? dVal : 0;
+                    var rec = r.TryGetProperty("recurrence", out var rp) ? rp.GetString() ?? "none" : "none";
+                    var dueStr = dueSec > 0
+                        ? DateTimeOffset.FromUnixTimeSeconds((long)dueSec).ToLocalTime().ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)
+                        : "";
+                    if (!string.Equals(rec, "none", StringComparison.OrdinalIgnoreCase))
+                    {
+                        dueStr = $"{dueStr} · {rec}";
+                    }
+                    if (!string.IsNullOrWhiteSpace(id))
+                    {
+                        _hubReminders.Add(new ReminderItemView(id, title, dueStr, rec));
+                    }
+                }
+            }
+            HubReminderEmptyText.Visibility = _hubReminders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnHubAddTodoClick(object sender, RoutedEventArgs e)
+    {
+        var title = (HubTodoInput.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(title) || !_brain.IsConnected) return;
+        HubTodoInput.Text = "";
+        try
+        {
+            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            {
+                ["action"] = "add_note",
+                ["title"] = title,
+                ["kind"] = "todo",
+            }).ConfigureAwait(true);
+            HubStatusText.Text = UiStrings.T("Hub.StatusTodoAdded");
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            HubStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void OnHubTodoToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.CheckBox cb || cb.Tag is not string id || !_brain.IsConnected) return;
+        bool done = cb.IsChecked == true;
+        try
+        {
+            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            {
+                ["action"] = "toggle_todo",
+                ["id"] = id,
+                ["done"] = done,
+            }).ConfigureAwait(true);
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnHubDeleteTodoClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        try
+        {
+            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            {
+                ["action"] = "delete_note",
+                ["id"] = id,
+            }).ConfigureAwait(true);
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnHubAddReminderClick(object sender, RoutedEventArgs e)
+    {
+        var title = (HubRemTitleInput.Text ?? "").Trim();
+        var when = (HubRemWhenInput.Text ?? "15m").Trim();
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(when) || !_brain.IsConnected) return;
+        try
+        {
+            var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            {
+                ["action"] = "add_reminder",
+                ["title"] = title,
+                ["when"] = when,
+            }).ConfigureAwait(true);
+            if (!resp.Ok)
+            {
+                HubStatusText.Text = "Invalid reminder";
+                return;
+            }
+            HubRemTitleInput.Text = "";
+            HubStatusText.Text = UiStrings.T("Hub.StatusReminderAdded");
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            HubStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void OnHubCancelReminderClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string id } || !_brain.IsConnected) return;
+        try
+        {
+            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            {
+                ["action"] = "cancel_reminder",
+                ["id"] = id,
+            }).ConfigureAwait(true);
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+    }
+
     // =========================================================================
 }

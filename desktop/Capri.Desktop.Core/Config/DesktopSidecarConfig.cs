@@ -44,6 +44,9 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("ui_language")]
     public string? UiLanguage { get; set; }
+
+    [JsonPropertyName("onboarding_completed")]
+    public bool OnboardingCompleted { get; set; }
 }
 
 /// <summary>
