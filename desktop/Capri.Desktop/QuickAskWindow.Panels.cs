@@ -116,7 +116,7 @@ public partial class QuickAskWindow
         HudRemEmptyText.Visibility = _hudReminders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (IsVisible && _lastBounds is not null)
         {
-            _ = Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds), DispatcherPriority.Loaded);
+            _ = Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds, allowPlacementFlip: false), DispatcherPriority.Loaded);
         }
     }
 

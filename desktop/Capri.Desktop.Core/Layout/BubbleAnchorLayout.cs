@@ -62,7 +62,8 @@ public static class BubbleAnchorLayout
         double dpiScaleX = 1.0,
         double dpiScaleY = 1.0,
         double gap = 10.0,
-        double margin = 12.0)
+        double margin = 12.0,
+        BubblePlacement? preferredPlacement = null)
     {
         ArgumentNullException.ThrowIfNull(bounds);
 
@@ -103,7 +104,11 @@ public static class BubbleAnchorLayout
         double spaceRight = usableRight - (bodyRight + gap);
 
         BubblePlacement placement;
-        if (spaceLeft < 40.0 && spaceRight >= bw)
+        if (preferredPlacement is { } locked)
+        {
+            placement = locked;
+        }
+        else if (spaceLeft < 40.0 && spaceRight >= bw)
         {
             placement = BubblePlacement.Right;
         }

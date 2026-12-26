@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     private bool _loadingMemory;
     private bool _suppressSessionSelection;
     private bool _hiddenForAvatarMotion;
+    private bool _isDocking;
     private AvatarBoundsSnapshot? _lastDockedAvatarBounds;
 
     public bool IsHiddenForAvatarMotion => _hiddenForAvatarMotion;
@@ -165,39 +166,52 @@ public partial class MainWindow : Window
 
     public CyberdeckDockResult? DockNearAvatar(AvatarBoundsSnapshot? bounds)
     {
-        _hiddenForAvatarMotion = false;
-        if (WindowState == WindowState.Maximized)
+        if (_isDocking) return null;
+        _isDocking = true;
+        try
         {
-            WindowState = WindowState.Normal;
-        }
+            _hiddenForAvatarMotion = false;
+            if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+            }
 
-        if (bounds is not null)
+            if (bounds is not null)
+            {
+                _lastDockedAvatarBounds = bounds;
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var dock = CyberdeckDockLayout.Compute(
+                    bounds,
+                    CyberdeckDockLayout.DefaultDockedWidth,
+                    CyberdeckDockLayout.DefaultDockedHeight,
+                    dpi.DpiScaleX,
+                    dpi.DpiScaleY);
+                if (Math.Abs(Width - dock.DeckWidth) > 0.5) Width = dock.DeckWidth;
+                if (Math.Abs(Height - dock.DeckHeight) > 0.5) Height = dock.DeckHeight;
+                if (Math.Abs(Left - dock.DeckLeft) > 0.5) Left = dock.DeckLeft;
+                if (Math.Abs(Top - dock.DeckTop) > 0.5) Top = dock.DeckTop;
+                var desiredTail = dock.Side == CyberdeckDockSide.LeftOfAvatar
+                    ? Controls.HudTailSide.Right
+                    : Controls.HudTailSide.Left;
+                if (DeckHull.TailSide != desiredTail)
+                {
+                    DeckHull.TailSide = desiredTail;
+                }
+                return dock;
+            }
+
+            var wa = SystemParameters.WorkArea;
+            Width = Math.Min(CyberdeckDockLayout.DefaultDockedWidth, Math.Max(720.0, wa.Width - 32.0));
+            Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(480.0, wa.Height - 32.0));
+            Left = Math.Max(wa.Left + 16.0, wa.Right - Width - 24.0);
+            Top = Math.Max(wa.Top + 16.0, wa.Bottom - Height - 24.0);
+            DeckHull.TailSide = Controls.HudTailSide.Right;
+            return null;
+        }
+        finally
         {
-            _lastDockedAvatarBounds = bounds;
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var dock = CyberdeckDockLayout.Compute(
-                bounds,
-                CyberdeckDockLayout.DefaultDockedWidth,
-                CyberdeckDockLayout.DefaultDockedHeight,
-                dpi.DpiScaleX,
-                dpi.DpiScaleY);
-            Width = dock.DeckWidth;
-            Height = dock.DeckHeight;
-            Left = dock.DeckLeft;
-            Top = dock.DeckTop;
-            DeckHull.TailSide = dock.Side == CyberdeckDockSide.LeftOfAvatar
-                ? Controls.HudTailSide.Right
-                : Controls.HudTailSide.Left;
-            return dock;
+            _isDocking = false;
         }
-
-        var wa = SystemParameters.WorkArea;
-        Width = Math.Min(CyberdeckDockLayout.DefaultDockedWidth, Math.Max(720.0, wa.Width - 32.0));
-        Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(480.0, wa.Height - 32.0));
-        Left = Math.Max(wa.Left + 16.0, wa.Right - Width - 24.0);
-        Top = Math.Max(wa.Top + 16.0, wa.Bottom - Height - 24.0);
-        DeckHull.TailSide = Controls.HudTailSide.Right;
-        return null;
     }
 
     public void HideForAvatarMotion()

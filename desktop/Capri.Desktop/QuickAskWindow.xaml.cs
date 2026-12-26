@@ -62,6 +62,8 @@ public partial class QuickAskWindow : Window
     private string? _dismissedPassiveTurnId;
     private MicroHudFeedBubbleViewModel? _liveStreamBubble;
     private DateTime _lastAvatarNudgeUtc = DateTime.MinValue;
+    private BubblePlacement? _lockedPlacement;
+    private bool _isAnchoring;
 
     private void RequestAvatarNudge()
     {
@@ -226,7 +228,7 @@ public partial class QuickAskWindow : Window
             }
             if (IsVisible && _lastBounds is not null)
             {
-                Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds), DispatcherPriority.Loaded);
+                _ = Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds, allowPlacementFlip: false), DispatcherPriority.Loaded);
             }
         }
     }
@@ -460,6 +462,7 @@ public partial class QuickAskWindow : Window
         _hiddenForAvatarMotion = true;
         _wasPassiveBeforeMotion = _passiveMode;
         _wasInteractiveBeforeMotion = !_passiveMode;
+        _lockedPlacement = null;
         _autoHideTimer.Stop();
         Hide();
     }
@@ -574,6 +577,7 @@ public partial class QuickAskWindow : Window
         _passiveMode = false;
         _passiveStreaming = false;
         _isMouseInside = false;
+        _lockedPlacement = null;
         _autoHideTimer.Stop();
         ClearInlineToast();
         Hide();
@@ -722,47 +726,87 @@ public partial class QuickAskWindow : Window
         }
     }
 
-    public void AnchorTo(AvatarBoundsSnapshot? bounds)
+    public void AnchorTo(AvatarBoundsSnapshot? bounds, bool allowPlacementFlip = true)
     {
-        if (bounds is not null)
+        if (_isAnchoring)
         {
-            _lastBounds = bounds;
+            return;
         }
-
-        var target = bounds ?? _lastBounds;
-        var dpi = VisualTreeHelper.GetDpi(this);
-        double maxH = BubbleAnchorLayout.ComputeMaxHudHeight(target, BubbleAnchorLayout.DefaultMicroHudMaxHeight, dpi.DpiScaleY);
-        if (Math.Abs(MaxHeight - maxH) > 1.0)
+        _isAnchoring = true;
+        try
         {
-            MaxHeight = maxH;
-            ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0);
-            TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0);
-            double panelMaxH = Math.Max(110.0, maxH - 140.0);
-            ActionsScroll.MaxHeight = panelMaxH;
-            ControlsScroll.MaxHeight = panelMaxH;
+            bool avatarMoved = bounds is not null && (_lastBounds is null
+                || Math.Abs(bounds.X - _lastBounds.X) > 6.0
+                || Math.Abs(bounds.Y - _lastBounds.Y) > 6.0
+                || Math.Abs(bounds.WorkLeft - _lastBounds.WorkLeft) > 1.0
+                || Math.Abs(bounds.WorkTop - _lastBounds.WorkTop) > 1.0);
+            if (bounds is not null)
+            {
+                _lastBounds = bounds;
+            }
+            if (avatarMoved || !IsVisible)
+            {
+                _lockedPlacement = null;
+            }
+
+            var target = bounds ?? _lastBounds;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double maxH = BubbleAnchorLayout.ComputeMaxHudHeight(target, BubbleAnchorLayout.DefaultMicroHudMaxHeight, dpi.DpiScaleY);
+            if (Math.Abs(MaxHeight - maxH) > 1.0)
+            {
+                MaxHeight = maxH;
+                ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0);
+                TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0);
+                double panelMaxH = Math.Max(110.0, maxH - 140.0);
+                ActionsScroll.MaxHeight = panelMaxH;
+                ControlsScroll.MaxHeight = panelMaxH;
+            }
+
+            double bw = ActualWidth > 40.0 ? ActualWidth : Width;
+            double bh = Math.Min(ActualHeight > 40.0 ? ActualHeight : 210.0, maxH);
+
+            if (target is not null)
+            {
+                // Keep placement sticky during live height growth so TailSide changes cannot cause an Above<->Left layout loop.
+                BubblePlacement? locked = allowPlacementFlip ? null : _lockedPlacement;
+                double evalHeight = locked is null && !_passiveMode ? Math.Min(maxH, Math.Max(bh, 300.0)) : bh;
+                var anchor = BubbleAnchorLayout.Compute(
+                    target,
+                    bw,
+                    evalHeight,
+                    dpi.DpiScaleX,
+                    dpi.DpiScaleY,
+                    preferredPlacement: locked);
+                if (locked is null)
+                {
+                    _lockedPlacement = anchor.Placement;
+                    // Re-compute exact Top with actual current bh for the chosen placement.
+                    if (Math.Abs(evalHeight - bh) > 1.0)
+                    {
+                        anchor = BubbleAnchorLayout.Compute(
+                            target,
+                            bw,
+                            bh,
+                            dpi.DpiScaleX,
+                            dpi.DpiScaleY,
+                            preferredPlacement: _lockedPlacement);
+                    }
+                }
+                if (Math.Abs(Left - anchor.Left) > 0.5) Left = anchor.Left;
+                if (Math.Abs(Top - anchor.Top) > 0.5) Top = anchor.Top;
+                HighlightAnchorSide(anchor.Placement);
+            }
+            else
+            {
+                var wa = SystemParameters.WorkArea;
+                Left = Math.Max(wa.Left + 12.0, wa.Right - bw - 24.0);
+                Top = Math.Max(wa.Top + 12.0, wa.Bottom - bh - 24.0);
+                HighlightAnchorSide(BubblePlacement.Right);
+            }
         }
-
-        double bw = ActualWidth > 40.0 ? ActualWidth : Width;
-        double bh = Math.Min(ActualHeight > 40.0 ? ActualHeight : 210.0, maxH);
-
-        if (target is not null)
+        finally
         {
-            var anchor = BubbleAnchorLayout.Compute(
-                target,
-                bw,
-                bh,
-                dpi.DpiScaleX,
-                dpi.DpiScaleY);
-            Left = anchor.Left;
-            Top = anchor.Top;
-            HighlightAnchorSide(anchor.Placement);
-        }
-        else
-        {
-            var wa = SystemParameters.WorkArea;
-            Left = Math.Max(wa.Left + 12.0, wa.Right - bw - 24.0);
-            Top = Math.Max(wa.Top + 12.0, wa.Bottom - bh - 24.0);
-            HighlightAnchorSide(BubblePlacement.Right);
+            _isAnchoring = false;
         }
     }
 
@@ -839,10 +883,16 @@ public partial class QuickAskWindow : Window
 
     private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (IsVisible && _lastBounds is not null)
+        if (_isAnchoring || !IsVisible || _lastBounds is null)
         {
-            AnchorTo(_lastBounds);
+            return;
         }
+        if (Math.Abs(e.NewSize.Height - e.PreviousSize.Height) < 1.5
+            && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) < 1.5)
+        {
+            return;
+        }
+        AnchorTo(_lastBounds, allowPlacementFlip: false);
     }
 
     private void OnWindowDragOver(object sender, System.Windows.DragEventArgs e)

@@ -85,4 +85,17 @@ public sealed class BubbleAnchorLayoutTests
         Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(normal with { WorkHeight = 0 }));
         Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(normal with { WorkHeight = double.NaN }));
     }
+
+    [Fact]
+    public void Compute_WithPreferredPlacement_DoesNotOscillateOnHeightGrowth()
+    {
+        // Avatar near upper-right where 240px fits Above, but 255px would flip to Left if unlocked.
+        var bounds = new AvatarBoundsSnapshot(1500, 260, 300, 420, 0, 0, 1920, 1032, "idle", false, DpiScale: 1.0);
+        var initial = BubbleAnchorLayout.Compute(bounds, 448, 240);
+        var grown = BubbleAnchorLayout.Compute(bounds, 448, 300, preferredPlacement: initial.Placement);
+
+        Assert.Equal(initial.Placement, grown.Placement);
+        Assert.InRange(grown.Left, 12.0, 1920.0 - 12.0 - 448.0);
+        Assert.InRange(grown.Top, 12.0, 1032.0 - 12.0 - 300.0);
+    }
 }
