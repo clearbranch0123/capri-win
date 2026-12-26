@@ -98,13 +98,17 @@ public sealed class BubbleAnchorLayoutTests
     [Fact]
     public void Compute_WithPreferredPlacement_DoesNotOscillateOnHeightGrowth()
     {
-        // Avatar near upper-right where 240px fits Above, but 255px would flip to Left if unlocked.
+        // Avatar near upper-right where 240px fits Left, and 300px stays locked to Left without oscillation.
         var bounds = new AvatarBoundsSnapshot(1500, 260, 300, 420, 0, 0, 1920, 1032, "idle", false, DpiScale: 1.0);
         var initial = BubbleAnchorLayout.Compute(bounds, 448, 240);
         var grown = BubbleAnchorLayout.Compute(bounds, 448, 300, preferredPlacement: initial.Placement);
 
+        Assert.Equal(BubblePlacement.Left, initial.Placement);
         Assert.Equal(initial.Placement, grown.Placement);
         Assert.InRange(grown.Left, 12.0, 1920.0 - 12.0 - 448.0);
         Assert.InRange(grown.Top, 12.0, 1032.0 - 12.0 - 300.0);
+
+        // MicroHudTab streamlined to exactly 3 tabs (Chat, Tasks, Controls)
+        Assert.Equal(new[] { MicroHudTab.Chat, MicroHudTab.Tasks, MicroHudTab.Controls }, Enum.GetValues<MicroHudTab>());
     }
 }

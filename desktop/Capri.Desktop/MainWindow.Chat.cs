@@ -570,7 +570,7 @@ public partial class MainWindow
                 msg.IsEditing = false;
             }
         }
-        item.EditDraft = item.Text;
+        item.EditDraft = ChatImageHelper.SplitUserTextAndMediaAttachments(item.Text).CleanPrompt;
         item.IsEditing = true;
     }
 
@@ -612,7 +612,8 @@ public partial class MainWindow
             return;
         }
         var newText = (item.EditDraft ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(newText))
+        var (_, preservedAtts) = ChatImageHelper.SplitUserTextAndMediaAttachments(item.Text);
+        if (string.IsNullOrEmpty(newText) && preservedAtts.Count == 0)
         {
             item.IsEditing = false;
             return;
@@ -621,7 +622,7 @@ public partial class MainWindow
         item.IsEditing = false;
         _isHistoryMutationInFlight = true;
         UpdateSessionControlsEnabled();
-        string? promptToSend = null;
+        bool rewoundOk = false;
         try
         {
             var resp = await _brain.RewindSessionAsync(targetSessionId, item.TurnId, inclusive: true).ConfigureAwait(true);
@@ -631,7 +632,7 @@ public partial class MainWindow
             {
                 return;
             }
-            promptToSend = newText;
+            rewoundOk = true;
         }
         catch (Exception ex)
         {
@@ -642,12 +643,12 @@ public partial class MainWindow
             _isHistoryMutationInFlight = false;
             UpdateSessionControlsEnabled();
         }
-        if (!string.IsNullOrEmpty(promptToSend))
+        if (rewoundOk)
         {
-            bool ok = await StreamChatTurnAsync(promptToSend, source: "cyberdeck", attachments: Array.Empty<ChatAttachment>(), previewCallback: null).ConfigureAwait(true);
-            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text))
+            bool ok = await StreamChatTurnAsync(newText, source: "cyberdeck", attachments: preservedAtts, previewCallback: null).ConfigureAwait(true);
+            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text) && !string.IsNullOrEmpty(newText))
             {
-                InputBox.Text = promptToSend;
+                InputBox.Text = newText;
             }
         }
     }
@@ -665,7 +666,9 @@ public partial class MainWindow
         var targetSessionId = _activeSessionId;
         _isHistoryMutationInFlight = true;
         UpdateSessionControlsEnabled();
-        string? promptToSend = null;
+        string cleanPrompt = string.Empty;
+        IReadOnlyList<ChatAttachment> resolvedAtts = Array.Empty<ChatAttachment>();
+        bool shouldResend = false;
         try
         {
             var resp = await _brain.RewindSessionAsync(targetSessionId, item.TurnId, inclusive: true).ConfigureAwait(true);
@@ -678,12 +681,13 @@ public partial class MainWindow
             {
                 return;
             }
-            if (string.IsNullOrEmpty(targetPrompt))
+            (cleanPrompt, resolvedAtts) = ChatImageHelper.SplitUserTextAndMediaAttachments(targetPrompt);
+            if (string.IsNullOrEmpty(cleanPrompt) && resolvedAtts.Count == 0)
             {
                 AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", "empty prompt"));
                 return;
             }
-            promptToSend = targetPrompt;
+            shouldResend = true;
         }
         catch (Exception ex)
         {
@@ -694,12 +698,12 @@ public partial class MainWindow
             _isHistoryMutationInFlight = false;
             UpdateSessionControlsEnabled();
         }
-        if (!string.IsNullOrEmpty(promptToSend))
+        if (shouldResend)
         {
-            bool ok = await StreamChatTurnAsync(promptToSend, source: "cyberdeck", attachments: Array.Empty<ChatAttachment>(), previewCallback: null).ConfigureAwait(true);
-            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text))
+            bool ok = await StreamChatTurnAsync(cleanPrompt, source: "cyberdeck", attachments: resolvedAtts, previewCallback: null).ConfigureAwait(true);
+            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text) && !string.IsNullOrEmpty(cleanPrompt))
             {
-                InputBox.Text = promptToSend;
+                InputBox.Text = cleanPrompt;
             }
         }
     }

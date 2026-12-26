@@ -979,7 +979,7 @@
                                     </controls:ChamferedBorder>
                                     <ComboBox x:Name="HudRemPresetCombo"
                                               Grid.Column="1"
-                                              Width="96"
+                                              Width="112"
                                               Height="30"
                                               Margin="5,0,0,0"
                                               FontSize="11"

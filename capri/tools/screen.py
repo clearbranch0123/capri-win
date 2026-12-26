@@ -72,16 +72,32 @@ async def analyze_image_file(
             if m and m not in candidate_models:
                 candidate_models.append(m)
 
-        q_text = query.strip() if query.strip() else "Опиши подробно и лаконично, что изображено: код, ошибки, интерфейс, текст или картинка."
-        system_instruction = (
-            "Ты — оптический сенсор (зрение) автономного цифрового компаньона Capri на Windows 11. "
-            f"Пользователь {user_name} показал тебе изображение. "
-            f"Вопрос или фокус внимания: '{q_text}'. "
-            "Инструкции к анализу:\n"
-            "1. Если виден код или логи терминала — укажи точную ошибку, стек-трейс или причину сбоя.\n"
-            "2. Если открыт браузер, приложение или картинка — лаконично опиши ключевую суть.\n"
-            "3. Отвечай прямо, информативно, на русском языке, без лишней воды и предисловий."
-        )
+        ui_lang = str(getattr(getattr(cfg, "ui", None), "language", "ru") or "ru").strip().lower()
+        is_en = ui_lang.startswith("en")
+        if is_en:
+            q_text = query.strip() if query.strip() else "Describe clearly and concisely what is shown: code, errors, UI, text, or image content."
+            system_instruction = (
+                "You are the optical sensor (vision) of the autonomous Windows 11 desktop AI companion Capri. "
+                f"User {user_name} showed you an image. "
+                f"Focus or question: '{q_text}'. "
+                "Analysis rules:\n"
+                "1. If code or terminal logs are visible — identify the exact error, stack trace, or root cause.\n"
+                "2. If a browser, app, or artwork is shown — concisely summarize the key content.\n"
+                "3. Reply directly and informatively in English without filler preambles."
+            )
+            tag_header = "[Capri Optical Sensor / Vision AI]:"
+        else:
+            q_text = query.strip() if query.strip() else "Опиши подробно и лаконично, что изображено: код, ошибки, интерфейс, текст или картинка."
+            system_instruction = (
+                "Ты — оптический сенсор (зрение) автономного цифрового компаньона Capri на Windows 11. "
+                f"Пользователь {user_name} показал тебе изображение. "
+                f"Вопрос или фокус внимания: '{q_text}'. "
+                "Инструкции к анализу:\n"
+                "1. Если виден код или логи терминала — укажи точную ошибку, стек-трейс или причину сбоя.\n"
+                "2. Если открыт браузер, приложение или картинка — лаконично опиши ключевую суть.\n"
+                "3. Отвечай прямо, информативно, на русском языке, без лишней воды и предисловий."
+            )
+            tag_header = "[Оптический сенсор Capri / Vision AI]:"
         payload = {
             "contents": [
                 {
@@ -121,7 +137,7 @@ async def analyze_image_file(
                                 ]
                             visual_analysis = "\n".join(visible_texts).strip()
                             if visual_analysis:
-                                return f"[Оптический сенсор Capri / Vision AI]:\n{visual_analysis}"
+                                return f"{tag_header}\n{visual_analysis}"
                         last_vision_error = f"{model_name}: пустой ответ API"
                     else:
                         snippet = redact_sensitive_text(resp.text[:160], extra_secrets=(gemini_key,))

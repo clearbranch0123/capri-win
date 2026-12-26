@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.1 (Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD)
+- **Inline chat image previews & removable thumbnail strip:** sent screenshots render directly as images inside Micro-HUD & Cyberdeck bubbles (`%APPDATA%\Capri\media\`, purged on session/full reset, preserved across Regenerate/Edit), bare attachments send without canned template text, and `.pdf`/`.docx`/`.xlsx` extract natively in composer.
+- **Hardened Gemini Vision & 3-tab side-anchored Micro-HUD:** `x-goog-api-key` header auth, Gemini 2.5/3.x `thought`-part filtering, multi-model fallback chain, streamlined 3-tab Micro-HUD (**Chat · Tasks · Controls**, `Ctrl+1..3`), and side-first `Left`/`Right` avatar anchoring (`165` Python · `47` C# · `18` Rust = `230/230` tests).
+
 ## v0.7.0 (Avatar-First Micro-HUD & Tethered Cyberdeck Projection)
 - Unified 4-tab **Capri Micro-HUD** (**Chat · Tasks · Actions · Controls**, `Ctrl+1..4`) with live synced multi-turn chat feed, inline To-Do & preset reminders, integrated context-aware Quick Actions, 1-screen companion controls, and shell-level auto-hiding toast banner.
 - **Tethered Cyberdeck Projection (`Micro ↔ Full`):** removed standalone `DragMove` / `— □` chrome, added directional neon projection tail pointing at Capri, automatic follow across avatar moves/monitors, and 1-click `Micro ↔ Full` switching.

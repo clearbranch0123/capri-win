@@ -167,6 +167,7 @@ class ChatHandlersMixin:
                     )
 
                     items = []
+                    skipped_names: list[str] = []
                     for entry in raw_attachments[:MAX_ATTACHMENTS]:
                         att_path = entry.get("path") if isinstance(entry, dict) else None
                         if not att_path:
@@ -174,6 +175,8 @@ class ChatHandlersMixin:
                         item = classify_attachment(att_path)
                         if item is not None:
                             items.append(item)
+                        else:
+                            skipped_names.append(os.path.basename(str(att_path)) or "file")
                     if items:
                         prompt_text = await build_prompt_with_attachments(
                             params["text"],
@@ -184,6 +187,18 @@ class ChatHandlersMixin:
                             params["text"],
                             items,
                         )
+                    if skipped_names:
+                        skip_note = "\n".join(
+                            f"[Прикреплённый файл не поддерживается или недоступен: {n}]"
+                            for n in skipped_names
+                        )
+                        prompt_text = f"{prompt_text}\n\n{skip_note}".strip()
+                        if "display_user_text" not in chat_kwargs:
+                            base_disp = (params["text"] or "").strip()
+                            tags = " · ".join(f"[FILE: {n}]" for n in skipped_names)
+                            chat_kwargs["display_user_text"] = f"{base_disp}\n\n{tags}".strip() if base_disp else tags
+                if not prompt_text.strip():
+                    prompt_text = "[Пустое вложение без читаемого содержимого]"
 
                 async for ev in self.agent.chat(prompt_text, **chat_kwargs):
                     if ev.type == "delta":

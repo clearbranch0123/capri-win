@@ -759,8 +759,13 @@ public partial class QuickAskWindow : Window
             bool avatarMoved = bounds is not null && (_lastBounds is null
                 || Math.Abs(bounds.X - _lastBounds.X) > 6.0
                 || Math.Abs(bounds.Y - _lastBounds.Y) > 6.0
+                || Math.Abs(bounds.Width - _lastBounds.Width) > 1.0
+                || Math.Abs(bounds.Height - _lastBounds.Height) > 1.0
                 || Math.Abs(bounds.WorkLeft - _lastBounds.WorkLeft) > 1.0
-                || Math.Abs(bounds.WorkTop - _lastBounds.WorkTop) > 1.0);
+                || Math.Abs(bounds.WorkTop - _lastBounds.WorkTop) > 1.0
+                || Math.Abs(bounds.WorkWidth - _lastBounds.WorkWidth) > 1.0
+                || Math.Abs(bounds.WorkHeight - _lastBounds.WorkHeight) > 1.0
+                || Math.Abs((bounds.DpiScale ?? 1.0) - (_lastBounds.DpiScale ?? 1.0)) > 0.01);
             if (bounds is not null)
             {
                 _lastBounds = bounds;
@@ -786,6 +791,20 @@ public partial class QuickAskWindow : Window
             {
                 // Keep placement sticky during live height growth so TailSide changes cannot cause an Above<->Left layout loop.
                 BubblePlacement? locked = allowPlacementFlip ? null : _lockedPlacement;
+                if (locked is BubblePlacement.Above or BubblePlacement.Below)
+                {
+                    double effSy = target.DpiScale is { } d && double.IsFinite(d) && d is >= 0.5 and <= 5.0 ? d : dpi.DpiScaleY;
+                    double bodyTopDip = (target.Y + target.Height * 0.14) / effSy;
+                    double bodyBottomDip = (target.Y + target.Height * 0.96) / effSy;
+                    double wtDip = target.WorkTop / effSy;
+                    double wbDip = (target.WorkTop + target.WorkHeight) / effSy;
+                    if ((locked == BubblePlacement.Above && bodyTopDip - 10.0 - (wtDip + 12.0) < bh)
+                        || (locked == BubblePlacement.Below && (wbDip - 12.0) - (bodyBottomDip + 10.0) < bh))
+                    {
+                        locked = null;
+                        _lockedPlacement = null;
+                    }
+                }
                 double evalHeight = locked is null && !_passiveMode ? Math.Min(maxH, Math.Max(bh, 300.0)) : bh;
                 var anchor = BubbleAnchorLayout.Compute(
                     target,

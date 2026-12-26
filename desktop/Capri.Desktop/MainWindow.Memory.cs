@@ -195,6 +195,7 @@ public partial class MainWindow
             await _brain.ResetCompanionAsync(scope).ConfigureAwait(true);
             if (scope is "sessions" or "full")
             {
+                ChatImageHelper.ClearMediaCache();
                 _activeSessionId = null;
                 _messages.Clear();
                 _latestTurnId = null;

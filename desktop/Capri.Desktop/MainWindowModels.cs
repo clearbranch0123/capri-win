@@ -24,10 +24,14 @@ namespace Capri.Desktop;
 
 public static class ChatImageHelper
 {
-    private static readonly Regex ImgTagRegex = new(@"\[IMG:\s*([^\]]+?)\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     public static string GetMediaDir() =>
         Path.Combine(Win32PipeNames.ResolveProfileDir(), "media");
+
+    public static void ClearMediaCache() =>
+        ChatMediaTagParser.PurgeMediaDirectory(GetMediaDir());
+
+    public static (string CleanPrompt, IReadOnlyList<ChatAttachment> Attachments) SplitUserTextAndMediaAttachments(string? rawText) =>
+        ChatMediaTagParser.SplitUserTextAndMediaAttachments(rawText, GetMediaDir());
 
     public static void PersistThumbnailCopy(string sourcePath)
     {
@@ -74,42 +78,21 @@ public static class ChatImageHelper
 
     public static (string CleanedText, IReadOnlyList<BitmapSource> Images) ExtractInlineImages(string rawText, int decodePixelWidth = 360)
     {
-        if (string.IsNullOrEmpty(rawText) || !rawText.Contains("[IMG:", StringComparison.OrdinalIgnoreCase))
+        var (cleaned, paths) = ChatMediaTagParser.ExtractExistingImages(rawText, GetMediaDir());
+        if (paths.Count == 0)
         {
             return (rawText ?? string.Empty, Array.Empty<BitmapSource>());
         }
-
-        var mediaDir = GetMediaDir();
-        var images = new List<BitmapSource>();
-        var cleaned = ImgTagRegex.Replace(rawText, m =>
+        var images = new List<BitmapSource>(paths.Count);
+        foreach (var p in paths)
         {
-            var rawName = m.Groups[1].Value.Trim();
-            var safeName = Path.GetFileName(rawName);
-            if (!string.IsNullOrWhiteSpace(safeName))
+            var bmp = LoadPreviewBitmap(p, decodePixelWidth);
+            if (bmp is not null)
             {
-                var candidate = Path.Combine(mediaDir, safeName);
-                var bmp = LoadPreviewBitmap(candidate, decodePixelWidth);
-                if (bmp is not null)
-                {
-                    images.Add(bmp);
-                    return string.Empty;
-                }
+                images.Add(bmp);
             }
-            return m.Value;
-        });
-
-        if (images.Count == 0)
-        {
-            return (rawText, Array.Empty<BitmapSource>());
         }
-
-        // Clean leftover separators (" · ") and blank lines where [IMG: ...] tags were removed
-        var lines = cleaned
-            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
-            .Select(l => Regex.Replace(l, @"(?:\s*·\s*)+", " · ").Trim(' ', '·', '\t'))
-            .Where(l => !string.IsNullOrWhiteSpace(l))
-            .ToArray();
-        return (string.Join("\n", lines), images);
+        return images.Count > 0 ? (cleaned, images) : (rawText ?? string.Empty, Array.Empty<BitmapSource>());
     }
 }
 

@@ -2,6 +2,18 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.1 (Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD)
+
+A focused UX, Vision, and reliability release refining `v0.7.0` based on live desktop testing: real inline screenshot previews inside chat bubbles, a removable thumbnail strip above the Micro-HUD & Cyberdeck composer, bare image & `.pdf`/`.docx`/`.xlsx` sends without canned prompt templates, hardened Gemini Vision AI (`x-goog-api-key` header, thinking-part filtering & multi-model fallback), side-first `Left`/`Right` Micro-HUD anchoring, and a cleaner 3-tab Micro-HUD (**Chat · Tasks · Controls**, `Ctrl+1..3`).
+
+### Inline Image Previews, Bare Sends & Document Attachments (`ChatMediaTagParser.cs`, `QuickAskWindow`, `MainWindow`, `attachments.py`, `protocol.py`)
+- **Inline Screenshots in Chat Bubbles:** sent images (`Snip`, `Ctrl+V`, Drag & Drop) render directly as rounded inline image previews inside both Micro-HUD and Cyberdeck bubbles instead of raw `[IMG: filename.png]` text, persisted under `%APPDATA%\Capri\media\` (with path-traversal protection and automatic purge on `Delete Chats` / `Full Reset`), and preserved across **Regenerate** and **Inline Edit**.
+- **Removable Thumbnail Strip & Bare Sends:** added a live thumbnail strip with 1-click `×` removal right above the Micro-HUD input bar, removed canned `"Analyze the attached files"` prompt injection on bare image/file sends (`brain_ipc.v1` schema + `protocol.py`), and enabled native `.pdf` / `.docx` / `.xlsx` text extraction for composer attachments.
+
+### Hardened Gemini Vision & Streamlined 3-Tab Micro-HUD (`screen.py`, `BubbleAnchorLayout.cs`, `QuickAskWindow.xaml`)
+- **Hardened Gemini Vision (`capri/tools/screen.py`):** moved `GEMINI_API_KEY` to the `x-goog-api-key` header, skipped internal `thought` parts on Gemini 2.5/3.x models, localized optical-sensor prompts (`RU`/`EN`), extended timeout to `25s`, and added automatic model fallback (`configured → gemini-2.5-flash → gemini-2.5-flash-lite → gemini-2.0-flash`).
+- **3-Tab Micro-HUD & Side-First Anchoring:** retired the redundant Quick Actions tab (`Chat · Tasks · Controls`), prioritized `Left`/`Right` placement beside Capri over above-head placement, restored clip-safe hover/press scale animations across all HUD & `Stop` buttons, fixed modal `RegionCaptureWindow` transparency capture, and surfaced proactive notices cleanly when Tethered Cyberdeck is open (`165` Python · `47` C# · `18` Rust tests = **230/230 passed**).
+
 ## v0.7.0 (Avatar-First Micro-HUD & Tethered Cyberdeck Projection)
 
 A landmark UX overhaul putting Capri's living desktop avatar at the center of everyday interaction: a unified 4-tab **Capri Micro-HUD** (**Chat · Tasks · Actions · Controls**), a **Tethered Cyberdeck** projection with a directional neon tail and `Micro ↔ Full` switching, subtle Rust `nudge` micro-reactions, and atomic `move_file(overwrite=True)` safety.

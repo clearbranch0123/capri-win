@@ -19,10 +19,14 @@ from .config import AppConfig
 
 logger = logging.getLogger(__name__)
 
-AttachmentKind = Literal["image", "text"]
+AttachmentKind = Literal["image", "text", "document"]
 
 IMAGE_EXTENSIONS: frozenset[str] = frozenset({
     ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif",
+})
+
+DOCUMENT_EXTENSIONS: frozenset[str] = frozenset({
+    ".pdf", ".docx", ".xlsx",
 })
 
 TEXT_EXTENSIONS: frozenset[str] = frozenset({
@@ -35,6 +39,7 @@ TEXT_EXTENSIONS: frozenset[str] = frozenset({
 
 MAX_ATTACHMENTS = 6
 MAX_TEXT_BYTES = 2 * 1024 * 1024  # 2 MB safety cap for text/code files
+MAX_DOCUMENT_BYTES = 32 * 1024 * 1024  # 32 MB safety cap for .pdf/.docx/.xlsx
 MAX_IMAGE_BYTES = 15 * 1024 * 1024  # 15 MB safety cap for image attachments
 MAX_IMAGE_PIXELS = 40_000_000  # 40 MP decompression-bomb cap
 MAX_TEXT_CHARS_IN_PROMPT = 8000
@@ -96,6 +101,11 @@ def classify_attachment(file_path: Path | str) -> Optional[AttachmentItem]:
         if not ok:
             return None
         return AttachmentItem(path=p, kind="image", display_name=p.name, size_bytes=size, is_temp=False)
+
+    if ext in DOCUMENT_EXTENSIONS:
+        if size <= 0 or size > MAX_DOCUMENT_BYTES:
+            return None
+        return AttachmentItem(path=p, kind="document", display_name=p.name, size_bytes=size, is_temp=False)
 
     if ext in TEXT_EXTENSIONS or p.name.lower() in ("dockerfile", "makefile", "readme", "license"):
         if size > MAX_TEXT_BYTES:
@@ -192,13 +202,27 @@ async def build_prompt_with_attachments(
             try:
                 analysis = await analyze_image_file(
                     att.path,
-                    query=base_text or "Опиши подробно, что изображено на картинке/скриншоте (код, ошибки, интерфейс).",
+                    query=base_text,
                     config=config,
                 )
             except Exception as e:
                 logger.warning(f"Image attachment analysis failed for {att.display_name}: {e}")
                 analysis = f"(Не удалось проанализировать изображение: {e})"
             sections.append(f"[Прикреплённое изображение: {att.display_name}]\n{analysis}")
+        elif att.kind == "document":
+            try:
+                import asyncio
+                from .doc_reader import extract_document_text
+
+                doc_text = await asyncio.to_thread(
+                    extract_document_text,
+                    att.path,
+                    max_chars=MAX_TEXT_CHARS_IN_PROMPT,
+                )
+                body = doc_text.strip() or "(Документ не содержит извлекаемого текстового слоя.)"
+                sections.append(f"[Прикреплённый документ: {att.display_name}]\n{body}")
+            except Exception as e:
+                sections.append(f"[Прикреплённый документ: {att.display_name}]\n(Ошибка чтения документа: {e})")
         else:
             try:
                 raw = att.path.read_text(encoding="utf-8", errors="replace")

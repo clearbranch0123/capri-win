@@ -179,6 +179,20 @@ class MemoryHandlersMixin:
                             deleted_any = True
                     if not deleted_any:
                         break
+                # Purge persisted chat media previews (%APPDATA%\Capri\media) alongside deleted chat history
+                try:
+                    from ..core.config import get_user_config_dir
+
+                    media_dir = get_user_config_dir() / "media"
+                    if media_dir.exists() and media_dir.is_dir() and not media_dir.is_symlink():
+                        for entry in media_dir.iterdir():
+                            try:
+                                if entry.is_file() or entry.is_symlink():
+                                    entry.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+                except Exception as exc:
+                    logger.debug("Failed to purge chat media cache on reset: %s", exc)
                 if ctx is not None and hasattr(ctx, "set_session_summary"):
                     ctx.set_session_summary("")
                 self.agent.current_session_id = ""

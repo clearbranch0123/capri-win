@@ -93,7 +93,7 @@
                 "additionalProperties": false,
                 "required": ["text"],
                 "properties": {
-                  "text": { "type": "string", "minLength": 1 },
+                  "text": { "type": "string" },
                   "session_id": { "type": "string", "minLength": 1 },
                   "source": { "type": "string", "enum": ["cyberdeck", "quick_ask", "voice", "cli"] },
                   "attachments": {
@@ -108,7 +108,14 @@
                       }
                     }
                   }
-                }
+                },
+                "anyOf": [
+                  { "properties": { "text": { "type": "string", "minLength": 1 } } },
+                  {
+                    "required": ["attachments"],
+                    "properties": { "attachments": { "type": "array", "minItems": 1 } }
+                  }
+                ]
               }
             }
           }

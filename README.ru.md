@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // AI-компаньон для Windows 11 (v0.7.0)
+# ⚡ CAPRI-WIN // AI-компаньон для Windows 11 (v0.7.1)
 
 🇬🇧 **[English](README.md)** · 🇷🇺 **Русский** · 🐧 **[Версия для Linux](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.7.0-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.7.0)
+[![Version](https://img.shields.io/badge/version-v0.7.1-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.7.1)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-160%20Py%20%7C%2050%20C%23%20%7C%2018%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-165%20Py%20%7C%2047%20C%23%20%7C%2018%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
 [![Assets Notice](https://img.shields.io/badge/Assets-Noncommercial-e8ad52.svg?style=for-the-badge)](ASSETS_NOTICE.md)
@@ -19,11 +19,11 @@
 
 ## ✨ Что умеет Капри
 
-- **🎨 Avatar-First Micro-HUD и привязанный Cyberdeck (`v0.7.0`):** центр всего — живая Капри на рабочем столе. Клик по ней открывает 4-вкладочный **Micro-HUD** (**Чат · Задачи · Действия · Пульт**) с хвостиком-проекцией, а кнопка `Deck` бесшовно разворачивает привязанный **Cyberdeck** (`Micro ↔ Full`), который перелетает вместе с Капри по окнам и мониторам.
+- **🎨 Avatar-First 3-вкладочный Micro-HUD и привязанный Cyberdeck (`v0.7.1`):** центр всего — живая Капри на рабочем столе. Клик по ней открывает 3-вкладочный **Micro-HUD** (**Чат · Задачи · Пульт**) прямо сбоку от неё с хвостиком-проекцией и живыми превью скриншотов в чате, а кнопка `Deck` бесшовно разворачивает привязанный **Cyberdeck** (`Micro ↔ Full`), который перелетает вместе с Капри по окнам и мониторам.
 - **🚀 Запуск за 30 секунд (локально или облако):** Мастер настройки сам находит **Ollama** и **LM Studio** в 1 клик или подключает ваш API-ключ с живой проверкой. Полная поддержка **русского и английского** языков.
-- **✅ Задачи, напоминания и быстрые действия:** постоянный список дел и разовые/повторяющиеся напоминания (со своим голографическим перезвоном и озвучкой), плюс палитра **Быстрых действий** в 1 клик под активное окно (Код, Браузер, Документы, Медиа).
-- **🛠️ Повседневная помощь в Windows 11:** сортировка файлов, ZIP-архивы, безопасное удаление строго в Корзину, чтение `.pdf` / `.docx` / `.xlsx`, переключение аудиовыхода, яркость экрана, таймер сна и поиск в сети — под гибким контролем прав (`SAFE` / `ASK` / `TRUSTED`).
-- **🎙️ Голос, вызов по имени и зрение экрана:** общение по кнопке или офлайн-вызов голосом (Vosk), озвучка ответов с синхронизацией губ и разбор любой выделенной области экрана (`Snip`).
+- **✅ Задачи и напоминания:** постоянный список дел и разовые/повторяющиеся напоминания прямо в Micro-HUD и Cyberdeck — со своим голографическим перезвоном и голосовой озвучкой.
+- **🛠️ Повседневная помощь в Windows 11 и чтение документов:** сортировка файлов, ZIP-архивы, безопасное удаление строго в Корзину, прикрепление и чтение `.pdf` / `.docx` / `.xlsx` прямо в чате, переключение аудиовыхода, яркость экрана, таймер сна и поиск в сети — под гибким контролем прав (`SAFE` / `ASK` / `TRUSTED`).
+- **🎙️ Голос, вызов по имени и зрение экрана:** общение по кнопке или офлайн-вызов голосом (Vosk), озвучка ответов с синхронизацией губ и отправка скриншотов (`Snip` / `Ctrl+V`) прямо картинкой в сообщение без лишних шаблонов.
 - **🧠 Локальная память и живой характер:** запоминает одобренные вами факты, меняет настроение и доверие со временем и общается живо и остроумно — без шаблонной «корпоративной вежливости».
 
 ---
@@ -32,37 +32,33 @@
 
 Скачайте актуальную версию в **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
-1. **Рекомендуется (всё включено):** скачайте **`Capri-Win-v0.7.0-sc-Setup.exe`** (уже содержит `.NET 10`, ставится без прав администратора).
-   - *Лёгкая версия:* **`Capri-Win-v0.7.0-fd-Setup.exe`** (меньше весит, если `.NET 10 Desktop Runtime` уже установлен). Также доступны портативные `.zip`-архивы.
+1. **Рекомендуется (всё включено):** скачайте **`Capri-Win-v0.7.1-sc-Setup.exe`** (уже содержит `.NET 10`, ставится без прав администратора).
+   - *Лёгкая версия:* **`Capri-Win-v0.7.1-fd-Setup.exe`** (меньше весит, если `.NET 10 Desktop Runtime` уже установлен). Также доступны портативные `.zip`-архивы.
 2. **Запустите Capri** — при первом запуске откроется **Мастер быстрой настройки**, который сам найдёт локальные модели **Ollama / LM Studio** или подключит ваш облачный ключ.
-3. **Кликните по Капри на рабочем столе**, чтобы открыть её 4-вкладочный **Micro-HUD**, или нажмите **Deck** (либо иконку в трее) для полного **Cyberdeck**.
+3. **Кликните по Капри на рабочем столе**, чтобы открыть её 3-вкладочный **Micro-HUD**, или нажмите **Deck** (либо иконку в трее) для полного **Cyberdeck**.
 
-> **Про Windows SmartScreen:** сборка `v0.7.0` пока не подписана платным сертификатом, поэтому Windows может показать *«Неизвестный издатель»* (*Подробнее → Выполнить в любом случае*). Хэш файла можно сверить с `SHA256SUMS-v0.7.0.txt` командой `Get-FileHash .\Capri-Win-v0.7.0-sc-Setup.exe -Algorithm SHA256`. При обновлении с `v0.6.x` / `v0.5.x` все чаты, память и ключи сохраняются.
+> **Про Windows SmartScreen:** сборка `v0.7.1` пока не подписана платным сертификатом, поэтому Windows может показать *«Неизвестный издатель»* (*Подробнее → Выполнить в любом случае*). Хэш файла можно сверить с `SHA256SUMS-v0.7.1.txt` командой `Get-FileHash .\Capri-Win-v0.7.1-sc-Setup.exe -Algorithm SHA256`. При обновлении с `v0.7.0` / `v0.6.x` / `v0.5.x` все чаты, память и ключи сохраняются.
 
 ---
 
 ## ⌨️ Основное управление
 
-- **ЛКМ по Капри** — открыть / скрыть её 4-вкладочный **Micro-HUD** (`Ctrl+1..4`: **Чат · Задачи · Действия · Пульт**, плюс `Snip`, `Mic`, `Deck`).
+- **ЛКМ по Капри** — открыть / скрыть её 3-вкладочный **Micro-HUD** (`Ctrl+1..3`: **Чат · Задачи · Пульт**, плюс `Snip`, `Mic`, `Deck`).
 - **Перетаскивание Капри** — переместить по экрану или посадить на заголовок любого окна (`Shift + клик` — закрепить); открытый Micro-HUD или привязанный Cyberdeck перелетают вместе с ней.
-- **ПКМ по Капри** — компактное меню (**Cyberdeck**, **Быстрые действия**, **На окно / На базу**, **Закрепить**, **Игровой режим**, **Выход**).
+- **ПКМ по Капри** — компактное меню (**Cyberdeck**, **На окно / На базу**, **Закрепить**, **Игровой режим**, **Выход**).
 - **Иконка в трее** — ЛКМ открывает **Cyberdeck**; ПКМ открывает полное меню управления.
 - **Горячие клавиши** — `Esc` аккуратно скрывает Micro-HUD / Cyberdeck; `Ctrl+N` новый чат; `Ctrl+K` поиск по чатам; `Ctrl+V` вставить скриншот. Глобальные хоткеи (`Ctrl+Alt+Space / C / S`) можно включить в **Опции → Интерфейс и Хост**.
 
 ---
 
 <details>
-<summary>📸 <strong>Все скриншоты (4 Micro-HUD + 6 Cyberdeck)</strong></summary>
+<summary>📸 <strong>Все скриншоты (3 Micro-HUD + 6 Cyberdeck)</strong></summary>
 
 <br>
 
-| Micro-HUD — Чат | Micro-HUD — Задачи |
-| :---: | :---: |
-| ![Micro-HUD — Чат](docs/screenshots/microhud-chat.ru.webp) | ![Micro-HUD — Задачи](docs/screenshots/microhud-tasks.ru.webp) |
-
-| Micro-HUD — Действия | Micro-HUD — Пульт |
-| :---: | :---: |
-| ![Micro-HUD — Действия](docs/screenshots/microhud-actions.ru.webp) | ![Micro-HUD — Пульт](docs/screenshots/microhud-controls.ru.webp) |
+| Micro-HUD — Чат | Micro-HUD — Задачи | Micro-HUD — Пульт |
+| :---: | :---: | :---: |
+| ![Micro-HUD — Чат](docs/screenshots/microhud-chat.ru.webp) | ![Micro-HUD — Задачи](docs/screenshots/microhud-tasks.ru.webp) | ![Micro-HUD — Пульт](docs/screenshots/microhud-controls.ru.webp) |
 
 | Чат | Задачи и напоминания |
 | :---: | :---: |
@@ -84,7 +80,7 @@
 <br>
 
 Capri работает на 3 изолированных нативных процессах поверх защищённых локальных Windows Named Pipes (`v1`):
-- **`.NET 10 WPF` хост (`Capri.Desktop.exe`)** — 4-вкладочный Micro-HUD, привязанный Cyberdeck, трей и надзор за процессами (`Win32JobObject`).
+- **`.NET 10 WPF` хост (`Capri.Desktop.exe`)** — 3-вкладочный Micro-HUD, привязанный Cyberdeck, трей и надзор за процессами (`Win32JobObject`).
 - **Zero-Qt Python Brain (`capri-brain.exe`)** — LLM-роутинг, SQLite чаты/органайзер, память, эмоции, голос и инструменты.
 - **Нативный Rust Win32 аватар (`capri-avatar-win.exe`)** — 60 FPS 2D-голограмма, физика и посадка на окна.
 
@@ -105,7 +101,7 @@ dotnet test desktop\Capri.Desktop.sln -c Release
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Сборка Setup.exe + Portable.zip + SHA256SUMS-v0.7.0.txt
+# Сборка Setup.exe + Portable.zip + SHA256SUMS-v0.7.1.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -115,6 +111,6 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## 📄 Ссылки, безопасность и лицензии
 
-- **История изменений и планы:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`Заметки о релизе v0.7.0`](docs/RELEASE_NOTES_v0.7.0.md) · [`ROADMAP.md`](ROADMAP.md) *(следующий шаг: `v0.8.0` Обновления, Бэкап и Доверие)*
+- **История изменений и планы:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`Заметки о релизе v0.7.1`](docs/RELEASE_NOTES_v0.7.1.md) · [`ROADMAP.md`](ROADMAP.md) *(следующий шаг: `v0.8.0` Обновления, Бэкап и Доверие)*
 - **Баги и безопасность:** баг-репорты в **[GitHub Issues](https://github.com/clearbranch0123/capri-win/issues)** (кнопка **Скопировать Bug Report** в Пульте) · уязвимости сообщайте приватно через [`SECURITY.md`](SECURITY.md).
 - **Лицензия и статус фан-проекта:** Capri for Windows 11 — независимый некоммерческий фан-проект, **не аффилированный с CD PROJEKT RED, Studio TRIGGER или Netflix**. Исходный код распространяется под **MIT** ([`LICENSE`](LICENSE)); визуальные и аудио-ассеты в `capri/assets/` подчиняются отдельным некоммерческим условиям — см. [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md).
