@@ -337,6 +337,75 @@ class AgentEvent:
         self.metadata = metadata or {}
 
 
+_GROQ_CORE_TOOLS = (
+    "add_todo",
+    "list_todos",
+    "add_reminder",
+    "web_search",
+    "fetch_web_page",
+    "open_app",
+    "close_app",
+    "open_url",
+    "set_volume",
+    "media_control",
+    "remember",
+    "get_system_info",
+    "run_command",
+)
+
+_GROQ_CONTEXT_TOOL_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("файл", "папк", "диск", "zip", "архив", "корзин", "pdf", "docx", "xlsx", "file", "folder", "archive", "trash", "doc"),
+     ("list_dir", "read_file", "write_file", "create_zip_archive", "move_to_recycle_bin", "read_document")),
+    (("экран", "скрин", "картин", "фото", "изображ", "screen", "screenshot", "image", "vision"),
+     ("analyze_screen", "take_screenshot")),
+    (("яркост", "сон", "таймер", "наушник", "аудио", "звук", "brightness", "sleep", "audio", "headphone"),
+     ("set_brightness", "schedule_sleep", "switch_audio_output")),
+    (("окн", "буфер", "скопир", "встав", "процесс", "window", "clipboard", "process"),
+     ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard")),
+    (("памят", "забуд", "контекст", "напомн", "задач", "memory", "forget", "remind", "todo", "task"),
+     ("list_memories", "forget_memory", "complete_todo", "list_reminders", "get_work_context")),
+)
+
+
+def _compact_tool_schema(schema: dict) -> dict:
+    """Return a token-lean copy of an OpenAI tool schema for tight-ITPM providers like Groq."""
+    fn = dict(schema.get("function") or {})
+    desc = str(fn.get("description") or "").strip()
+    if desc:
+        first_sentence = desc.split("\n", 1)[0].split(". ", 1)[0].strip()
+        fn["description"] = first_sentence[:80]
+    params = dict(fn.get("parameters") or {})
+    props = params.get("properties")
+    if isinstance(props, dict):
+        compact_props = {}
+        for pk, pv in props.items():
+            if isinstance(pv, dict):
+                compact_props[pk] = {k: v for k, v in pv.items() if k != "description"}
+            else:
+                compact_props[pk] = pv
+        params["properties"] = compact_props
+    fn["parameters"] = params
+    return {"type": "function", "function": fn}
+
+
+def _select_tools_for_groq(tools_schema: list[dict], user_message: str) -> list[dict]:
+    """Keep Groq requests safely under 6000-7000 ITPM by sending compact core + intent-matched tools."""
+    by_name = {
+        str((s.get("function") or {}).get("name") or ""): s
+        for s in tools_schema
+        if isinstance(s, dict)
+    }
+    chosen: list[str] = [n for n in _GROQ_CORE_TOOLS if n in by_name]
+    low = (user_message or "").lower()
+    for keywords, names in _GROQ_CONTEXT_TOOL_HINTS:
+        if any(kw in low for kw in keywords):
+            for n in names:
+                if n in by_name and n not in chosen:
+                    chosen.append(n)
+    # Hard cap at 16 compact tools (~1.2k-1.6k tokens) so prompt + tools always fit free-tier ITPM
+    return [_compact_tool_schema(by_name[n]) for n in chosen[:16]]
+
+
 class CapriAgent:
     def __init__(self, config: AppConfig, session_manager: Optional[SessionManager] = None):
         self.config = config
@@ -774,7 +843,8 @@ class CapriAgent:
         turn_thought = ""
 
         tools_schema = registry.get_schemas()
-        max_tool_iterations = 8
+        _prov_init = (self.config.llm.provider or "").lower()
+        max_tool_iterations = 3 if _prov_init in ("ollama", "lmstudio", "local", "custom") else 8
         iteration = 0
 
         final_response_text = ""
@@ -798,11 +868,21 @@ class CapriAgent:
             try:
                 client = self._get_client()
                 provider = (self.config.llm.provider or "").lower()
-                # Для Groq (жесткий лимит 8000 TPM) на повторных итерациях убираем тулы, экономя токены.
-                # Для DeepSeek и других провайдеров сохраняем pass_tools для поддержки multi-step tool calling
-                # и предотвращения ошибок валидации schema сообщений tool.
+                # Для Groq (жесткий лимит 6000-8000 ITPM) и локальных/кастомных моделей (7B/8B/14B):
+                # отправляем компактный набор инструментов вместо всех 67 схем, а в раунде финального синтеза
+                # (и на повторных итерациях Groq) убираем tools, чтобы модель гарантированно дала текстовый ответ.
                 if provider == "groq":
-                    pass_tools = tools_schema if (tools_schema and iteration == 1 and not in_synthesis_round) else None
+                    pass_tools = (
+                        _select_tools_for_groq(tools_schema, user_message)
+                        if (tools_schema and iteration == 1 and not in_synthesis_round)
+                        else None
+                    )
+                elif provider in ("ollama", "lmstudio", "local", "custom"):
+                    pass_tools = (
+                        _select_tools_for_groq(tools_schema, user_message)
+                        if (tools_schema and not in_synthesis_round)
+                        else None
+                    )
                 else:
                     pass_tools = tools_schema
 
@@ -882,9 +962,20 @@ class CapriAgent:
                         "does not support tools" in err_low
                         or "tool calling is not supported" in err_low
                         or "tools is not supported" in err_low
+                        or "413" in err_low
+                        or "request too large" in err_low
+                        or "tokens per minute" in err_low
+                        or "context_length_exceeded" in err_low
                     ):
                         request_kwargs.pop("tools", None)
                         request_kwargs.pop("tool_choice", None)
+                        response = await client.chat.completions.create(**request_kwargs)
+                    elif (
+                        ("413" in err_low or "request too large" in err_low or "context_length_exceeded" in err_low)
+                        and len(request_kwargs.get("messages") or []) > 5
+                    ):
+                        msgs = list(request_kwargs["messages"])
+                        request_kwargs["messages"] = ([msgs[0]] if msgs and msgs[0].get("role") == "system" else []) + msgs[-4:]
                         response = await client.chat.completions.create(**request_kwargs)
                     else:
                         raise
@@ -1153,7 +1244,12 @@ class CapriAgent:
                     )
                 if self._abort_requested:
                     break
-                if iteration >= max_tool_iterations and not synthesis_round_used:
+                # Loop breaker: if a model repeats the exact same tool back-to-back, force final text synthesis
+                repeated_same_tool = (
+                    len(turn_tools) >= 2
+                    and turn_tools[-1].get("name") == turn_tools[-2].get("name")
+                )
+                if (repeated_same_tool or iteration >= max_tool_iterations) and not synthesis_round_used:
                     force_final_synthesis = True
                 continue
 

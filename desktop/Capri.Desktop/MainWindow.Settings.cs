@@ -22,6 +22,62 @@ namespace Capri.Desktop;
 
 public partial class MainWindow
 {
+    private bool _applyingSettingsUi;
+
+    private static readonly IReadOnlyDictionary<string, (string BaseUrl, string[] Models)> SettingsProviderPresets =
+        new Dictionary<string, (string, string[])>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["groq"] = ("https://api.groq.com/openai/v1", new[] { "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile" }),
+            ["deepseek"] = ("https://api.deepseek.com", new[] { "deepseek-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner" }),
+            ["gemini"] = ("https://generativelanguage.googleapis.com/v1beta/openai/", new[] { "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite" }),
+            ["openrouter"] = ("https://openrouter.ai/api/v1", new[] { "deepseek/deepseek-chat", "openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet" }),
+            ["openai"] = ("https://api.openai.com/v1", new[] { "gpt-4o-mini", "gpt-4o" }),
+            ["sambanova"] = ("https://api.sambanova.ai/v1", new[] { "Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b", "MiniMax-M3.1-Flash", "gemma-4-31B-it" }),
+            ["ollama"] = ("http://localhost:11434/v1", new[] { "llama3.2", "qwen2.5:7b", "deepseek-r1:8b", "mistral" }),
+            ["lmstudio"] = ("http://localhost:1234/v1", new[] { "local-model" }),
+            ["local"] = ("http://localhost:11434/v1", new[] { "llama3.2", "local-model" }),
+        };
+
+    private void PopulateLlmModelChoices(string provider, string? preferredModel)
+    {
+        LlmModelBox.Items.Clear();
+        if (SettingsProviderPresets.TryGetValue(provider ?? string.Empty, out var preset))
+        {
+            foreach (var m in preset.Models)
+            {
+                LlmModelBox.Items.Add(m);
+            }
+            var target = !string.IsNullOrWhiteSpace(preferredModel)
+                ? preferredModel.Trim()
+                : (preset.Models.Length > 0 ? preset.Models[0] : string.Empty);
+            if (!string.IsNullOrWhiteSpace(target) && !LlmModelBox.Items.Contains(target))
+            {
+                LlmModelBox.Items.Insert(0, target);
+            }
+            LlmModelBox.Text = target;
+        }
+        else if (!string.IsNullOrWhiteSpace(preferredModel))
+        {
+            LlmModelBox.Text = preferredModel.Trim();
+        }
+    }
+
+    private void OnLlmProviderSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_applyingSettingsUi || !IsLoaded) return;
+        var provider = ReadComboValue(LlmProviderCombo, string.Empty);
+        if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            LlmModelBox.Items.Clear();
+            return;
+        }
+        if (SettingsProviderPresets.TryGetValue(provider, out var preset))
+        {
+            LlmBaseUrlBox.Text = preset.BaseUrl;
+            PopulateLlmModelChoices(provider, null);
+        }
+    }
+
     private async Task SafeLoadSettingsAsync()
     {
         try
@@ -134,11 +190,14 @@ public partial class MainWindow
         HighlightHubMode(snap.CompanionMode);
 
         // Settings form fields
-        SelectComboValue(LlmProviderCombo, snap.LlmProvider);
-        LlmBaseUrlBox.Text = snap.LlmBaseUrl;
-        LlmModelBox.Text = snap.LlmModel;
-        LlmTempBox.Text = snap.LlmTemperature.ToString(CultureInfo.InvariantCulture);
-        LlmMaxTokensBox.Text = snap.LlmMaxTokens.ToString(CultureInfo.InvariantCulture);
+        _applyingSettingsUi = true;
+        try
+        {
+            SelectComboValue(LlmProviderCombo, snap.LlmProvider);
+            LlmBaseUrlBox.Text = snap.LlmBaseUrl;
+            PopulateLlmModelChoices(snap.LlmProvider, snap.LlmModel);
+            LlmTempBox.Text = snap.LlmTemperature.ToString(CultureInfo.InvariantCulture);
+            LlmMaxTokensBox.Text = snap.LlmMaxTokens.ToString(CultureInfo.InvariantCulture);
 
         TtsEnabledCheck.IsChecked = snap.TtsEnabled;
         SelectComboValue(TtsEngineCombo, snap.TtsEngine);
@@ -170,6 +229,11 @@ public partial class MainWindow
         OpenDeckOnStartupCheck.IsChecked = _sidecar.OpenCyberdeckOnStartup;
         GlobalHotkeysCheck.IsChecked = _sidecar.GlobalHotkeysEnabled;
         AutoAvatarCheck.IsChecked = _sidecar.AutoStartAvatar;
+        }
+        finally
+        {
+            _applyingSettingsUi = false;
+        }
     }
 
     private static void SelectComboValue(System.Windows.Controls.ComboBox combo, string value)
@@ -247,7 +311,11 @@ public partial class MainWindow
             _settingsSnap.AutoAvatarPoses = AutoPosesCheck.IsChecked == true;
             _settingsSnap.AutonomousLife = AutonomousCheck.IsChecked == true;
 
-            await _brain.UpdateConfigAsync(ConfigPatchBuilder.BuildPatch(_settingsSnap)).ConfigureAwait(true);
+            var updResp = await _brain.UpdateConfigAsync(ConfigPatchBuilder.BuildPatch(_settingsSnap)).ConfigureAwait(true);
+            if (updResp.Result.TryGetProperty("config", out var updatedCfg))
+            {
+                _settingsSnap = ConfigPatchBuilder.FromBrainConfig(updatedCfg);
+            }
             if (!_settingsSnap.WakeWordEnabled && _continuousVoiceActive)
             {
                 try

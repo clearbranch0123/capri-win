@@ -193,3 +193,28 @@ def test_v03_to_shipped_v020_rollback_preserves_sidecar_and_profile(tmp_path, mo
     assert (cfg_dir / "memory.json").is_file()
     assert (cfg_dir / "emotion.json").is_file()
     assert (vosk_dir / "README").is_file()
+
+
+def test_yaml_provider_and_model_take_precedence_over_legacy_env_vars(tmp_path, monkeypatch):
+    """Switching provider/model in config.yaml must stick even if legacy LLM_PROVIDER/LLM_MODEL exist in .env."""
+    cfg_dir = tmp_path / "CapriLegacyEnv"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(cfg_mod, "USER_CONFIG_DIR", cfg_dir)
+    monkeypatch.setattr(cfg_mod, "USER_CONFIG_FILE", cfg_dir / "config.yaml")
+    monkeypatch.setattr(cfg_mod, "USER_ENV_FILE", cfg_dir / ".env")
+    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
+    monkeypatch.setenv("LLM_MODEL", "deepseek-flash")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-test-key")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-groq-test-key")
+
+    cfg = cfg_mod.AppConfig()
+    cfg.llm.provider = "groq"
+    cfg.llm.base_url = "https://api.groq.com/openai/v1"
+    cfg.llm.model = "qwen/qwen3.8-27b"
+    assert cfg_mod.save_config(cfg, cfg_dir / "config.yaml")
+
+    loaded = cfg_mod.load_config(cfg_dir / "config.yaml")
+    assert loaded.llm.provider == "groq"
+    assert loaded.llm.model == "qwen/qwen3.8-27b"
+    assert loaded.llm.base_url == "https://api.groq.com/openai/v1"
+    assert loaded.llm.api_key == "gsk-groq-test-key"

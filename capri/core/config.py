@@ -368,11 +368,15 @@ def load_config(config_path: Optional[Path] = None) -> AppConfig:
         config.voice.tts_engine = "elevenlabs"
 
     # LLM Auto-detection / Provider setup
-    env_model = os.getenv("LLM_MODEL") or os.getenv("GROQ_MODEL")
-    if env_model:
-        config.llm.model = env_model.strip()
+    # config.yaml is the primary source of truth when explicitly configured;
+    # LLM_PROVIDER / LLM_MODEL in .env act only as fallback defaults so UI saves always stick.
+    yaml_llm = data.get("llm") if isinstance(data.get("llm"), dict) else {}
+    yaml_provider = str(yaml_llm.get("provider") or "").strip().lower()
+    yaml_model = str(yaml_llm.get("model") or "").strip()
+    env_provider = (os.getenv("LLM_PROVIDER") or "").strip().lower()
+    env_model = (os.getenv("LLM_MODEL") or os.getenv("GROQ_MODEL") or "").strip()
 
-    provider = (os.getenv("LLM_PROVIDER") or config.llm.provider or "").lower()
+    provider = yaml_provider or env_provider or (config.llm.provider or "").strip().lower()
     if not provider:
         if deepseek_key:
             provider = "deepseek"
@@ -409,15 +413,12 @@ def load_config(config_path: Optional[Path] = None) -> AppConfig:
     elif capri_key and not config.llm.api_key and not is_local_llm_endpoint(provider, config.llm.base_url):
         config.llm.api_key = capri_key.strip()
 
-    yaml_llm = data.get("llm") if isinstance(data.get("llm"), dict) else {}
-    yaml_model = str(yaml_llm.get("model") or "").strip()
-    env_model_clean = (env_model or "").strip()
     default_model = PROVIDER_DEFAULTS.get(provider, {}).get("default_model", "deepseek-flash")
 
-    if env_model_clean and not _is_model_incompatible_with_provider(provider, env_model_clean):
-        config.llm.model = env_model_clean
-    elif yaml_model and not _is_model_incompatible_with_provider(provider, yaml_model):
+    if yaml_model and not _is_model_incompatible_with_provider(provider, yaml_model):
         config.llm.model = yaml_model
+    elif env_model and not _is_model_incompatible_with_provider(provider, env_model):
+        config.llm.model = env_model
     else:
         config.llm.model = default_model
 

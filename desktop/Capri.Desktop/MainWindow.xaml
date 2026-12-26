@@ -1531,7 +1531,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="{DynamicResource Str.Settings.Provider}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="LlmProviderCombo" Height="34">
+                                            <ComboBox x:Name="LlmProviderCombo" Height="34" SelectionChanged="OnLlmProviderSelectionChanged">
                                                 <ComboBoxItem Content="groq" />
                                                 <ComboBoxItem Content="deepseek" />
                                                 <ComboBoxItem Content="gemini" />
@@ -1541,11 +1541,12 @@
                                                 <ComboBoxItem Content="ollama" />
                                                 <ComboBoxItem Content="lmstudio" />
                                                 <ComboBoxItem Content="local" />
+                                                <ComboBoxItem Content="custom" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="{DynamicResource Str.Settings.Model}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="LlmModelBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <ComboBox x:Name="LlmModelBox" Height="34" IsEditable="True" />
                                         </StackPanel>
                                     </Grid>
 

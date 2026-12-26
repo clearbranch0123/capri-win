@@ -2,6 +2,18 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.2 (Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability)
+
+A focused reliability and UX patch based on live multi-provider testing (**DeepSeek**, **Groq**, and **Custom / Local OpenAI-compatible 7B models**):
+
+### Reliable Provider Switching & Smart Settings UI (`config.py`, `handlers_config.py`, `MainWindow.Settings.cs`, `App.xaml`)
+- **Fixed Provider Revert Bug:** `config.yaml` is now the authoritative source of truth for `llm.provider` and `llm.model` (legacy `LLM_PROVIDER` / `LLM_MODEL` entries in `.env` no longer override saved UI changes and are cleaned up on LLM updates). Switching providers via `config.update` now reloads the newly selected provider's API key from `.env` instead of retaining the previous provider's key in memory.
+- **Auto-Fill Base URL & Editable Model Dropdown:** selecting any provider in **Settings → LLM Core** (except `custom`) automatically fills its default **Base URL** and populates an editable **Model** dropdown (`IsEditable="True"`) with recommended models while still allowing any custom model name to be typed freely.
+
+### Groq & Local/Custom LLM Stability (`capri/core/agent.py`)
+- **Compact Intent-Matched Tool Schemas:** for **Groq** (tight free-tier 6k–8k ITPM limits) and **local/custom models** (`ollama`, `lmstudio`, `local`, `custom`), Capri sends a compact core + intent-matched subset of up to 16 tools (~700–1,050 tokens instead of ~6,500 tokens for all 67 schemas), eliminating `413 Request too large` errors on Groq and preventing context overload on 7B/8B local models.
+- **Automatic `413` Fallback & Tool Loop Breaker:** added automatic retry without tools (or with trimmed history) on `413` / `context_length_exceeded`, plus a back-to-back repeated-tool loop breaker that forces clean final text synthesis (`166` Python · `47` C# · `18` Rust tests = **231/231 passed**).
+
 ## v0.7.1 (Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD)
 
 A focused UX, Vision, and reliability release refining `v0.7.0` based on live desktop testing: real inline screenshot previews inside chat bubbles, a removable thumbnail strip above the Micro-HUD & Cyberdeck composer, bare image & `.pdf`/`.docx`/`.xlsx` sends without canned prompt templates, hardened Gemini Vision AI (`x-goog-api-key` header, thinking-part filtering & multi-model fallback), side-first `Left`/`Right` Micro-HUD anchoring, and a cleaner 3-tab Micro-HUD (**Chat · Tasks · Controls**, `Ctrl+1..3`).

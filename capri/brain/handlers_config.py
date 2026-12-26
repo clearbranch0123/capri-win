@@ -104,6 +104,7 @@ class ConfigHandlersMixin:
                 )
                 return True
 
+            prev_provider = (self.config.llm.provider or "").strip().lower()
             cur_dump = scrub_config_secrets(self.config.model_dump())
             merged = scrub_config_secrets(_deep_merge_dict(cur_dump, patch))
             try:
@@ -112,21 +113,48 @@ class ConfigHandlersMixin:
                 send_fn(make_error(request_id, "invalid_config", f"Config validation error: {exc}"))
                 return True
 
-            # Preserve live loaded API keys in memory after YAML-safe reconstruction
-            new_cfg.llm.api_key = self.config.llm.api_key
-            new_cfg.vision.gemini_api_key = self.config.vision.gemini_api_key
-            new_cfg.voice.gemini_api_key = self.config.voice.gemini_api_key
-            new_cfg.voice.fish_audio_api_key = self.config.voice.fish_audio_api_key
-            new_cfg.voice.elevenlabs_api_key = self.config.voice.elevenlabs_api_key
+            # Normalize provider defaults when switching providers or leaving url/model blank
+            new_provider = (new_cfg.llm.provider or "").strip().lower()
+            new_cfg.llm.provider = new_provider
+            known_default_urls = {p["base_url"] for p in PROVIDER_DEFAULTS.values()}
+            if new_provider in PROVIDER_DEFAULTS:
+                if not (new_cfg.llm.base_url or "").strip() or (
+                    new_provider != prev_provider and (new_cfg.llm.base_url or "").strip() in known_default_urls
+                ):
+                    new_cfg.llm.base_url = PROVIDER_DEFAULTS[new_provider]["base_url"]
+                if not (new_cfg.llm.model or "").strip():
+                    new_cfg.llm.model = PROVIDER_DEFAULTS[new_provider]["default_model"]
 
             cfg_path = self._config_file_path()
             if not save_config(new_cfg, cfg_path):
                 send_fn(make_error(request_id, "save_failed", "Failed to persist config.yaml"))
                 return True
 
-            self.config = new_cfg
-            self.agent.reload_config(new_cfg)
-            if not getattr(new_cfg.voice, "wake_word_enabled", True) and (
+            # Clean legacy non-secret LLM_PROVIDER / LLM_MODEL overrides from .env when llm is updated
+            if "llm" in patch and isinstance(patch.get("llm"), dict):
+                env_path = self._env_file_path()
+                if "provider" in patch["llm"]:
+                    delete_env_value("LLM_PROVIDER", env_path)
+                if "model" in patch["llm"]:
+                    delete_env_value("LLM_MODEL", env_path)
+                    delete_env_value("GROQ_MODEL", env_path)
+
+            # Reload from disk + .env so the new provider gets its own API key (not the old provider's key)
+            reloaded = load_config(cfg_path)
+            if not reloaded.llm.api_key and new_provider == prev_provider and self.config.llm.api_key:
+                reloaded.llm.api_key = self.config.llm.api_key
+            if not reloaded.vision.gemini_api_key and self.config.vision.gemini_api_key:
+                reloaded.vision.gemini_api_key = self.config.vision.gemini_api_key
+            if not reloaded.voice.gemini_api_key and self.config.voice.gemini_api_key:
+                reloaded.voice.gemini_api_key = self.config.voice.gemini_api_key
+            if not reloaded.voice.fish_audio_api_key and self.config.voice.fish_audio_api_key:
+                reloaded.voice.fish_audio_api_key = self.config.voice.fish_audio_api_key
+            if not reloaded.voice.elevenlabs_api_key and self.config.voice.elevenlabs_api_key:
+                reloaded.voice.elevenlabs_api_key = self.config.voice.elevenlabs_api_key
+
+            self.config = reloaded
+            self.agent.reload_config(reloaded)
+            if not getattr(reloaded.voice, "wake_word_enabled", True) and (
                 self._wake_listener is not None or self._wake_starting
             ):
                 await self._stop_wake_listener(broadcast_idle=True)

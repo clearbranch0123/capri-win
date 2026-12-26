@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.2 (Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability)
+- **Provider switching & Settings UX:** `config.yaml` now takes precedence over legacy `.env` `LLM_PROVIDER`/`LLM_MODEL` overrides, switching providers reloads the target provider's API key cleanly, and **Settings → LLM Core** auto-fills **Base URL** + offers an editable **Model** dropdown (`IsEditable="True"`) for every provider (except `custom`).
+- **Groq & local/custom LLM stability:** compact intent-matched tool subsets (~700–1,050 tokens instead of ~6,500) prevent Groq `413 Request too large` errors and 7B/8B context overload, paired with automatic `413` fallback and a repeated-tool loop breaker (`166` Python · `47` C# · `18` Rust = `231/231` tests).
+
 ## v0.7.1 (Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD)
 - **Inline chat image previews & removable thumbnail strip:** sent screenshots render directly as images inside Micro-HUD & Cyberdeck bubbles (`%APPDATA%\Capri\media\`, purged on session/full reset, preserved across Regenerate/Edit), bare attachments send without canned template text, and `.pdf`/`.docx`/`.xlsx` extract natively in composer.
 - **Hardened Gemini Vision & 3-tab side-anchored Micro-HUD:** `x-goog-api-key` header auth, Gemini 2.5/3.x `thought`-part filtering, multi-model fallback chain, streamlined 3-tab Micro-HUD (**Chat · Tasks · Controls**, `Ctrl+1..3`), and side-first `Left`/`Right` avatar anchoring (`165` Python · `47` C# · `18` Rust = `230/230` tests).
