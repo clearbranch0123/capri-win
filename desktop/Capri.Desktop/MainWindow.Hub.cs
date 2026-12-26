@@ -27,6 +27,10 @@ public partial class MainWindow
     public void SetHubStatus(string message)
     {
         HubStatusText.Text = message;
+        if (TasksStatusText is not null)
+        {
+            TasksStatusText.Text = message;
+        }
     }
 
     private void HighlightHubMode(string mode)
@@ -227,9 +231,9 @@ public partial class MainWindow
             if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object) return;
             if (!resp.Result.TryGetProperty("categories", out var catsEl) || catsEl.ValueKind != JsonValueKind.Array) return;
 
-            var readyBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
-            var setupBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
-            var offBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
+            var readyBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0xB0));
+            var setupBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEB, 0xB0, 0x4E));
+            var offBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6D, 0x76, 0x90));
 
             _capabilityCategories.Clear();
             foreach (var cat in catsEl.EnumerateArray())

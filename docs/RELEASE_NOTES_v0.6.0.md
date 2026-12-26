@@ -10,9 +10,10 @@
 - Auto-detects local **Ollama** (`11434`) and **LM Studio** (`1234`) servers and available models in one click — zero API keys required.
 - Supports BYOK cloud providers (**DeepSeek**, **Groq**, **Gemini**, **OpenRouter**, **OpenAI**, **SambaNova**, plus `local`) with instant **Verify Connection** (`onboarding.verify`, SSRF/DNS-hardened with strict stored-key isolation), live `RU / EN` switching, and automatic skip for already-configured users.
 
-### 🧭 Capabilities Overview & Compact Organizer in Hub
-- **Symmetric 2×2 Capabilities Map** (*PC & Files / Tasks & Documents / Voice & Presence / Intelligence & Web*) with plain-language descriptions and clickable `SETUP →` shortcuts right inside **Hub** (no extra 5th tab).
-- **Compact Reminders & Tasks Panel** inside **Hub** with human-friendly time & repeat presets, backed by persistent SQLite storage (`%APPDATA%\Capri\organizer.db`) and strict ID-only RPC mutations (`organizer.snapshot`, `organizer.mutate`).
+### 🧭 Dedicated Tasks Tab, 2-Tab Hub & Eye-Friendly HUD Palette
+- **Dedicated Tasks & Reminders Tab** in the left rail with human-friendly time & repeat presets, backed by persistent SQLite storage (`%APPDATA%\Capri\organizer.db`) and strict ID-only RPC mutations (`organizer.snapshot`, `organizer.mutate`).
+- **2-Tab Control Hub** (*Controls* | *Capabilities*) with a symmetric 2×2 Capabilities Map (*PC & Files / Tasks & Documents / Voice & Presence / Intelligence & Web*), plain-language descriptions, and clickable `SETUP →` shortcuts.
+- **Refined Eye-Friendly Palette:** Midnight Graphite surfaces with muted Capricorn Rose and Soft Mint accents across Cyberdeck, Quick Ask, Quick Actions, Setup Wizard, RMB Menu, and Approval Dialog.
 
 ### ⚡ Context-Aware `Quick Actions` HUD Palette
 - Separate from `Quick Ask`, detects your active external Windows 11 window (**Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop**) and offers 5 one-click actions tailored to what you're doing:

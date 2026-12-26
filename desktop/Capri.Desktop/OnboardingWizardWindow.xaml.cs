@@ -27,11 +27,11 @@ public partial class OnboardingWizardWindow : Window
         ResultCode,
     }
 
-    private static readonly SolidColorBrush MutedBrush = new(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
-    private static readonly SolidColorBrush OkBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
-    private static readonly SolidColorBrush ErrBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x5A, 0x7E));
-    private static readonly SolidColorBrush ActiveLangBorder = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush IdleLangBorder = new(System.Windows.Media.Color.FromRgb(0x2D, 0x31, 0x52));
+    private static readonly SolidColorBrush MutedBrush = new(System.Windows.Media.Color.FromRgb(0x90, 0x99, 0xB2));
+    private static readonly SolidColorBrush OkBrush = new(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0xB0));
+    private static readonly SolidColorBrush ErrBrush = new(System.Windows.Media.Color.FromRgb(0xE8, 0x6B, 0x8B));
+    private static readonly SolidColorBrush ActiveLangBorder = new(System.Windows.Media.Color.FromRgb(0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush IdleLangBorder = new(System.Windows.Media.Color.FromRgb(0x2D, 0x33, 0x4D));
 
     private readonly BrainIpcClient _brain;
     private readonly Action<string> _onLanguageChanged;

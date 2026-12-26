@@ -21,15 +21,15 @@
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Border x:Name="ThumbPill"
-                                                        Background="#38A855F7"
+                                                        Background="#347B68E8"
                                                         CornerRadius="0"
                                                         Margin="0,2" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#CCFF2A6D" />
+                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#99D9466E" />
                                                     </Trigger>
                                                     <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#FFFF2A6D" />
+                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#CCD9466E" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -48,9 +48,9 @@
 
         <Style x:Key="CapriGhostButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Background" Value="#141628" />
-            <Setter Property="Foreground" Value="#DCE4F5" />
-            <Setter Property="BorderBrush" Value="#2D3152" />
+            <Setter Property="Background" Value="#171A2B" />
+            <Setter Property="Foreground" Value="#DCE2EE" />
+            <Setter Property="BorderBrush" Value="#2C314A" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12" />
@@ -76,9 +76,9 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#26FF2A6D" />
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#AAFF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#22D9466E" />
+                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#88D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -101,7 +101,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#46FF2A6D" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#38D9466E" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -135,9 +135,9 @@
 
         <Style x:Key="CapriPrimaryButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Background" Value="#E11D48" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#FF4D88" />
+            <Setter Property="Background" Value="#C9365E" />
+            <Setter Property="Foreground" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#DF5B7F" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12.5" />
@@ -164,8 +164,8 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#FF2A6D" />
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#FF85B3" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#DB4770" />
+                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#E87797" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -188,7 +188,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#BE123C" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#AA2B4E" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -308,11 +308,11 @@
         </Style>
 
         <Style x:Key="CapriDarkTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#DD090A14" />
-            <Setter Property="Foreground" Value="#F1F5F9" />
-            <Setter Property="CaretBrush" Value="#FF2A6D" />
-            <Setter Property="SelectionBrush" Value="#55FF2A6D" />
-            <Setter Property="BorderBrush" Value="#2A2E4D" />
+            <Setter Property="Background" Value="#E60D0F19" />
+            <Setter Property="Foreground" Value="#E6EAF2" />
+            <Setter Property="CaretBrush" Value="#E0527A" />
+            <Setter Property="SelectionBrush" Value="#44D9466E" />
+            <Setter Property="BorderBrush" Value="#292E46" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="13" />
@@ -336,7 +336,7 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="BoxBd" Property="BorderBrush" Value="#CCFF2A6D" />
+                                <Setter TargetName="BoxBd" Property="BorderBrush" Value="#99D9466E" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="BoxBd" Property="Opacity" Value="0.55" />
@@ -348,11 +348,11 @@
         </Style>
 
         <Style x:Key="CapriDarkPasswordBox" TargetType="PasswordBox">
-            <Setter Property="Background" Value="#DD090A14" />
-            <Setter Property="Foreground" Value="#F1F5F9" />
-            <Setter Property="CaretBrush" Value="#FF2A6D" />
-            <Setter Property="SelectionBrush" Value="#55FF2A6D" />
-            <Setter Property="BorderBrush" Value="#2A2E4D" />
+            <Setter Property="Background" Value="#E60D0F19" />
+            <Setter Property="Foreground" Value="#E6EAF2" />
+            <Setter Property="CaretBrush" Value="#E0527A" />
+            <Setter Property="SelectionBrush" Value="#44D9466E" />
+            <Setter Property="BorderBrush" Value="#292E46" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="13" />
@@ -376,7 +376,7 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="BoxBd" Property="BorderBrush" Value="#CCFF2A6D" />
+                                <Setter TargetName="BoxBd" Property="BorderBrush" Value="#99D9466E" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="BoxBd" Property="Opacity" Value="0.55" />
@@ -435,12 +435,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ItemBd" Property="Background" Value="#28FF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="ItemBd" Property="Background" Value="#22D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBd" Property="Background" Value="#42FF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="ItemBd" Property="Background" Value="#36D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -490,10 +490,10 @@
                                         </controls:ChamferedBorder>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ComboBd" Property="BorderBrush" Value="#88FF2A6D" />
+                                                <Setter TargetName="ComboBd" Property="BorderBrush" Value="#77D9466E" />
                                             </Trigger>
                                             <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="ComboBd" Property="BorderBrush" Value="#CCFF2A6D" />
+                                                <Setter TargetName="ComboBd" Property="BorderBrush" Value="#AAD9466E" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -514,8 +514,8 @@
                                    AllowsTransparency="True"
                                    Focusable="False"
                                    PopupAnimation="Slide">
-                                <controls:ChamferedBorder Background="#F80C0D1A"
-                                                          BorderBrush="#888B5CF6"
+                                <controls:ChamferedBorder Background="#FA10121E"
+                                                          BorderBrush="#667B68E8"
                                                           BorderThickness="1"
                                                           TopLeftCut="6"
                                                           TopRightCut="0"
@@ -560,7 +560,7 @@
                                     VerticalAlignment="Center">
                                 <Path x:Name="Mark"
                                       Data="M 2.5 7 L 5.5 10 L 11 3"
-                                      Stroke="#00F5A0"
+                                      Stroke="#4ADEB0"
                                       StrokeThickness="2"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -572,11 +572,11 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#CC00F5A0" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#AA4ADEB0" />
                                 <Setter TargetName="Box" Property="Background" Value="#142923" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#CCFF2A6D" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#99D9466E" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.55" />
@@ -588,8 +588,8 @@
         </Style>
 
         <Style TargetType="TabControl">
-            <Setter Property="Background" Value="#D40C0E1B" />
-            <Setter Property="BorderBrush" Value="#272B48" />
+            <Setter Property="Background" Value="#DD121422" />
+            <Setter Property="BorderBrush" Value="#272C44" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -642,15 +642,15 @@
                                         Height="2"
                                         VerticalAlignment="Bottom"
                                         Margin="0,0,0,-6"
-                                        Background="#FF2A6D"
+                                        Background="#D9466E"
                                         Visibility="Collapsed" />
                             </Grid>
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBd" Property="Background" Value="#26FF2A6D" />
-                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#AAFF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#22D9466E" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#88D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                                 <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -663,9 +663,9 @@
         </Style>
 
         <Style x:Key="CapriSurfaceCard" TargetType="Border">
-            <Setter Property="Background" Value="#E20D0F1E" />
-            <Setter Property="BorderBrush" Value="#343A64" />
-            <Setter Property="BorderThickness" Value="2.5,1,1,1" />
+            <Setter Property="Background" Value="#E8161928" />
+            <Setter Property="BorderBrush" Value="#2E3450" />
+            <Setter Property="BorderThickness" Value="2,1,1,1" />
             <Setter Property="CornerRadius" Value="2" />
             <Setter Property="Padding" Value="16,14" />
         </Style>
@@ -703,7 +703,7 @@
                                         Width="2.5"
                                         HorizontalAlignment="Left"
                                         Margin="-6,-4,0,-4"
-                                        Background="#00F5A0"
+                                        Background="#4ADEB0"
                                         Visibility="Collapsed" />
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
@@ -713,8 +713,8 @@
                                 <Setter TargetName="NavActiveBar" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="NavBd" Property="Background" Value="#1EFF2A6D" />
-                                <Setter Property="Foreground" Value="#F8FAFC" />
+                                <Setter TargetName="NavBd" Property="Background" Value="#1AD9466E" />
+                                <Setter Property="Foreground" Value="#E6EAF2" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>

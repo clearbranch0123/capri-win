@@ -37,8 +37,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RowBd" Property="Background" Value="#28FF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="RowBd" Property="Background" Value="#22D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -57,7 +57,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RowBd" Property="Background" Value="#46FF2A6D" />
+                                <Setter TargetName="RowBd" Property="Background" Value="#3AD9466E" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -67,9 +67,9 @@
 
         <Style x:Key="HudPrimaryMenuBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Background" Value="#E11D48" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#FF4D88" />
+            <Setter Property="Background" Value="#C9365E" />
+            <Setter Property="Foreground" Value="#F8FAFC" />
+            <Setter Property="BorderBrush" Value="#DF5B7F" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -91,11 +91,11 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#FF2A6D" />
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#FF85B3" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#DB4770" />
+                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#E87797" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBd" Property="Background" Value="#BE123C" />
+                                <Setter TargetName="BtnBd" Property="Background" Value="#AA2B4E" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -135,9 +135,9 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Panel.ZIndex" Value="10" />
-                                <Setter TargetName="ChipBd" Property="Background" Value="#2AFF2A6D" />
-                                <Setter TargetName="ChipBd" Property="BorderBrush" Value="#AAFF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="ChipBd" Property="Background" Value="#22D9466E" />
+                                <Setter TargetName="ChipBd" Property="BorderBrush" Value="#88D9466E" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -160,7 +160,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ChipBd" Property="Background" Value="#48FF2A6D" />
+                                <Setter TargetName="ChipBd" Property="Background" Value="#3AD9466E" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -190,19 +190,19 @@
                                   TopRightCut="12"
                                   BottomRightCut="4"
                                   BottomLeftCut="12"
-                                  OffsetDepth="3.5"
-                                  BorderThickness="1.2"
-                                  BorderBrush="#668B5CF6">
+                                  OffsetDepth="3.0"
+                                  BorderThickness="1.1"
+                                  BorderBrush="#487B68E8">
             <controls:ChamferedBorder.OffsetBrush>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#CC8B5CF6" Offset="0" />
-                    <GradientStop Color="#DDFF2A6D" Offset="1" />
+                    <GradientStop Color="#667B68E8" Offset="0" />
+                    <GradientStop Color="#88D9466E" Offset="1" />
                 </LinearGradientBrush>
             </controls:ChamferedBorder.OffsetBrush>
             <controls:ChamferedBorder.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#F80B0C18" Offset="0" />
-                    <GradientStop Color="#F4111224" Offset="1" />
+                    <GradientStop Color="#FA10121E" Offset="0" />
+                    <GradientStop Color="#F6151828" Offset="1" />
                 </LinearGradientBrush>
             </controls:ChamferedBorder.Background>
             <controls:ChamferedBorder.Effect>
@@ -213,7 +213,7 @@
                 <!-- Header -->
                 <Grid Margin="4,0,4,8">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="6" Height="6" Fill="#00F5A0" Margin="0,0,6,0" />
+                        <Ellipse Width="6" Height="6" Fill="#4ADEB0" Margin="0,0,6,0" />
                         <TextBlock Text="CAPRI // QUICK"
                                    FontFamily="Cascadia Mono, Consolas"
                                    FontSize="10.5"
@@ -226,7 +226,7 @@
                                FontFamily="Cascadia Mono, Consolas"
                                FontSize="10"
                                FontWeight="Bold"
-                               Foreground="#00F5A0" />
+                               Foreground="#4ADEB0" />
                 </Grid>
 
                 <!-- Primary: Open Docked Cyberdeck -->
@@ -255,7 +255,7 @@
                 <Separator Background="#22FFFFFF" Margin="2,2,2,4" />
 
                 <!-- Context-Aware Quick Actions -->
-                <Button Content="{DynamicResource Str.Menu.QuickActions}" Foreground="#00F5A0" Style="{StaticResource MenuRowBtn}" Click="OnQuickActionsClick" />
+                <Button Content="{DynamicResource Str.Menu.QuickActions}" Foreground="#4ADEB0" Style="{StaticResource MenuRowBtn}" Click="OnQuickActionsClick" />
 
                 <!-- Quick Toggles -->
                 <Button Style="{StaticResource MenuRowBtn}" Click="OnPinToggleClick">
@@ -265,7 +265,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.Pin}" VerticalAlignment="Center" />
-                        <Ellipse x:Name="PinDot" Grid.Column="1" Width="7" Height="7" Fill="#00F5A0" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Ellipse x:Name="PinDot" Grid.Column="1" Width="7" Height="7" Fill="#4ADEB0" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Button>
                 <Button Style="{StaticResource MenuRowBtn}" Click="OnGameModeToggleClick">
@@ -275,7 +275,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{DynamicResource Str.Menu.GameMode}" VerticalAlignment="Center" />
-                        <Ellipse x:Name="GameModeDot" Grid.Column="1" Width="7" Height="7" Fill="#FF2A6D" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Ellipse x:Name="GameModeDot" Grid.Column="1" Width="7" Height="7" Fill="#D9466E" Margin="8,0,2,0" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Button>
 

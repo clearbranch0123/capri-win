@@ -24,13 +24,13 @@ public partial class MainWindow : Window
 {
     private const int MaxAttachments = 6;
 
-    private static readonly SolidColorBrush NavActiveBg = new(System.Windows.Media.Color.FromArgb(0x2E, 0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush NavActiveBorder = new(System.Windows.Media.Color.FromArgb(0x78, 0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush NavIdleFg = new(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
-    private static readonly SolidColorBrush ChipActiveBg = new(System.Windows.Media.Color.FromArgb(0x38, 0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush ChipActiveBorder = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush ChipIdleBg = new(System.Windows.Media.Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
-    private static readonly SolidColorBrush ChipIdleBorder = new(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush NavActiveBg = new(System.Windows.Media.Color.FromArgb(0x26, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush NavActiveBorder = new(System.Windows.Media.Color.FromArgb(0x68, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush NavIdleFg = new(System.Windows.Media.Color.FromRgb(0x90, 0x99, 0xB2));
+    private static readonly SolidColorBrush ChipActiveBg = new(System.Windows.Media.Color.FromArgb(0x2E, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush ChipActiveBorder = new(System.Windows.Media.Color.FromRgb(0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush ChipIdleBg = new(System.Windows.Media.Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush ChipIdleBorder = new(System.Windows.Media.Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
 
     private readonly DesktopSidecarConfig _sidecar;
     private readonly BrainIpcClient _brain;
@@ -307,7 +307,7 @@ public partial class MainWindow : Window
         {
             _ = LoadMemorySnapshotAsync();
         }
-        if (_activeSection == CyberdeckSection.Hub && _brain.IsConnected)
+        if (_activeSection is CyberdeckSection.Hub or CyberdeckSection.Tasks && _brain.IsConnected)
         {
             _ = RefreshHubPanelsAsync();
         }
@@ -362,6 +362,7 @@ public partial class MainWindow : Window
         bool changed = _activeSection != section;
         _activeSection = section;
         ChatSectionView.Visibility = section == CyberdeckSection.Chat ? Visibility.Visible : Visibility.Collapsed;
+        TasksSectionView.Visibility = section == CyberdeckSection.Tasks ? Visibility.Visible : Visibility.Collapsed;
         HubSectionView.Visibility = section == CyberdeckSection.Hub ? Visibility.Visible : Visibility.Collapsed;
         MemorySectionView.Visibility = section == CyberdeckSection.Memory ? Visibility.Visible : Visibility.Collapsed;
         SettingsSectionView.Visibility = section == CyberdeckSection.Settings ? Visibility.Visible : Visibility.Collapsed;
@@ -371,6 +372,7 @@ public partial class MainWindow : Window
             UIElement activeView = section switch
             {
                 CyberdeckSection.Chat => ChatSectionView,
+                CyberdeckSection.Tasks => TasksSectionView,
                 CyberdeckSection.Hub => HubSectionView,
                 CyberdeckSection.Memory => MemorySectionView,
                 _ => SettingsSectionView,
@@ -379,6 +381,7 @@ public partial class MainWindow : Window
         }
 
         HighlightNavButton(NavChatBtn, section == CyberdeckSection.Chat);
+        HighlightNavButton(NavTasksBtn, section == CyberdeckSection.Tasks);
         HighlightNavButton(NavHubBtn, section == CyberdeckSection.Hub);
         HighlightNavButton(NavMemoryBtn, section == CyberdeckSection.Memory);
         HighlightNavButton(NavSettingsBtn, section == CyberdeckSection.Settings);
@@ -391,7 +394,7 @@ public partial class MainWindow : Window
         {
             _ = LoadMemorySnapshotAsync();
         }
-        else if (section == CyberdeckSection.Hub && _brain.IsConnected)
+        else if (section is CyberdeckSection.Hub or CyberdeckSection.Tasks && _brain.IsConnected)
         {
             _ = RefreshHubPanelsAsync();
         }
@@ -425,7 +428,7 @@ public partial class MainWindow : Window
             {
                 await LoadMemorySnapshotAsync().ConfigureAwait(true);
             }
-            else if (_activeSection == CyberdeckSection.Hub)
+            else if (_activeSection is CyberdeckSection.Hub or CyberdeckSection.Tasks)
             {
                 await RefreshHubPanelsAsync().ConfigureAwait(true);
             }
@@ -459,6 +462,7 @@ public partial class MainWindow : Window
     }
 
     private void OnNavChatClick(object sender, RoutedEventArgs e) => SelectSection(CyberdeckSection.Chat);
+    private void OnNavTasksClick(object sender, RoutedEventArgs e) => SelectSection(CyberdeckSection.Tasks);
     private void OnNavHubClick(object sender, RoutedEventArgs e) => SelectSection(CyberdeckSection.Hub);
     private void OnNavMemoryClick(object sender, RoutedEventArgs e) => SelectSection(CyberdeckSection.Memory);
     private void OnNavSettingsClick(object sender, RoutedEventArgs e) => SelectSection(CyberdeckSection.Settings);
@@ -468,9 +472,9 @@ public partial class MainWindow : Window
         var label = string.IsNullOrWhiteSpace(detail) ? $"{kind}: {state}" : $"{kind}: {state} ({detail})";
         var dotColor = state switch
         {
-            ManagedChildState.Running => System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
-            ManagedChildState.Faulted or ManagedChildState.Stopped => System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44),
-            _ => System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B),
+            ManagedChildState.Running => System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0xB0),
+            ManagedChildState.Faulted or ManagedChildState.Stopped => System.Windows.Media.Color.FromRgb(0xE0, 0x5A, 0x6B),
+            _ => System.Windows.Media.Color.FromRgb(0xEB, 0xB0, 0x4E),
         };
         var brush = new SolidColorBrush(dotColor);
         if (kind == ManagedChildKind.Brain)

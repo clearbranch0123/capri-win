@@ -139,6 +139,8 @@ public static class UiStrings
         ["Nav.MemoryTip"] = ("Память, эмоции и сброс", "Memory, emotions & reset"),
         ["Nav.Settings"] = ("Опции", "Settings"),
         ["Nav.SettingsTip"] = ("Настройки", "Settings"),
+        ["Nav.Tasks"] = ("Задачи", "Tasks"),
+        ["Nav.TasksTip"] = ("Задачи и напоминания", "Tasks & reminders"),
 
         // Chat workspace
         ["Chat.DialogsHeader"] = ("ДИАЛОГИ", "CHATS"),
@@ -208,6 +210,12 @@ public static class UiStrings
         ["Hub.Subtitle"] = (
             "Режим компаньона, фокус-таймер, игровой режим, управление телом и диагностика.",
             "Companion mode, focus timer, game mode, avatar controls, and diagnostics."),
+        ["Hub.TabControls"] = ("Управление", "Controls"),
+        ["Hub.TabCapabilities"] = ("Возможности", "Capabilities"),
+        ["Tasks.Title"] = ("ЗАДАЧИ И НАПОМИНАНИЯ", "TASKS & REMINDERS"),
+        ["Tasks.Subtitle"] = (
+            "Список дел и постоянные напоминания Капри — всё на одном экране.",
+            "Your task list and persistent Capri reminders on one clean screen."),
         ["Hub.VoiceAndMode"] = ("ГОЛОС И РЕЖИМ", "VOICE & MODE"),
         ["Hub.Starting"] = ("Запуск...", "Starting..."),
         ["Hub.CompanionMode"] = ("РЕЖИМ КОМПАНЬОНА", "COMPANION MODE"),

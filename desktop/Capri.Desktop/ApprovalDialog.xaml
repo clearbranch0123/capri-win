@@ -89,9 +89,9 @@
         </Style>
 
         <Style x:Key="ModalDenyBtn" TargetType="Button" BasedOn="{StaticResource ModalGhostBtn}">
-            <Setter Property="Background" Value="#22121A" />
-            <Setter Property="Foreground" Value="#FDA4AF" />
-            <Setter Property="BorderBrush" Value="#58FF2A6D" />
+            <Setter Property="Background" Value="#22141C" />
+            <Setter Property="Foreground" Value="#F3A2B6" />
+            <Setter Property="BorderBrush" Value="#58D9466E" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -105,9 +105,9 @@
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#351624" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#AAFF2A6D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#341826" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#99D9466E" />
+                                <Setter Property="Foreground" Value="#F8FAFC" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -240,7 +240,7 @@
                             </controls:ChamferedBorder.RenderTransform>
                             <controls:ChamferedBorder.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#00F5A0" Offset="0" />
+                                    <GradientStop Color="#38B58F" Offset="0" />
                                     <GradientStop Color="#10B981" Offset="1" />
                                 </LinearGradientBrush>
                             </controls:ChamferedBorder.Background>
@@ -301,7 +301,7 @@
                               Opacity="0" RenderTransformOrigin="0.5,0.5">
         <controls:ChamferedBorder.OffsetBrush>
             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#CCFF2A6D" Offset="0" />
+                <GradientStop Color="#77D9466E" Offset="0" />
                 <GradientStop Color="#CC8B5CF6" Offset="1" />
             </LinearGradientBrush>
         </controls:ChamferedBorder.OffsetBrush>
@@ -345,9 +345,9 @@
             <Border Grid.Row="0">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#FF2A6D" Offset="0" />
-                        <GradientStop Color="#8B5CF6" Offset="0.52" />
-                        <GradientStop Color="#00F5A0" Offset="1" />
+                        <GradientStop Color="#D9466E" Offset="0" />
+                        <GradientStop Color="#7B68E8" Offset="0.52" />
+                        <GradientStop Color="#4ADEB0" Offset="1" />
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
@@ -385,7 +385,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <TextBlock Text="{DynamicResource Str.Approval.CommandLabel}" FontFamily="Cascadia Mono, Consolas" FontSize="10" FontWeight="Bold" Foreground="#00F5A0" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Str.Approval.CommandLabel}" FontFamily="Cascadia Mono, Consolas" FontSize="10" FontWeight="Bold" Foreground="#4ADEB0" VerticalAlignment="Center" />
                         <Button x:Name="CopyPayloadBtn" Content="{DynamicResource Str.Approval.CopyBtn}" HorizontalAlignment="Right"
                                 Height="22" Padding="8,0" FontSize="10.5" Style="{StaticResource ModalGhostBtn}" Click="OnCopyPayloadClick" />
                     </Grid>

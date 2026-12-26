@@ -17,8 +17,8 @@
 
     <Window.Resources>
         <LinearGradientBrush x:Key="WizardBorderBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#8B5CF6" Offset="0" />
-            <GradientStop Color="#FF2A6D" Offset="1" />
+            <GradientStop Color="#557B68E8" Offset="0" />
+            <GradientStop Color="#77D9466E" Offset="1" />
         </LinearGradientBrush>
     </Window.Resources>
 
@@ -29,19 +29,19 @@
                                   BottomLeftCut="16"
                                   HasTopNotch="True"
                                   BorderBrush="{StaticResource WizardBorderBrush}"
-                                  BorderThickness="1.3"
-                                  OffsetDepth="4.5"
+                                  BorderThickness="1.2"
+                                  OffsetDepth="3.5"
                                   Padding="24,20">
             <controls:ChamferedBorder.OffsetBrush>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#CC8B5CF6" Offset="0" />
-                    <GradientStop Color="#EEFF2A6D" Offset="1" />
+                    <GradientStop Color="#667B68E8" Offset="0" />
+                    <GradientStop Color="#88D9466E" Offset="1" />
                 </LinearGradientBrush>
             </controls:ChamferedBorder.OffsetBrush>
             <controls:ChamferedBorder.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#FA0B0C18" Offset="0" />
-                    <GradientStop Color="#F7111326" Offset="1" />
+                    <GradientStop Color="#FA10121E" Offset="0" />
+                    <GradientStop Color="#F7151828" Offset="1" />
                 </LinearGradientBrush>
             </controls:ChamferedBorder.Background>
             <controls:ChamferedBorder.Effect>
@@ -64,7 +64,7 @@
 
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Ellipse Width="8" Height="8" Fill="#00F5A0" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <Ellipse Width="8" Height="8" Fill="#4ADEB0" Margin="0,0,8,0" VerticalAlignment="Center" />
                             <TextBlock x:Name="TitleText"
                                        Text="{DynamicResource Str.Wizard.Title}"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"
@@ -102,7 +102,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0"
                                                Text="{DynamicResource Str.Wizard.LocalTitle}"
-                                               FontSize="10.5" FontWeight="Bold" Foreground="#00F5A0"
+                                               FontSize="10.5" FontWeight="Bold" Foreground="#4ADEB0"
                                                TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <Button x:Name="RescanBtn"
                                             Grid.Column="1"

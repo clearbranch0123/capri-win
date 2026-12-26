@@ -66,16 +66,19 @@ public partial class QuickAskWindow : Window
         };
     }
 
-    private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
-    private static readonly SolidColorBrush ReadyStatusFg = new(System.Windows.Media.Color.FromRgb(0x04, 0x15, 0x10));
-    private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush BusyStatusFg = new(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x16, 0x30, 0x29));
+    private static readonly SolidColorBrush ReadyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x55, 0x4A, 0xDE, 0xB0));
+    private static readonly SolidColorBrush ReadyStatusFg = new(System.Windows.Media.Color.FromRgb(0x5C, 0xE5, 0xBC));
+    private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x36, 0x19, 0x26));
+    private static readonly SolidColorBrush BusyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x88, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush BusyStatusFg = new(System.Windows.Media.Color.FromRgb(0xF5, 0xA3, 0xB9));
     private static readonly SolidColorBrush MutedTagBrush = new(System.Windows.Media.Color.FromRgb(0x7C, 0x87, 0xA6));
-    private static readonly SolidColorBrush AttachTagBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0x75, 0x9F));
+    private static readonly SolidColorBrush AttachTagBrush = new(System.Windows.Media.Color.FromRgb(0xE0, 0x7A, 0x99));
 
     private void SetHudStatus(bool busy, string? label = null)
     {
         StatusBadgeBorder.Background = busy ? BusyStatusBrush : ReadyStatusBrush;
+        StatusBadgeBorder.BorderBrush = busy ? BusyStatusBorder : ReadyStatusBorder;
         StatusBadgeText.Foreground = busy ? BusyStatusFg : ReadyStatusFg;
         StatusBadgeText.Text = label ?? (busy ? "SYNC" : "READY");
     }

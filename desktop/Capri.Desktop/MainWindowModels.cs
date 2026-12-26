@@ -23,6 +23,7 @@ namespace Capri.Desktop;
 public enum CyberdeckSection
 {
     Chat,
+    Tasks,
     Hub,
     Memory,
     Settings,
@@ -58,27 +59,27 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
         return br;
     }
 
-    private static readonly SolidColorBrush YouBg = FrozenBrush(0xE2, 0x1E, 0x0F, 0x1D);
-    private static readonly SolidColorBrush YouBorder = FrozenBrush(0x78, 0xFF, 0x2A, 0x6D);
-    private static readonly SolidColorBrush YouAccent = FrozenBrush(0xFF, 0xFF, 0x5C, 0x93);
+    private static readonly SolidColorBrush YouBg = FrozenBrush(0xE8, 0x20, 0x16, 0x24);
+    private static readonly SolidColorBrush YouBorder = FrozenBrush(0x60, 0xD9, 0x46, 0x6E);
+    private static readonly SolidColorBrush YouAccent = FrozenBrush(0xFF, 0xE2, 0x72, 0x93);
 
-    private static readonly SolidColorBrush CapriBg = FrozenBrush(0xE4, 0x10, 0x11, 0x20);
-    private static readonly SolidColorBrush CapriBorder = FrozenBrush(0x55, 0x8B, 0x5C, 0xF6);
-    private static readonly SolidColorBrush CapriAccent = FrozenBrush(0xFF, 0x00, 0xF5, 0xA0);
+    private static readonly SolidColorBrush CapriBg = FrozenBrush(0xEA, 0x15, 0x18, 0x28);
+    private static readonly SolidColorBrush CapriBorder = FrozenBrush(0x44, 0x7B, 0x68, 0xE8);
+    private static readonly SolidColorBrush CapriAccent = FrozenBrush(0xFF, 0x4A, 0xDE, 0xB0);
 
-    private static readonly SolidColorBrush ToolBg = FrozenBrush(0xD8, 0x0A, 0x0C, 0x18);
-    private static readonly SolidColorBrush ToolBorder = FrozenBrush(0x44, 0x8B, 0x5C, 0xF6);
-    private static readonly SolidColorBrush ToolAccent = FrozenBrush(0xFF, 0x38, 0xBD, 0xF8);
+    private static readonly SolidColorBrush ToolBg = FrozenBrush(0xE0, 0x10, 0x13, 0x21);
+    private static readonly SolidColorBrush ToolBorder = FrozenBrush(0x38, 0x7B, 0x68, 0xE8);
+    private static readonly SolidColorBrush ToolAccent = FrozenBrush(0xFF, 0x60, 0xB8, 0xE8);
 
-    private static readonly SolidColorBrush SysBg = FrozenBrush(0xD4, 0x18, 0x13, 0x1C);
-    private static readonly SolidColorBrush SysBorder = FrozenBrush(0x88, 0xF5, 0x9E, 0x0B);
-    private static readonly SolidColorBrush SysAccent = FrozenBrush(0xFF, 0xFB, 0xBF, 0x24);
+    private static readonly SolidColorBrush SysBg = FrozenBrush(0xDC, 0x1B, 0x18, 0x22);
+    private static readonly SolidColorBrush SysBorder = FrozenBrush(0x66, 0xEB, 0xB0, 0x4E);
+    private static readonly SolidColorBrush SysAccent = FrozenBrush(0xFF, 0xEB, 0xB0, 0x4E);
 
     private static readonly System.Windows.Media.Brush CapriOffset = CreateFrozenGradient(
-        System.Windows.Media.Color.FromArgb(0x99, 0x8B, 0x5C, 0xF6),
-        System.Windows.Media.Color.FromArgb(0xBB, 0xFF, 0x2A, 0x6D));
-    private static readonly SolidColorBrush YouOffset = FrozenBrush(0x88, 0xFF, 0x2A, 0x6D);
-    private static readonly SolidColorBrush SysOffset = FrozenBrush(0x77, 0xF5, 0x9E, 0x0B);
+        System.Windows.Media.Color.FromArgb(0x55, 0x7B, 0x68, 0xE8),
+        System.Windows.Media.Color.FromArgb(0x66, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush YouOffset = FrozenBrush(0x58, 0xD9, 0x46, 0x6E);
+    private static readonly SolidColorBrush SysOffset = FrozenBrush(0x55, 0xEB, 0xB0, 0x4E);
 
     private static LinearGradientBrush CreateFrozenGradient(System.Windows.Media.Color a, System.Windows.Media.Color b)
     {
