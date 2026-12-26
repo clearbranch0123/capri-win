@@ -178,6 +178,14 @@ async def test_move_file_zip_archive_and_trash_file(tmp_path: Path, monkeypatch)
     assert "Успешно перемещено" in res_mv
     assert moved.exists() and not src.exists()
 
+    # Overwrite=True must replace atomically and preserve existing target if move fails
+    src2 = tmp_path / "beta.txt"
+    src2.write_text("new content", encoding="utf-8")
+    res_ow = await move_file(str(src2), str(moved), overwrite=True)
+    assert "Успешно перемещено" in res_ow
+    assert moved.read_text(encoding="utf-8") == "new content"
+    assert not src2.exists()
+
     zip_dst = tmp_path / "bundle.zip"
     res_zip = await create_zip_archive(str(folder), str(zip_dst))
     assert "ZIP-архив создан" in res_zip

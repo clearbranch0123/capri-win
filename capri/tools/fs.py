@@ -319,11 +319,39 @@ async def move_file(source: str, destination: str, overwrite: bool = False) -> s
 
     try:
         def _move() -> Path:
+            import errno
+            import tempfile
+
             final_dst.parent.mkdir(parents=True, exist_ok=True)
             if final_dst.exists() and overwrite:
                 if final_dst.is_dir():
                     raise IsADirectoryError(f"Нельзя перезаписать существующую папку: {final_dst}")
-                final_dst.unlink()
+                if src.is_file():
+                    try:
+                        os.replace(str(src), str(final_dst))
+                        return final_dst
+                    except OSError as exc:
+                        if exc.errno != errno.EXDEV:
+                            raise
+                # Cross-drive or directory-over-file overwrite: stage existing target as backup with rollback on failure
+                fd, bak_name = tempfile.mkstemp(prefix=".capri_bak_", suffix=".tmp", dir=str(final_dst.parent))
+                os.close(fd)
+                bak_path = Path(bak_name)
+                os.replace(str(final_dst), str(bak_path))
+                try:
+                    shutil.move(str(src), str(final_dst))
+                except Exception:
+                    if not final_dst.exists() and bak_path.exists():
+                        try:
+                            os.replace(str(bak_path), str(final_dst))
+                        except OSError:
+                            pass
+                    raise
+                try:
+                    bak_path.unlink()
+                except OSError:
+                    pass
+                return final_dst
             shutil.move(str(src), str(final_dst))
             return final_dst
 
