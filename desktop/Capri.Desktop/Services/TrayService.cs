@@ -11,6 +11,7 @@ public sealed class TrayService : IDisposable
     private readonly Drawing.Icon? _ownedIcon;
     private readonly Forms.ToolStripMenuItem _openDeckItem;
     private readonly Forms.ToolStripMenuItem _quickAskItem;
+    private readonly Forms.ToolStripMenuItem _quickActionsItem;
     private readonly Forms.ToolStripMenuItem _snipItem;
     private readonly Forms.ToolStripMenuItem _hubItem;
     private readonly Forms.ToolStripMenuItem _settingsItem;
@@ -28,6 +29,7 @@ public sealed class TrayService : IDisposable
     public event Action? OpenCyberdeckRequested;
     public event Action? ToggleCyberdeckRequested;
     public event Action? QuickAskRequested;
+    public event Action? QuickActionsRequested;
     public event Action? DashboardRequested;
     public event Action? RegionCaptureRequested;
     public event Action? SettingsRequested;
@@ -59,6 +61,10 @@ public sealed class TrayService : IDisposable
         _quickAskItem = new Forms.ToolStripMenuItem();
         _quickAskItem.Click += (_, _) => QuickAskRequested?.Invoke();
         menu.Items.Add(_quickAskItem);
+
+        _quickActionsItem = new Forms.ToolStripMenuItem();
+        _quickActionsItem.Click += (_, _) => QuickActionsRequested?.Invoke();
+        menu.Items.Add(_quickActionsItem);
 
         _snipItem = new Forms.ToolStripMenuItem();
         _snipItem.Click += (_, _) => RegionCaptureRequested?.Invoke();
@@ -125,6 +131,7 @@ public sealed class TrayService : IDisposable
         if (_disposed) return;
         _openDeckItem.Text = UiStrings.T("Tray.OpenDeck");
         _quickAskItem.Text = UiStrings.T("Tray.QuickAsk");
+        _quickActionsItem.Text = UiStrings.T("Tray.QuickActions");
         _snipItem.Text = UiStrings.T("Tray.Snip");
         _hubItem.Text = UiStrings.T("Tray.Hub");
         _settingsItem.Text = UiStrings.T("Tray.Settings");

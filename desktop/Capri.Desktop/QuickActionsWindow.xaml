@@ -1,0 +1,212 @@
+<Window x:Class="Capri.Desktop.QuickActionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Capri.Desktop.Controls"
+        Title="{DynamicResource Str.Title.QuickActions}"
+        Width="372"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="Manual"
+        Deactivated="OnWindowDeactivated"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="QaRowButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Background" Value="#141628" />
+            <Setter Property="Foreground" Value="#F1F5F9" />
+            <Setter Property="BorderBrush" Value="#2A2E4D" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <controls:ChamferedBorder x:Name="RowBd"
+                                                  Background="{TemplateBinding Background}"
+                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="1"
+                                                  TopLeftCut="6"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="6"
+                                                  BottomLeftCut="0"
+                                                  Padding="{TemplateBinding Padding}">
+                            <controls:ChamferedBorder.RenderTransform>
+                                <TranslateTransform x:Name="RowShift" X="0" />
+                            </controls:ChamferedBorder.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </controls:ChamferedBorder>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBd" Property="Background" Value="#26FF2A6D" />
+                                <Setter TargetName="RowBd" Property="BorderBrush" Value="#AAFF2A6D" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="RowShift" Storyboard.TargetProperty="X" To="3" Duration="0:0:0.11">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="RowShift" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.11" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RowBd" Property="Background" Value="#46FF2A6D" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <controls:ChamferedBorder x:Name="PaletteCard"
+                                  TopLeftCut="10"
+                                  TopRightCut="14"
+                                  BottomRightCut="4"
+                                  BottomLeftCut="14"
+                                  HasTopNotch="True"
+                                  BorderThickness="1.2"
+                                  BorderBrush="#668B5CF6"
+                                  OffsetDepth="4.0"
+                                  Padding="14,12,14,11">
+            <controls:ChamferedBorder.RenderTransform>
+                <TranslateTransform x:Name="PaletteSlideTransform" Y="0" />
+            </controls:ChamferedBorder.RenderTransform>
+            <controls:ChamferedBorder.OffsetBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#CC8B5CF6" Offset="0" />
+                    <GradientStop Color="#EEFF2A6D" Offset="1" />
+                </LinearGradientBrush>
+            </controls:ChamferedBorder.OffsetBrush>
+            <controls:ChamferedBorder.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FA0B0C18" Offset="0" />
+                    <GradientStop Color="#F6121428" Offset="1" />
+                </LinearGradientBrush>
+            </controls:ChamferedBorder.Background>
+            <controls:ChamferedBorder.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.72" Color="#000000" />
+            </controls:ChamferedBorder.Effect>
+
+            <StackPanel>
+                <!-- Header -->
+                <Grid Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="#00F5A0" Margin="0,0,7,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Str.QA.Header}"
+                                   Foreground="#F8FAFC"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                   FontSize="12"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <controls:ChamferedBorder Background="#00F5A0"
+                                                  Height="21"
+                                                  TopLeftCut="4"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="4"
+                                                  BottomLeftCut="0"
+                                                  Padding="7,0"
+                                                  Margin="0,0,6,0"
+                                                  VerticalAlignment="Center">
+                            <TextBlock x:Name="ContextBadgeText"
+                                       Text="DESKTOP"
+                                       Foreground="#041510"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center" />
+                        </controls:ChamferedBorder>
+                        <Button Content="×"
+                                Width="24"
+                                Height="21"
+                                Padding="0"
+                                Style="{StaticResource CapriGhostButton}"
+                                Click="OnCloseClick" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Active target window caption -->
+                <TextBlock x:Name="WindowCaptionText"
+                           Text=""
+                           Foreground="#8E9AB8"
+                           FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                           FontSize="10.5"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,0,10"
+                           Visibility="Collapsed" />
+
+                <!-- Actions list -->
+                <ItemsControl x:Name="ActionsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource QaRowButton}" Tag="{Binding}" Click="OnActionClick">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0"
+                                            Background="#1D223B"
+                                            BorderBrush="#39406B"
+                                            BorderThickness="1"
+                                            CornerRadius="2"
+                                            Padding="4,2"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Stretch">
+                                        <TextBlock Text="{Binding Badge}"
+                                                   Foreground="#00F5A0"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}"
+                                                   Foreground="#F8FAFC"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Subtitle}"
+                                                   Foreground="#94A3B8"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,1,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Footer hint -->
+                <TextBlock Text="{DynamicResource Str.QA.Hint}"
+                           Foreground="#64748B"
+                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                           FontSize="10.5"
+                           HorizontalAlignment="Center"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+        </controls:ChamferedBorder>
+    </Grid>
+</Window>

@@ -366,17 +366,22 @@ public partial class MainWindow
         _organizerMutationInFlight = true;
         try
         {
-            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
             {
                 ["action"] = "toggle_todo",
                 ["id"] = id,
                 ["done"] = done,
             }).ConfigureAwait(true);
+            if (!resp.Ok)
+            {
+                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch
         {
             HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            await LoadOrganizerAsync().ConfigureAwait(true);
         }
         finally
         {
@@ -390,11 +395,15 @@ public partial class MainWindow
         _organizerMutationInFlight = true;
         try
         {
-            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
             {
                 ["action"] = "delete_note",
                 ["id"] = id,
             }).ConfigureAwait(true);
+            if (!resp.Ok)
+            {
+                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch
@@ -455,11 +464,15 @@ public partial class MainWindow
         _organizerMutationInFlight = true;
         try
         {
-            await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
+            var resp = await _brain.MutateOrganizerAsync(new Dictionary<string, object?>
             {
                 ["action"] = "cancel_reminder",
                 ["id"] = id,
             }).ConfigureAwait(true);
+            if (!resp.Ok)
+            {
+                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch

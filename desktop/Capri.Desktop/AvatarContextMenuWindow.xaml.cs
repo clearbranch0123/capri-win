@@ -37,6 +37,7 @@ public partial class AvatarContextMenuWindow : Window
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     public event Action? OpenDeckClicked;
+    public event Action? QuickActionsClicked;
     public event Action? TeleportWindowClicked;
     public event Action? HomeClicked;
     public event Action<bool>? PinToggleClicked;
@@ -199,6 +200,7 @@ public partial class AvatarContextMenuWindow : Window
     }
 
     private void OnOpenDeckClick(object sender, RoutedEventArgs e) => CloseAndRun(() => OpenDeckClicked?.Invoke());
+    private void OnQuickActionsClick(object sender, RoutedEventArgs e) => CloseAndRun(() => QuickActionsClicked?.Invoke());
     private void OnTeleportWindowClick(object sender, RoutedEventArgs e) => CloseAndRun(() => TeleportWindowClicked?.Invoke());
     private void OnHomeClick(object sender, RoutedEventArgs e) => CloseAndRun(() => HomeClicked?.Invoke());
     private void OnPinToggleClick(object sender, RoutedEventArgs e) => CloseAndRun(() => PinToggleClicked?.Invoke(!_snapshot.Pinned));

@@ -18,6 +18,7 @@ public partial class QuickAskWindow : Window
 {
     public event Func<string, IReadOnlyList<ChatAttachment>, Action<string>, Task>? QuickAskSubmitted;
     public event Action? OpenCyberdeckRequested;
+    public event Action? QuickActionsRequested;
     public event Action? CancelActiveRequested;
     public event Action? SnipRequested;
     public event Func<Action<string>?, Task<string?>>? VoiceCaptureRequested;
@@ -707,6 +708,22 @@ public partial class QuickAskWindow : Window
         SnipRequested?.Invoke();
     }
 
+    private void OnQuickActionsClick(object sender, RoutedEventArgs e)
+    {
+        HideBubble();
+        QuickActionsRequested?.Invoke();
+    }
+
+    public async Task SubmitExternalPromptAsync(string prompt, AvatarBoundsSnapshot? bounds)
+    {
+        if (string.IsNullOrWhiteSpace(prompt) || _busy || QuickAskSubmitted is null)
+        {
+            return;
+        }
+        FocusInput(bounds);
+        await SubmitWithPromptAsync(prompt.Trim()).ConfigureAwait(true);
+    }
+
     public void TriggerVoiceToggle() => OnMicClick(MicButton, new RoutedEventArgs());
 
     private async void OnMicClick(object sender, RoutedEventArgs e)
@@ -784,6 +801,17 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
+        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
+        QueryBox.Clear();
+        await SubmitWithPromptAsync(prompt).ConfigureAwait(true);
+    }
+
+    private async Task SubmitWithPromptAsync(string prompt)
+    {
+        if (_busy || QuickAskSubmitted is null)
+        {
+            return;
+        }
 
         _passiveMode = false;
         _dismissedActiveTurnWithoutId = false;
@@ -791,11 +819,9 @@ public partial class QuickAskWindow : Window
         _currentPassiveTurnId = null;
         _autoHideTimer.Stop();
 
-        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
         var atts = _attachments.ToArray();
         _attachments.Clear();
         ResetAttachBadge();
-        QueryBox.Clear();
 
         _busy = true;
         SetHudStatus(busy: true);

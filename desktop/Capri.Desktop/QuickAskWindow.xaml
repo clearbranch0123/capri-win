@@ -332,6 +332,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <StackPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="ActionsButton" Content="{DynamicResource Str.QA.BtnShort}" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnQuickActionsClick" />
                             <Button x:Name="SnipButton" Content="Snip" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnSnipClick" />
                             <Button x:Name="MicButton" Content="Mic" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnMicClick" />
                             <Button Content="Deck" Height="24" Margin="0,0,5,0" Style="{StaticResource HudChipButton}" Click="OnOpenDeckClick" />

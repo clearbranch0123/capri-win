@@ -289,8 +289,9 @@ async def _verify_provider_connection(
         headers["Authorization"] = f"Bearer {clean_key}"
 
     clean_model = model.strip()
+    is_https = clean_url.lower().startswith("https://")
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False, trust_env=is_https) as client:
             # 1. Fast check via GET /models
             resp = await client.get(f"{clean_url}/models", headers=headers)
             latency = int((time.perf_counter() - t0) * 1000)

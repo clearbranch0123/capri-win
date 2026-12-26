@@ -1,10 +1,10 @@
-# ⚡ CAPRI-WIN // Cyberpunk AI Companion for Windows 11 (v0.5.3)
+# ⚡ CAPRI-WIN // Cyberpunk AI Companion for Windows 11 (v0.6.0)
 
 🇬🇧 **English** · 🇷🇺 **[Русский](README.ru.md)** · 🐧 **[Linux Edition](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.5.3-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.5.3)
+[![Version](https://img.shields.io/badge/version-v0.6.0-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.6.0)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-137%20Py%20%7C%2033%20C%23%20%7C%2017%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-160%20Py%20%7C%2048%20C%23%20%7C%2018%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![UI](https://img.shields.io/badge/UI-.NET%2010%20WPF%20%7C%20Rust%20Win32-e45c84.svg?style=for-the-badge)](desktop/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
@@ -30,8 +30,12 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 
 ---
 
-## ✨ Highlights in v0.5.3 / v0.5.2
+## ✨ Highlights in v0.6.0
 
+- **🚀 30-Second First-Run Onboarding Wizard (`v0.6.0`):** Auto-detects local **Ollama** (`11434`) and **LM Studio** (`1234`) models in one click, or configures any BYOK cloud provider (`DeepSeek`, `Groq`, `Gemini`, `OpenRouter`, `OpenAI`, `SambaNova`, or `local`) with live SSRF-hardened connection verification (`onboarding.probe` / `onboarding.verify`), instant RU/EN toggle, and smart auto-skip for already-configured users.
+- **🧭 Capabilities Overview & Compact Organizer in Control Hub (`v0.6.0`):** Categorized 5-group capability map (*Desktop / Productivity / Communication / Intelligence / Entertainment*) showing live `READY` / `SETUP` / `OFF` status right inside **Hub**, paired with a compact **Reminders & To-Do** panel (`organizer.snapshot` / `organizer.mutate`) backed by persistent SQLite storage (`organizer.db`).
+- **⚡ Context-Aware `Quick Actions` Palette (`v0.6.0`):** Separate 1-click HUD palette (`QuickActionsWindow`) tailored to your active Windows 11 foreground window (**Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop**) — debug clipboard errors, snip & explain, summarize/translate, save clipboard to To-Do, start a 25m Focus Timer, set a 15m reminder, or toggle Game Mode from the avatar RMB menu, system tray, or Quick Ask header.
+- **🛠️ Everyday Windows 11 Companion Tools (`v0.6.0`):** Persistent one-shot & recurring reminders/alarms with proactive Speech Island delivery, quick notes & To-Do, policy-gated clipboard read/write (`CF_UNICODETEXT`), safe file organization (`move_file`, `create_zip_archive`, and Recycle Bin–verified `trash_file`), Windows Core Audio output switching, WMI brightness, sleep/shutdown timers, ranked Start Menu `.lnk` discovery, background event watchers (downloads/files/process exit), and native `.pdf` / `.docx` / `.xlsx` document readers.
 - **🔥 Living Conflict Emotion Engine & Sharp Capricorn Persona (`v0.5.3`):** Fixed emotion/mood desync where `annoyed` could stay at `0/100` irritation while passive chatter raised trust; added provocation detection (`TOXIC_PROVOCATION_RE`), multi-tier anger prompts, and replaced passive corporate "boundary" lines with Capri's true sharp, willful Project Capricorn gestalt voice (RU & EN).
 - **⚡ Capri HUD UI & Docked Cyberdeck (`v0.5.2`):** Full vector cyberpunk HUD overhaul (`ChamferedBorder`) with 45° chamfered frames, `#8B5CF6 → #FF2A6D` neon offset edges, tactical HUD dot-grid backdrop, frameless docked Cyberdeck that opens smoothly beside Capri across mixed-DPI multi-monitor setups (`CyberdeckDockLayout`) with smart avatar parking (respecting `Pinned`, `Peek`, and auto/manual `Game Mode`), unified `Hidden` / `QuickAsk` / `DockedCyberdeck` surface state, and `Esc` quick-hide.
 - **💬 Redesigned HUD Speech Island, Compact RMB Quick Menu & Smooth LMB Tap (`v0.5.2`):** Dynamic directional speech tail pointing toward Capri with a crisp `#00F5A0` status badge (`READY` / `SYNC` / `REC`) and Markdown code cards; streamlined 5-action RMB quick HUD menu (`Cyberdeck`, `To Window` / `Home`, `Pin Here`, `Game Mode`, `Quit`) + single LMB tray click to open Cyberdeck; delayed Rust `begin_grab` past a `5 px` drag threshold so normal LMB taps never twitch the avatar.
@@ -65,27 +69,27 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 Download the latest release from **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
 ### Option A — All-in-One Installer (Recommended, zero prerequisites)
-1. Download **`Capri-Win-v0.5.3-sc-Setup.exe`** (includes `.NET 10 Desktop Runtime`).
+1. Download **`Capri-Win-v0.6.0-sc-Setup.exe`** (includes `.NET 10 Desktop Runtime`).
 2. Run the installer (installs per-user to `%LOCALAPPDATA%\Programs\Capri`, **no administrator privileges required**).
-3. Launch **Capri** from the Start Menu or Desktop shortcut (or use **`Capri-Win-v0.5.3-sc-Portable.zip`** for portable extraction).
+3. Launch **Capri** from the Start Menu or Desktop shortcut (or use **`Capri-Win-v0.6.0-sc-Portable.zip`** for portable extraction).
 
 ### Option B — Lightweight Installer (requires `.NET 10 Desktop Runtime x64`)
-1. Download **`Capri-Win-v0.5.3-fd-Setup.exe`** or **`Capri-Win-v0.5.3-fd-Portable.zip`**.
+1. Download **`Capri-Win-v0.6.0-fd-Setup.exe`** or **`Capri-Win-v0.6.0-fd-Portable.zip`**.
 2. The lightweight installer checks for **Microsoft .NET 10 Desktop Runtime (`x64`)** automatically and offers guided `winget` installation if it is missing.
 
-> **Upgrading from v0.3.x / v0.2.x:** Your existing `%APPDATA%\Capri` chats, memory, emotions, `config.yaml`, `desktop_v03.json`, and `.env` API keys are preserved automatically.
+> **Upgrading from v0.5.x / v0.3.x:** Your existing `%APPDATA%\Capri` chats, memory, emotions, `config.yaml`, `desktop_v03.json`, and `.env` API keys are preserved automatically.
 
-### First-Time Setup (API Key or Local LLM)
-1. Click the tray icon or right-click Capri → **Cyberdeck** → **Settings** (or run `/setup`) and choose your LLM provider:
-   - **Cloud:** DeepSeek, Groq, Gemini, OpenRouter, OpenAI, or SambaNova (paste your API key).
-   - **Local:** Ollama / LM Studio via OpenAI-compatible base URL.
+### First-Time Setup (30-Second Wizard)
+1. On first launch without a configured API key or local server, the **Capri Quick Setup** wizard opens automatically (also available anytime via **Cyberdeck → Hub → Setup Wizard**):
+   - **Local (1-click):** Auto-detects running **Ollama** or **LM Studio** models with zero API keys.
+   - **Cloud (BYOK):** DeepSeek, Groq, Gemini, OpenRouter, OpenAI, or SambaNova with a live **Verify Connection** check.
 2. API keys are saved strictly in `%APPDATA%\Capri\.env` and are never written to `config.yaml`.
 
 ### Verifying Downloads & Windows SmartScreen Notice
-`v0.5.3` binaries are currently **unsigned** (pending a trusted CA code-signing certificate), so **Windows SmartScreen** may show an "Unknown publisher" prompt. Always verify your download against `SHA256SUMS-v0.5.3.txt`:
+`v0.6.0` binaries are currently **unsigned** (pending a trusted CA code-signing certificate), so **Windows SmartScreen** may show an "Unknown publisher" prompt. Always verify your download against `SHA256SUMS-v0.6.0.txt`:
 
 ```powershell
-Get-FileHash .\Capri-Win-v0.5.3-sc-Setup.exe -Algorithm SHA256
+Get-FileHash .\Capri-Win-v0.6.0-sc-Setup.exe -Algorithm SHA256
 ```
 
 ---
@@ -93,11 +97,11 @@ Get-FileHash .\Capri-Win-v0.5.3-sc-Setup.exe -Algorithm SHA256
 ## ⌨️ Controls, Hotkeys & Commands
 
 - **Desktop Avatar:**
-  - **LMB tap** — open/close the floating HUD speech bubble (`Quick Ask` with `Snip`, `Mic`, and `Deck` buttons)
+  - **LMB tap** — open/close the floating HUD speech bubble (`Quick Ask` with `Actions`, `Snip`, `Mic`, and `Deck` buttons)
   - **LMB drag & throw** — move, catch mid-air, or perch Capri onto open window titlebars
   - **Shift + LMB release (or Shift + click)** — pin/unpin Capri in place
-  - **RMB** — compact reserve HUD quick menu (**Cyberdeck**, **To Window / Home**, **Pin Here**, **Game Mode**, **Quit**)
-- **System Tray:** Single **LMB click** opens the Docked Cyberdeck beside Capri; **RMB** opens the full tray menu (Cyberdeck, Quick Ask, Hub, Settings, Window Layer, Game Mode, Doctor, Quit).
+  - **RMB** — compact reserve HUD quick menu (**Cyberdeck**, **To Window / Home**, **Quick Actions**, **Pin Here**, **Game Mode**, **Quit**)
+- **System Tray:** Single **LMB click** opens the Docked Cyberdeck beside Capri; **RMB** opens the full tray menu (Cyberdeck, Quick Ask, Quick Actions, Hub, Settings, Window Layer, Game Mode, Doctor, Quit).
 - **In-App Shortcuts:** `Ctrl+N` (New Chat), `Ctrl+K` (Search Sessions), `Ctrl+V` (Paste clipboard screenshot), `Esc` (Dismiss Quick Ask or hide Docked Cyberdeck without closing Capri; cancels active inline editing or open dropdowns first), double-click Cyberdeck titlebar (expand/restore on current monitor).
 - **Optional Global Hotkeys (off by default to avoid game/app conflicts; enable in Settings → Host):**
   - `Ctrl+Alt+Space` — Quick Ask floating bubble
@@ -127,7 +131,7 @@ dotnet test desktop\Capri.Desktop.sln -c Release --verbosity normal
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Reproducible v0.5.3 Setup.exe + Portable.zip + SHA256SUMS-v0.5.3.txt
+# Reproducible v0.6.0 Setup.exe + Portable.zip + SHA256SUMS-v0.6.0.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -135,7 +139,7 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## ⚠️ Known Limitations
 
-- **Code Signing:** `v0.5.3` binaries are not yet signed by a trusted public CA certificate; click *More info → Run anyway* in SmartScreen after verifying `SHA256SUMS-v0.5.3.txt`.
+- **Code Signing:** `v0.6.0` binaries are not yet signed by a trusted public CA certificate; click *More info → Run anyway* in SmartScreen after verifying `SHA256SUMS-v0.6.0.txt`.
 - **Voice Features:** Push-to-Talk (`Mic`), continuous Wake-Word (`WAKE ON/OFF`), and the verified on-demand offline Vosk model downloader (`~44 MB`) are built in; cloud STT (`groq`) requires a Groq API key, while `local` STT keeps audio processing on-device.
 - **Platform:** Built and tested for **Windows 11 x64**. For Linux (Wayland / Niri / Hyprland), see [`clearbranch0123/capri`](https://github.com/clearbranch0123/capri).
 
@@ -147,4 +151,4 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 - **Security vulnerabilities:** report **privately** via **GitHub Security Advisories** — see [`SECURITY.md`](SECURITY.md).
 - **Source code:** **MIT License** ([`LICENSE`](LICENSE)).
 - **Visual/audio assets (`capri/assets/`):** primary `sprites_v2/*` character art and animations are original to `capri-win` (non-commercial fan-project use); see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md) for full asset terms and legacy notices.
-- **Release notes & architecture benchmarks:** [`CHANGELOG.md`](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.5.3.md`](docs/RELEASE_NOTES_v0.5.3.md) · [`ROADMAP.md`](ROADMAP.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).
+- **Release notes & architecture benchmarks:** [`CHANGELOG.md`](CHANGELOG.md) · [`docs/RELEASE_NOTES_v0.6.0.md`](docs/RELEASE_NOTES_v0.6.0.md) · [`ROADMAP.md`](ROADMAP.md) · [`docs/V03_BENCHMARKS.md`](docs/V03_BENCHMARKS.md).

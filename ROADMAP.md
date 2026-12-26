@@ -1,8 +1,9 @@
-# CAPRI-WIN // Roadmap (v0.5.3 – v0.9.0)
+# CAPRI-WIN // Roadmap (v0.6.0 – v0.9.0)
 
-This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.3` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
+This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.6.0` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
 
-## Current Baseline (`v0.5.3`)
+## Current Baseline (`v0.6.0`)
+- **Daily Companion & 30-Second Onboarding (`v0.6.0`):** modularized WPF & Brain codebase, 30-second First-Run Onboarding Wizard (1-click Ollama/LM Studio detection + BYOK cloud providers with SSRF-hardened live verification), 5-category Capabilities Overview & compact SQLite Organizer (Reminders & To-Do) inside `Hub`, context-aware `Quick Actions` HUD palette (Code/Terminal, Browser, Documents, Game/Media, Desktop), policy-gated clipboard, Recycle Bin–verified file management, Windows Core Audio/brightness/power controls, ranked `.lnk` discovery, background event watchers, and `.pdf`/`.docx`/`.xlsx` readers (`160` Python · `48` C# · `18` Rust tests).
 - **Living Conflict Emotion Engine (`v0.5.3`):** consistent `annoyed`/`RUDE` irritation & trust dynamics (`TOXIC_PROVOCATION_RE`, blocked trust drift during conflict, tiered anger prompts) and sharp Project Capricorn gestalt pushback in RU & EN without passive HR clichés.
 - **Capri HUD UI & Docked Cyberdeck (`v0.5.2`):** vector `ChamferedBorder` HUD frames with `#8B5CF6 → #FF2A6D` neon offset edges, redesigned speech island with dynamic directional tail and `#00F5A0` status badge, frameless docked Cyberdeck with mixed-DPI multi-monitor clamping (`CyberdeckDockLayout`) and smart avatar parking, unified `Hidden` / `QuickAsk` / `DockedCyberdeck` state, compact 5-action RMB quick menu + 1-click tray open, and smooth `5 px` LMB tap/drag threshold in Rust.
 - **Native bilingual persona (`v0.5.1`):** separate compact Russian & English system prompts (~1430–1460 tokens each) with Project Capricorn voice, Bad→Good tone contrasts, strict Russian feminine grammar lock, and automatic per-turn language selection.
@@ -42,19 +43,11 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.5.3
 - **Clean Zero-Qt codebase:**
   - Remove legacy PySide6 `capri/ui/*` modules, unused `capri/assets/sprites/*` and `capri/assets/3d/*`, old PyInstaller/Inno scripts, and `pyside6` dependency from `pyproject.toml`.
 
-## `v0.6.0` — Daily Companion & 30-Second Onboarding
-- **Stage 0 — Codebase modularization (pre-feature refactor):** split `desktop/Capri.Desktop/MainWindow.xaml.cs` into tab/feature `partial` classes and decompose `capri/brain/service.py` RPC handlers before adding new `v0.6.0` features.
-- **Short First-Run Wizard (2–3 steps):** auto-detect **Ollama / LM Studio** local models in one click, or pick a BYOK cloud provider (DeepSeek / Groq / Gemini / OpenRouter / OpenAI / SambaNova) with instant key verification. *(No bundled `llama.cpp` / GGUF DLLs.)*
-- **Capabilities overview inside `Hub`** (no 5th tab): categorized map (*Desktop / Productivity / Communication / Intelligence / Entertainment*) showing status (*ready / needs setup / disabled*) and quick checks.
-- **Everyday utility tools:**
-  - Persistent reminders (one-shot & recurring) and alarms that survive reboots and surface proactively via Speech Island + audio.
-  - Quick notes & To-Do list with compact Cyberdeck view.
-  - Clipboard read/write tools.
-  - Safe file organization: rename, move/sort into folders, ZIP archives, and delete to **Recycle Bin**.
-  - Quick Windows controls: audio output switching (headphones/speakers), sleep/shutdown timer, screen brightness, and Start Menu `.lnk` shortcut discovery in `open_app`.
-  - Background event watchers (notify when downloads/builds/renders complete).
-  - Document reading support for `.pdf`, `.docx`, and `.xlsx`.
-- **Context-aware `Quick Actions`** (separate from `Quick Ask`): one-click palette tailored to the active window (game, browser, terminal/code).
+## `v0.6.0` — Completed (Daily Companion & 30-Second Onboarding)
+- **Stage 0 — Codebase modularization:** split `desktop/Capri.Desktop/MainWindow.xaml.cs` into `MainWindowModels.cs` + 6 partial files (`Chat`, `Sessions`, `Voice`, `Settings`, `Hub`, `Memory`) and decomposed `capri/brain/service.py` into 5 Zero-Qt handler mixins.
+- **Stage 1 — Everyday utility tools & PolicyEngine:** persistent SQLite reminders/alarms & notes/To-Do (`organizer.py`), Win32 clipboard (`clipboard.py`), safe `move_file`/`create_zip_archive`/Recycle Bin–verified `trash_file` (`fs.py`), Core Audio output switching, WMI brightness, sleep/shutdown timers & background watchers (`win_controls.py`), ranked Start Menu `.lnk` discovery (`desktop.py`), and `.pdf`/`.docx`/`.xlsx` readers (`doc_reader.py`).
+- **Stage 2 — 30-Second First-Run Wizard, Capabilities Overview & Hub Organizer:** `OnboardingWizardWindow` with 1-click Ollama/LM Studio detection & SSRF-hardened `onboarding.verify`, 5-category `capabilities.snapshot` & compact Reminders/To-Do panel inside `Hub` (`handlers_v06.py`, `brain_ipc.v1` schema parity).
+- **Stage 3 — Context-aware `Quick Actions` palette:** separate HUD palette (`QuickActionsWindow`) detecting the active foreground window (`Code/Terminal`, `Browser`, `Documents`, `Game/Media`, `Desktop`) for 1-click contextual actions from the avatar RMB menu, tray, or Quick Ask header.
 
 ## `v0.7.0` — Trust, Backup & In-App Updater
 - **Built-in updater (background check + manual button in `Hub`):** checks `clearbranch0123/capri-win` GitHub Releases, picks the right package (`sc` / `fd` / `Portable`), verifies **SHA-256** against `SHA256SUMS-vX.Y.Z.txt`, and backs up user data before installing.

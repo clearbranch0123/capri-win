@@ -334,11 +334,19 @@ def test_wizard_provider_presets_match_python_provider_defaults():
         m[0]: (m[1], m[2], m[3])
         for m in re.findall(r'\["([a-z0-9_]+)"\]\s*=\s*\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\)', text)
     }
+
+    def _norm_url(u: str) -> str:
+        return u.strip().rstrip("/").replace("://localhost:", "://127.0.0.1:")
+
     for prov, py_def in PROVIDER_DEFAULTS.items():
         assert prov in parsed_entries, f"Provider {prov} missing from OnboardingWizardWindow.xaml.cs"
-        _, default_model, env_key = parsed_entries[prov]
+        base_url, default_model, env_key = parsed_entries[prov]
+        assert _norm_url(base_url) == _norm_url(py_def["base_url"]), f"BaseUrl mismatch for {prov}"
         assert default_model == py_def["default_model"], f"Default model mismatch for {prov}"
         assert env_key == py_def["env_key"], f"Secret env_key mismatch for {prov}"
+
+    assert "local" in parsed_entries
+    assert parsed_entries["local"][0].startswith("http://127.0.0.1:")
 
 
 def test_v06_protocol_accepts_new_methods():

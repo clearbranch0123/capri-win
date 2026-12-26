@@ -2,6 +2,30 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.6.0 (Daily Companion & 30-Second Onboarding)
+
+A major usability and daily-productivity release modularizing the Python Brain & WPF host, adding a 30-second First-Run Onboarding Wizard, introducing everyday Windows 11 companion tools (reminders, To-Do, clipboard, safe Recycle Bin file sorting, audio/brightness/power controls, background watchers, and `.pdf`/`.docx`/`.xlsx` readers), adding a 5-category Capabilities Overview & compact Organizer inside **Hub**, and shipping a separate context-aware **Quick Actions** HUD palette.
+
+### Stage 0 — Codebase Modularization
+- Split `desktop/Capri.Desktop/MainWindow.xaml.cs` into `MainWindowModels.cs` + 6 focused partial files (`Chat`, `Sessions`, `Voice`, `Settings`, `Hub`, `Memory`).
+- Split `capri/brain/service.py` into 5 Zero-Qt handler mixins (`handlers_chat.py`, `handlers_sessions.py`, `handlers_config.py`, `handlers_memory.py`, `handlers_voice.py`).
+
+### Stage 1 — Everyday Windows 11 Utilities & PolicyEngine
+- **Persistent Organizer (`capri/core/organizer.py`, `capri/tools/organizer.py`):** SQLite-backed one-shot & recurring reminders/alarms (proactively surfaced by `living_loop.py` via Speech Island) plus quick notes & To-Do items.
+- **Policy-Gated Clipboard (`capri/tools/clipboard.py`):** Win32 `CF_UNICODETEXT` read/write gated via `PolicyEngine` (`deny` in `SAFE`, `ask` in `ASK`, `allow` in `TRUSTED`).
+- **Safe File Organization (`capri/tools/fs.py`):** `move_file`, `create_zip_archive` (skipping `AppExecLink` reparse points), and `trash_file` strictly verified to move items to the Windows Recycle Bin (`_verify_recycle_bin_safe_win32` checking `DRIVE_FIXED`, `NoRecycleFiles`, `NukeOnDelete`, and `MaxCapacity`, with exact symlink/mount-point guards).
+- **Windows Controls & Ranked App Discovery (`capri/tools/win_controls.py`, `capri/tools/desktop.py`):** WMI screen brightness, Core Audio output switching (`pycaw` + `IPolicyConfig`), sleep/shutdown timers, thread-safe background `EventWatcherRegistry` (downloads, file readiness, process exit), and ranked Start Menu `.lnk` shortcut discovery.
+- **Document Readers (`capri/core/doc_reader.py`):** stdlib XML `.docx`/`.xlsx` readers with native Expat DTD/entity blocking and `.pdf` extraction via `pypdf` (32 MB cap).
+
+### Stage 2 — 30-Second Onboarding Wizard, Capabilities & Hub Organizer
+- **Brain RPCs (`capri/brain/handlers_v06.py`, `brain_ipc.v1`):** added `onboarding.probe`, `onboarding.verify` (SSRF/DNS-hardened with strict stored-secret isolation and zero secret echo), `capabilities.snapshot`, `organizer.snapshot`, and `organizer.mutate` (strict ID-only mutations and real To-Do inversion).
+- **First-Run Wizard (`OnboardingWizardWindow`):** Capri HUD wizard with live RU/EN toggle, 1-click Ollama/LM Studio detection, BYOK cloud provider presets synced 1:1 with `PROVIDER_DEFAULTS`, live connection verification, busy/close guards, and smart auto-skip for already-configured users.
+- **Control Hub Panels (`MainWindow.Hub.cs`):** 5-category Capabilities Overview (`desktop`, `productivity`, `communication`, `intelligence`, `entertainment`), compact Reminders & To-Do UI, and one-click Setup Wizard launcher.
+
+### Stage 3 — Context-Aware `Quick Actions` HUD Palette
+- **Foreground Window Classifier (`QuickActionModels.cs`, `ForegroundWindowNative.cs`):** classifies the active external Windows 11 window into **Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop** without losing focus when clicking Capri's avatar or tray.
+- **Separate `QuickActionsWindow` Palette:** 1-click contextual actions (debug/explain clipboard, snip & analyze, summarize/translate, save clipboard to To-Do, 25m Focus Timer, 15m reminder, Game Mode toggle) accessible from the avatar RMB menu, system tray, and Quick Ask header (`160` Python · `48` C# · `18` Rust tests total).
+
 ## v0.5.3 (Living Conflict Emotion Engine & Sharp Capricorn Persona)
 
 A focused behavioral and emotional accuracy patch fixing emotion/trust desynchronization under provocation and sharpening Capri's Project Capricorn persona so she bites back authentically instead of reciting passive corporate boundary scripts.

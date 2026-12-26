@@ -10,8 +10,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Capri.Desktop</AssemblyName>
     <RootNamespace>Capri.Desktop</RootNamespace>
-    <Version>0.5.3</Version>
-    <InformationalVersion>0.5.3</InformationalVersion>
+    <Version>0.6.0</Version>
+    <InformationalVersion>0.6.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>..\..\capri\assets\capri.ico</ApplicationIcon>
   </PropertyGroup>
