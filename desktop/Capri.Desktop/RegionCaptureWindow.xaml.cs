@@ -25,20 +25,32 @@ public partial class RegionCaptureWindow : Window
         Height = SystemParameters.VirtualScreenHeight;
     }
 
+    private void SafeSetDialogResult(bool value)
+    {
+        try
+        {
+            DialogResult = value;
+        }
+        catch (InvalidOperationException)
+        {
+            Close();
+        }
+    }
+
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
             CapturedFilePath = null;
-            DialogResult = false;
+            SafeSetDialogResult(false);
         }
     }
 
     private void OnCancelClick(object sender, MouseButtonEventArgs e)
     {
         CapturedFilePath = null;
-        DialogResult = false;
+        SafeSetDialogResult(false);
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
@@ -72,7 +84,7 @@ public partial class RegionCaptureWindow : Window
         if (w < 8 || h < 8)
         {
             CapturedFilePath = null;
-            DialogResult = false;
+            SafeSetDialogResult(false);
             return;
         }
 
@@ -82,8 +94,15 @@ public partial class RegionCaptureWindow : Window
         int pxW = Math.Max(1, (int)Math.Round(w * dpi.DpiScaleX));
         int pxH = Math.Max(1, (int)Math.Round(h * dpi.DpiScaleY));
 
-        Hide();
-        Thread.Sleep(45);
+        // Do NOT call Hide() here: in WPF, calling Hide() on a ShowDialog() window exits the modal
+        // loop and causes setting DialogResult afterward to throw InvalidOperationException.
+        // Setting Opacity = 0 on this AllowsTransparency layered window makes it invisible to
+        // CopyFromScreen while keeping the modal dialog valid.
+        SelectionRect.Visibility = Visibility.Collapsed;
+        SizePill.Visibility = Visibility.Collapsed;
+        Opacity = 0;
+        Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        Thread.Sleep(60);
 
         try
         {
@@ -99,12 +118,12 @@ public partial class RegionCaptureWindow : Window
             bmp.Save(filePath, Imaging.ImageFormat.Png);
 
             CapturedFilePath = filePath;
-            DialogResult = true;
+            SafeSetDialogResult(true);
         }
         catch
         {
             CapturedFilePath = null;
-            DialogResult = false;
+            SafeSetDialogResult(false);
         }
     }
 

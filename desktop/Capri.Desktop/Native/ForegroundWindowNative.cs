@@ -81,6 +81,12 @@ public static class ForegroundWindowNative
     {
         "capri.desktop",
         "capri-avatar-win",
+        "screenclippinghost",
+        "snippingtool",
+        "searchhost",
+        "shellexperiencehost",
+        "startmenuexperiencehost",
+        "lockapp",
     };
 
     public static ForegroundContextSnapshot? TryCaptureExternalForeground()
