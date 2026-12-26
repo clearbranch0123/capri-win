@@ -64,4 +64,20 @@ public sealed class BubbleAnchorLayoutTests
         Assert.Equal(BubblePlacement.Left, clamped.Placement);
         Assert.InRange(clamped.Left, 1200.0, 1260.0);
     }
+
+    [Fact]
+    public void ComputeMaxHudHeight_CapsForShortAndHighDpiScreens()
+    {
+        // 1080p at 100% DPI -> 62% of 1032 = 639 -> capped at preferred 440
+        var normal = new AvatarBoundsSnapshot(800, 500, 300, 420, 0, 0, 1920, 1032, "idle", false, DpiScale: 1.0);
+        Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(normal));
+
+        // 1080p at 150% DPI -> WorkHeight DIP = 688 -> 62% = 426
+        var hiDpi = new AvatarBoundsSnapshot(800, 500, 300, 420, 0, 0, 1920, 1032, "idle", false, DpiScale: 1.5);
+        Assert.InRange(BubbleAnchorLayout.ComputeMaxHudHeight(hiDpi), 420.0, 430.0);
+
+        // Very short screen -> clamped to floor 260
+        var tiny = new AvatarBoundsSnapshot(200, 100, 300, 420, 0, 0, 800, 380, "idle", false, DpiScale: 1.0);
+        Assert.Equal(BubbleAnchorLayout.MinMicroHudMaxHeight, BubbleAnchorLayout.ComputeMaxHudHeight(tiny));
+    }
 }

@@ -10,6 +10,14 @@ public enum BubblePlacement
     Right,
 }
 
+public enum MicroHudTab
+{
+    Chat,
+    Tasks,
+    Actions,
+    Controls,
+}
+
 public readonly record struct BubbleAnchorResult(
     double Left,
     double Top,
@@ -21,6 +29,32 @@ public readonly record struct BubbleAnchorResult(
 /// </summary>
 public static class BubbleAnchorLayout
 {
+    public const double DefaultMicroHudWidth = 448.0;
+    public const double DefaultMicroHudMaxHeight = 440.0;
+    public const double MinMicroHudMaxHeight = 260.0;
+
+    /// <summary>
+    /// Computes a monitor-safe maximum DIP height for the Micro-HUD so it never grows into a full window
+    /// on compact laptops or high-DPI displays.
+    /// </summary>
+    public static double ComputeMaxHudHeight(
+        AvatarBoundsSnapshot? bounds,
+        double preferredMaxHeight = DefaultMicroHudMaxHeight,
+        double dpiScaleY = 1.0)
+    {
+        double pref = double.IsFinite(preferredMaxHeight) && preferredMaxHeight >= MinMicroHudMaxHeight
+            ? preferredMaxHeight
+            : DefaultMicroHudMaxHeight;
+        if (bounds is null || bounds.WorkHeight <= 0)
+        {
+            return pref;
+        }
+        double? avatarDpi = bounds.DpiScale is { } d && double.IsFinite(d) && d is >= 0.5 and <= 5.0 ? d : null;
+        double sy = avatarDpi ?? (double.IsFinite(dpiScaleY) && dpiScaleY is >= 0.5 and <= 5.0 ? dpiScaleY : 1.0);
+        double workHeightDip = bounds.WorkHeight / sy;
+        return Math.Clamp(Math.Floor(workHeightDip * 0.62), MinMicroHudMaxHeight, pref);
+    }
+
     public static BubbleAnchorResult Compute(
         AvatarBoundsSnapshot bounds,
         double bubbleWidth,

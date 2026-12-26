@@ -160,6 +160,7 @@ public partial class App : System.Windows.Application
         _avatarMenuWindow.QuitClicked += () => _ = QuitHostAsync();
 
         _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Chat);
+        _quickAskWindow.OpenDeckSectionRequested += section => ShowMainWindow(section);
         _quickAskWindow.QuickActionsRequested += OpenQuickActionsSurface;
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
@@ -180,6 +181,10 @@ public partial class App : System.Windows.Application
         _mainWindow.ActiveChatPreviewSynced += preview =>
         {
             Dispatcher.InvokeAsync(() => _quickAskWindow?.SyncChatPreview(preview));
+        };
+        _mainWindow.ActiveChatFeedSynced += feed =>
+        {
+            Dispatcher.InvokeAsync(() => _quickAskWindow?.SyncChatFeed(feed));
         };
         _mainWindow.CyberdeckHiddenOrMinimized += () =>
         {
@@ -770,6 +775,10 @@ public partial class App : System.Windows.Application
             _mainWindow.HideToCompanion(notifyHidden: false);
         }
         _activeSurface = CompanionUiSurface.QuickAsk;
+        if (_mainWindow is not null)
+        {
+            _quickAskWindow.SyncChatFeed(_mainWindow.GetRecentChatFeed());
+        }
         _quickAskWindow.FocusInput(GetLastAvatarBounds());
         if (triggerVoice)
         {

@@ -14,10 +14,22 @@ using Capri.Desktop.Core.Localization;
 
 namespace Capri.Desktop;
 
+public sealed class MicroHudFeedBubbleViewModel
+{
+    public bool IsUser { get; init; }
+    public string RoleLabel { get; set; } = string.Empty;
+    public System.Windows.Media.Brush RoleBrush { get; init; } = System.Windows.Media.Brushes.White;
+    public System.Windows.Media.Brush AccentBrush { get; init; } = System.Windows.Media.Brushes.White;
+    public System.Windows.Media.Brush CardBg { get; init; } = System.Windows.Media.Brushes.Transparent;
+    public System.Windows.Media.Brush CardBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
+    public ObservableCollection<ChatBlockViewModel> Blocks { get; } = new();
+}
+
 public partial class QuickAskWindow : Window
 {
     public event Func<string, IReadOnlyList<ChatAttachment>, Action<string>, Task>? QuickAskSubmitted;
     public event Action? OpenCyberdeckRequested;
+    public event Action<CyberdeckSection>? OpenDeckSectionRequested;
     public event Action? QuickActionsRequested;
     public event Action? CancelActiveRequested;
     public event Action? SnipRequested;
@@ -28,10 +40,13 @@ public partial class QuickAskWindow : Window
     private readonly TempAttachmentTracker _tempTracker;
     private readonly List<ChatAttachment> _attachments = new();
     private readonly ObservableCollection<ChatBlockViewModel> _replyBlocks = new();
+    private readonly ObservableCollection<MicroHudFeedBubbleViewModel> _feedItems = new();
+    private readonly List<MicroHudFeedEntry> _syncedFeed = new();
     private readonly DispatcherTimer _autoHideTimer;
     private string _replyRawText = string.Empty;
     private AvatarBoundsSnapshot? _lastBounds;
     private bool _showingDefaultPrompt = true;
+    private MicroHudTab _activeTab = MicroHudTab.Chat;
 
     private bool _busy;
     private bool _bgSpeechActive;
@@ -41,16 +56,48 @@ public partial class QuickAskWindow : Window
     private bool _passiveMode;
     private bool _hiddenForAvatarMotion;
     private bool _wasPassiveBeforeMotion;
+    private bool _wasInteractiveBeforeMotion;
     private bool _dismissedActiveTurnWithoutId;
     private string? _currentPassiveTurnId;
     private string? _dismissedPassiveTurnId;
+    private MicroHudFeedBubbleViewModel? _liveStreamBubble;
+
+    private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x16, 0x30, 0x29));
+    private static readonly SolidColorBrush ReadyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x55, 0x4A, 0xDE, 0xB0));
+    private static readonly SolidColorBrush ReadyStatusFg = new(System.Windows.Media.Color.FromRgb(0x5C, 0xE5, 0xBC));
+    private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x36, 0x19, 0x26));
+    private static readonly SolidColorBrush BusyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x88, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush BusyStatusFg = new(System.Windows.Media.Color.FromRgb(0xF5, 0xA3, 0xB9));
+    private static readonly SolidColorBrush MutedTagBrush = new(System.Windows.Media.Color.FromRgb(0x7C, 0x87, 0xA6));
+    private static readonly SolidColorBrush AttachTagBrush = new(System.Windows.Media.Color.FromRgb(0xE0, 0x7A, 0x99));
+
+    private static readonly LinearGradientBrush TabActiveBg = new(
+        System.Windows.Media.Color.FromRgb(0x28, 0x18, 0x29),
+        System.Windows.Media.Color.FromRgb(0x1B, 0x1E, 0x34),
+        new System.Windows.Point(0, 0),
+        new System.Windows.Point(1, 1));
+    private static readonly SolidColorBrush TabActiveBorder = new(System.Windows.Media.Color.FromArgb(0x88, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush TabActiveFg = new(System.Windows.Media.Color.FromRgb(0xF8, 0xFA, 0xFC));
+    private static readonly SolidColorBrush TabIdleFg = new(System.Windows.Media.Color.FromRgb(0x8E, 0x98, 0xB3));
+
+    private static readonly SolidColorBrush UserCardBg = new(System.Windows.Media.Color.FromRgb(0x1E, 0x16, 0x26));
+    private static readonly SolidColorBrush UserCardBorder = new(System.Windows.Media.Color.FromArgb(0x55, 0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush UserAccentBrush = new(System.Windows.Media.Color.FromRgb(0xD9, 0x46, 0x6E));
+    private static readonly SolidColorBrush UserRoleBrush = new(System.Windows.Media.Color.FromRgb(0xEA, 0x7A, 0x99));
+
+    private static readonly SolidColorBrush CapriCardBg = new(System.Windows.Media.Color.FromRgb(0x14, 0x17, 0x26));
+    private static readonly SolidColorBrush CapriCardBorder = new(System.Windows.Media.Color.FromArgb(0x48, 0x7B, 0x68, 0xE8));
+    private static readonly SolidColorBrush CapriAccentBrush = new(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0xB0));
+    private static readonly SolidColorBrush CapriRoleBrush = new(System.Windows.Media.Color.FromRgb(0x5C, 0xE5, 0xBC));
 
     public QuickAskWindow(TempAttachmentTracker? tempTracker = null)
     {
         _tempTracker = tempTracker ?? new TempAttachmentTracker();
         InitializeComponent();
         ReplyBlocksControl.ItemsSource = _replyBlocks;
+        ChatFeedControl.ItemsSource = _feedItems;
         SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
+        SelectTab(MicroHudTab.Chat, animate: false);
 
         _autoHideTimer = new DispatcherTimer
         {
@@ -66,14 +113,9 @@ public partial class QuickAskWindow : Window
         };
     }
 
-    private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x16, 0x30, 0x29));
-    private static readonly SolidColorBrush ReadyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x55, 0x4A, 0xDE, 0xB0));
-    private static readonly SolidColorBrush ReadyStatusFg = new(System.Windows.Media.Color.FromRgb(0x5C, 0xE5, 0xBC));
-    private static readonly SolidColorBrush BusyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x36, 0x19, 0x26));
-    private static readonly SolidColorBrush BusyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x88, 0xD9, 0x46, 0x6E));
-    private static readonly SolidColorBrush BusyStatusFg = new(System.Windows.Media.Color.FromRgb(0xF5, 0xA3, 0xB9));
-    private static readonly SolidColorBrush MutedTagBrush = new(System.Windows.Media.Color.FromRgb(0x7C, 0x87, 0xA6));
-    private static readonly SolidColorBrush AttachTagBrush = new(System.Windows.Media.Color.FromRgb(0xE0, 0x7A, 0x99));
+    public MicroHudTab ActiveTab => _activeTab;
+    public bool IsPassiveMode => _passiveMode;
+    public bool IsBusy => _busy;
 
     private void SetHudStatus(bool busy, string? label = null)
     {
@@ -85,12 +127,9 @@ public partial class QuickAskWindow : Window
 
     private void ResetAttachBadge()
     {
-        AttachBadgeText.Text = "HUD-LINK";
+        AttachBadgeText.Text = "MICRO-HUD";
         AttachBadgeText.Foreground = MutedTagBrush;
     }
-
-    public bool IsPassiveMode => _passiveMode;
-    public bool IsBusy => _busy;
 
     private void UpdateStopButtonsVisibility()
     {
@@ -99,12 +138,85 @@ public partial class QuickAskWindow : Window
         PassiveStopButton.Visibility = (_passiveMode && canStop) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void UpdateChatSurfaceVisibility()
+    {
+        bool showFeed = !_passiveMode && !_voiceActive && _feedItems.Count > 0;
+        ChatFeedControl.Visibility = showFeed ? Visibility.Visible : Visibility.Collapsed;
+        SingleReplyPanel.Visibility = showFeed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void SetCompactPassiveVisuals(bool passive)
     {
+        MicroHudTabBar.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         InputBarContainer.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         HeaderActionsPanel.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
+        if (passive)
+        {
+            ChatTabPanel.Visibility = Visibility.Visible;
+            TasksTabPanel.Visibility = Visibility.Collapsed;
+            ActionsTabPanel.Visibility = Visibility.Collapsed;
+            ControlsTabPanel.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            ApplyTabPanelVisibility(_activeTab);
+        }
+        UpdateChatSurfaceVisibility();
         UpdateStopButtonsVisibility();
         ReplyScroll.Cursor = passive ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+    }
+
+    private void ApplyTabPanelVisibility(MicroHudTab tab)
+    {
+        ChatTabPanel.Visibility = tab == MicroHudTab.Chat ? Visibility.Visible : Visibility.Collapsed;
+        TasksTabPanel.Visibility = tab == MicroHudTab.Tasks ? Visibility.Visible : Visibility.Collapsed;
+        ActionsTabPanel.Visibility = tab == MicroHudTab.Actions ? Visibility.Visible : Visibility.Collapsed;
+        ControlsTabPanel.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HighlightTabButton(System.Windows.Controls.Button btn, bool active)
+    {
+        btn.Background = active ? TabActiveBg : System.Windows.Media.Brushes.Transparent;
+        btn.BorderBrush = active ? TabActiveBorder : System.Windows.Media.Brushes.Transparent;
+        btn.Foreground = active ? TabActiveFg : TabIdleFg;
+    }
+
+    public void SelectTab(MicroHudTab tab, bool animate = true)
+    {
+        bool changed = _activeTab != tab;
+        _activeTab = tab;
+
+        HighlightTabButton(TabChatBtn, tab == MicroHudTab.Chat);
+        HighlightTabButton(TabTasksBtn, tab == MicroHudTab.Tasks);
+        HighlightTabButton(TabActionsBtn, tab == MicroHudTab.Actions);
+        HighlightTabButton(TabControlsBtn, tab == MicroHudTab.Controls);
+
+        if (!_passiveMode)
+        {
+            ApplyTabPanelVisibility(tab);
+            if (changed && animate && IsVisible)
+            {
+                AnimateTabTransition();
+            }
+            if (tab == MicroHudTab.Chat && IsVisible)
+            {
+                ReplyScroll.ScrollToEnd();
+                QueryBox.Focus();
+            }
+            if (IsVisible && _lastBounds is not null)
+            {
+                Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds), DispatcherPriority.Loaded);
+            }
+        }
+    }
+
+    private void AnimateTabTransition()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = ease };
+        var slide = new DoubleAnimation(5.0, 0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = ease };
+        TabContentHost.BeginAnimation(OpacityProperty, fade);
+        TabSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
     }
 
     public bool HasActiveTyping =>
@@ -112,6 +224,79 @@ public partial class QuickAskWindow : Window
 
     public bool HasActiveInteraction =>
         _busy || _passiveStreaming || _voiceActive || (!_passiveMode && (!string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0));
+
+    private static void PopulateBlocks(ObservableCollection<ChatBlockViewModel> target, string text)
+    {
+        target.Clear();
+        var parsed = MarkdownBlockParser.Parse(text);
+        if (parsed.Count == 0 && !string.IsNullOrEmpty(text))
+        {
+            target.Add(new ChatBlockViewModel { Kind = MarkdownBlockKind.Paragraph, Content = text });
+            return;
+        }
+        foreach (var b in parsed)
+        {
+            target.Add(new ChatBlockViewModel
+            {
+                Kind = b.Kind,
+                Content = b.Content,
+                LanguageLabel = string.IsNullOrWhiteSpace(b.Language) ? "code" : b.Language!,
+            });
+        }
+    }
+
+    private static MicroHudFeedBubbleViewModel CreateFeedBubble(bool isUser, string text)
+    {
+        var vm = new MicroHudFeedBubbleViewModel
+        {
+            IsUser = isUser,
+            RoleLabel = UiStrings.T(isUser ? "MicroHud.RoleYou" : "MicroHud.RoleCapri"),
+            RoleBrush = isUser ? UserRoleBrush : CapriRoleBrush,
+            AccentBrush = isUser ? UserAccentBrush : CapriAccentBrush,
+            CardBg = isUser ? UserCardBg : CapriCardBg,
+            CardBorder = isUser ? UserCardBorder : CapriCardBorder,
+        };
+        PopulateBlocks(vm.Blocks, text);
+        return vm;
+    }
+
+    private void RebuildFeedItems()
+    {
+        _feedItems.Clear();
+        foreach (var entry in _syncedFeed)
+        {
+            _feedItems.Add(CreateFeedBubble(entry.IsUser, entry.Text));
+        }
+        if (_liveStreamBubble is not null)
+        {
+            _feedItems.Add(_liveStreamBubble);
+        }
+        UpdateChatSurfaceVisibility();
+    }
+
+    public void SyncChatFeed(IReadOnlyList<MicroHudFeedEntry>? entries)
+    {
+        _syncedFeed.Clear();
+        if (entries is not null)
+        {
+            foreach (var e in entries)
+            {
+                if (!string.IsNullOrWhiteSpace(e.Text))
+                {
+                    _syncedFeed.Add(e);
+                }
+            }
+        }
+        if (!_busy)
+        {
+            _liveStreamBubble = null;
+        }
+        RebuildFeedItems();
+        if (IsVisible && !_passiveMode && _activeTab == MicroHudTab.Chat)
+        {
+            ReplyScroll.ScrollToEnd();
+        }
+    }
 
     private void SetReplyContent(string? text)
     {
@@ -121,22 +306,7 @@ public partial class QuickAskWindow : Window
             return;
         }
         _replyRawText = value;
-        _replyBlocks.Clear();
-        var parsed = MarkdownBlockParser.Parse(value);
-        if (parsed.Count == 0 && !string.IsNullOrEmpty(value))
-        {
-            _replyBlocks.Add(new ChatBlockViewModel { Kind = MarkdownBlockKind.Paragraph, Content = value });
-            return;
-        }
-        foreach (var b in parsed)
-        {
-            _replyBlocks.Add(new ChatBlockViewModel
-            {
-                Kind = b.Kind,
-                Content = b.Content,
-                LanguageLabel = string.IsNullOrWhiteSpace(b.Language) ? "code" : b.Language!,
-            });
-        }
+        PopulateBlocks(_replyBlocks, value);
     }
 
     private async void OnCopyCodeClick(object sender, RoutedEventArgs e)
@@ -205,6 +375,9 @@ public partial class QuickAskWindow : Window
             _currentPassiveTurnId = null;
             _dismissedPassiveTurnId = null;
             _hiddenForAvatarMotion = false;
+            _liveStreamBubble = null;
+            _syncedFeed.Clear();
+            RebuildFeedItems();
             _showingDefaultPrompt = true;
             SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
             if (_passiveMode && IsVisible)
@@ -240,6 +413,7 @@ public partial class QuickAskWindow : Window
         {
             MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
         }
+        RebuildFeedItems();
     }
 
     private void SchedulePassiveAutoHide(string text)
@@ -257,12 +431,13 @@ public partial class QuickAskWindow : Window
 
     public void HideForAvatarMotion()
     {
-        if (!IsVisible || HasActiveTyping)
+        if (!IsVisible)
         {
             return;
         }
         _hiddenForAvatarMotion = true;
         _wasPassiveBeforeMotion = _passiveMode;
+        _wasInteractiveBeforeMotion = !_passiveMode;
         _autoHideTimer.Stop();
         Hide();
     }
@@ -285,26 +460,36 @@ public partial class QuickAskWindow : Window
             && string.Equals(_currentPassiveTurnId, _dismissedPassiveTurnId, StringComparison.Ordinal);
         if (isDismissedTurn)
         {
+            _wasInteractiveBeforeMotion = false;
             return;
         }
 
-        bool shouldRestore = _wasPassiveBeforeMotion
+        bool shouldRestore = _wasInteractiveBeforeMotion
+            || _wasPassiveBeforeMotion
             || _busy
             || _passiveStreaming
             || _bgSpeechActive;
+        bool restoreInteractive = _wasInteractiveBeforeMotion && !_wasPassiveBeforeMotion;
+        _wasInteractiveBeforeMotion = false;
         if (!shouldRestore)
         {
             return;
         }
 
-        ShowActivated = !_wasPassiveBeforeMotion;
+        ShowActivated = restoreInteractive;
+        SetCompactPassiveVisuals(!restoreInteractive);
         AnchorTo(bounds);
         Show();
         AnchorTo(bounds);
         AnimateBubbleEntrance();
         ShowActivated = true;
 
-        if (_wasPassiveBeforeMotion && !_passiveStreaming && !_bgSpeechActive && !_isMouseInside)
+        if (restoreInteractive && _activeTab == MicroHudTab.Chat)
+        {
+            QueryBox.Focus();
+            ReplyScroll.ScrollToEnd();
+        }
+        else if (_wasPassiveBeforeMotion && !_passiveStreaming && !_bgSpeechActive && !_isMouseInside)
         {
             _autoHideTimer.Stop();
             _autoHideTimer.Interval = TimeSpan.FromMilliseconds(5500);
@@ -323,13 +508,14 @@ public partial class QuickAskWindow : Window
 
     public void HideBubble(bool userDismissed = false)
     {
-        // If the user closes interactive QuickAsk (x / Esc) while Capri is actively thinking or speaking,
+        // If the user closes interactive Micro-HUD (x / Esc) while Capri is actively thinking or speaking,
         // collapse gracefully into the compact floating speech island instead of losing her live reply.
         if (userDismissed && !_passiveMode && (_busy || _bgSpeechActive))
         {
             _passiveMode = true;
             _passiveStreaming = _busy;
             _hiddenForAvatarMotion = false;
+            _wasInteractiveBeforeMotion = false;
             SetCompactPassiveVisuals(true);
             AnchorTo(_lastBounds);
             if (!_busy && !_bgSpeechActive && !_isMouseInside)
@@ -355,6 +541,7 @@ public partial class QuickAskWindow : Window
             }
         }
         _hiddenForAvatarMotion = false;
+        _wasInteractiveBeforeMotion = false;
         _passiveMode = false;
         _passiveStreaming = false;
         _isMouseInside = false;
@@ -371,16 +558,21 @@ public partial class QuickAskWindow : Window
         }
     }
 
-    public void FocusInput(AvatarBoundsSnapshot? bounds = null)
+    public void FocusInput(AvatarBoundsSnapshot? bounds = null, MicroHudTab? tab = null)
     {
         bool wasVisible = IsVisible;
         _hiddenForAvatarMotion = false;
+        _wasInteractiveBeforeMotion = false;
         _passiveMode = false;
         _passiveStreaming = false;
         _dismissedActiveTurnWithoutId = false;
         _dismissedPassiveTurnId = null;
         _currentPassiveTurnId = null;
         _autoHideTimer.Stop();
+        if (tab is { } requestedTab)
+        {
+            SelectTab(requestedTab, animate: false);
+        }
         SetCompactPassiveVisuals(false);
         ShowActivated = true;
         AnchorTo(bounds);
@@ -395,8 +587,12 @@ public partial class QuickAskWindow : Window
             AnchorTo(bounds);
         }
         Activate();
-        QueryBox.Focus();
-        QueryBox.SelectAll();
+        if (_activeTab == MicroHudTab.Chat)
+        {
+            ReplyScroll.ScrollToEnd();
+            QueryBox.Focus();
+            QueryBox.SelectAll();
+        }
     }
 
     public void ShowPassiveMessage(string text, AvatarBoundsSnapshot? bounds = null, int autoHideMs = 8000)
@@ -440,7 +636,6 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        // User already has the interactive QuickAsk bubble open -> let normal previewCallback drive it.
         if (IsVisible && !_passiveMode)
         {
             return;
@@ -467,7 +662,6 @@ public partial class QuickAskWindow : Window
         SetReplyContent(text.Trim());
         ReplyScroll.ScrollToEnd();
 
-        // If avatar is currently in motion, keep updated text parked and fade in cleanly when she settles.
         if (_hiddenForAvatarMotion)
         {
             _wasPassiveBeforeMotion = true;
@@ -502,12 +696,19 @@ public partial class QuickAskWindow : Window
         }
 
         var target = bounds ?? _lastBounds;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double maxH = BubbleAnchorLayout.ComputeMaxHudHeight(target, BubbleAnchorLayout.DefaultMicroHudMaxHeight, dpi.DpiScaleY);
+        if (Math.Abs(MaxHeight - maxH) > 1.0)
+        {
+            MaxHeight = maxH;
+            ReplyScroll.MaxHeight = Math.Max(110.0, maxH - 215.0);
+        }
+
         double bw = ActualWidth > 40.0 ? ActualWidth : Width;
-        double bh = ActualHeight > 40.0 ? ActualHeight : 195.0;
+        double bh = Math.Min(ActualHeight > 40.0 ? ActualHeight : 210.0, maxH);
 
         if (target is not null)
         {
-            var dpi = VisualTreeHelper.GetDpi(this);
             var anchor = BubbleAnchorLayout.Compute(
                 target,
                 bw,
@@ -630,7 +831,7 @@ public partial class QuickAskWindow : Window
     {
         if (_passiveMode)
         {
-            FocusInput(_lastBounds);
+            FocusInput(_lastBounds, MicroHudTab.Chat);
         }
     }
 
@@ -656,6 +857,29 @@ public partial class QuickAskWindow : Window
         {
             HideBubble(userDismissed: true);
             e.Handled = true;
+            return;
+        }
+        if (!_passiveMode && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            switch (e.Key)
+            {
+                case Key.D1:
+                    SelectTab(MicroHudTab.Chat);
+                    e.Handled = true;
+                    break;
+                case Key.D2:
+                    SelectTab(MicroHudTab.Tasks);
+                    e.Handled = true;
+                    break;
+                case Key.D3:
+                    SelectTab(MicroHudTab.Actions);
+                    e.Handled = true;
+                    break;
+                case Key.D4:
+                    SelectTab(MicroHudTab.Controls);
+                    e.Handled = true;
+                    break;
+            }
         }
     }
 
@@ -702,6 +926,23 @@ public partial class QuickAskWindow : Window
         }
     }
 
+    private void OnTabChatClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Chat);
+    private void OnTabTasksClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Tasks);
+    private void OnTabActionsClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Actions);
+    private void OnTabControlsClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Controls);
+
+    private void OnOpenTasksBridgeClick(object sender, RoutedEventArgs e)
+    {
+        HideBubble();
+        OpenDeckSectionRequested?.Invoke(CyberdeckSection.Tasks);
+    }
+
+    private void OnOpenHubBridgeClick(object sender, RoutedEventArgs e)
+    {
+        HideBubble();
+        OpenDeckSectionRequested?.Invoke(CyberdeckSection.Hub);
+    }
+
     private void OnSendClick(object sender, RoutedEventArgs e) => _ = SubmitAsync();
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => CancelActiveRequested?.Invoke();
@@ -724,7 +965,7 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        FocusInput(bounds);
+        FocusInput(bounds, MicroHudTab.Chat);
         await SubmitWithPromptAsync(prompt.Trim()).ConfigureAwait(true);
     }
 
@@ -743,8 +984,9 @@ public partial class QuickAskWindow : Window
         _dismissedPassiveTurnId = null;
         _currentPassiveTurnId = null;
         _autoHideTimer.Stop();
-        SetCompactPassiveVisuals(false);
+        SelectTab(MicroHudTab.Chat, animate: false);
         _voiceActive = true;
+        SetCompactPassiveVisuals(false);
         MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
         MicButton.BorderBrush = BusyStatusBrush;
         SetHudStatus(busy: true, label: "REC");
@@ -787,6 +1029,7 @@ public partial class QuickAskWindow : Window
             MicButton.Content = "Mic";
             MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
             SetHudStatus(busy: false);
+            UpdateChatSurfaceVisibility();
         }
     }
 
@@ -822,6 +1065,7 @@ public partial class QuickAskWindow : Window
         _dismissedPassiveTurnId = null;
         _currentPassiveTurnId = null;
         _autoHideTimer.Stop();
+        SelectTab(MicroHudTab.Chat, animate: false);
 
         var atts = _attachments.ToArray();
         _attachments.Clear();
@@ -832,7 +1076,20 @@ public partial class QuickAskWindow : Window
         SendButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
         _showingDefaultPrompt = false;
+
+        // Immediately append the user turn + live streaming Capri bubble into the mini-feed
+        _syncedFeed.Add(new MicroHudFeedEntry(IsUser: true, Text: prompt));
+        while (_syncedFeed.Count > 6)
+        {
+            _syncedFeed.RemoveAt(0);
+        }
+        _liveStreamBubble = CreateFeedBubble(isUser: false, UiStrings.T("QuickAsk.Thinking"));
+        RebuildFeedItems();
         SetReplyContent(UiStrings.T("QuickAsk.Thinking"));
+        ReplyScroll.ScrollToEnd();
+
+        bool hadError = false;
+        string? errorText = null;
         try
         {
             await QuickAskSubmitted.Invoke(prompt, atts, preview =>
@@ -841,20 +1098,37 @@ public partial class QuickAskWindow : Window
                 {
                     _showingDefaultPrompt = false;
                     SetReplyContent(preview);
+                    if (_liveStreamBubble is not null)
+                    {
+                        PopulateBlocks(_liveStreamBubble.Blocks, preview);
+                    }
                     ReplyScroll.ScrollToEnd();
                 });
             });
         }
         catch (Exception ex)
         {
-            SetReplyContent(UiStrings.F("Chat.ErrorTag", ex.Message));
+            hadError = true;
+            errorText = UiStrings.F("Chat.ErrorTag", ex.Message);
+            SetReplyContent(errorText);
         }
         finally
         {
             _busy = false;
+            _liveStreamBubble = null;
+            if (hadError && !string.IsNullOrWhiteSpace(errorText))
+            {
+                _syncedFeed.Add(new MicroHudFeedEntry(IsUser: false, Text: errorText));
+                while (_syncedFeed.Count > 6)
+                {
+                    _syncedFeed.RemoveAt(0);
+                }
+            }
+            RebuildFeedItems();
             SetHudStatus(busy: false);
             SendButton.IsEnabled = true;
             UpdateStopButtonsVisibility();
+            ReplyScroll.ScrollToEnd();
         }
     }
 }

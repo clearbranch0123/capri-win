@@ -29,6 +29,8 @@ public enum CyberdeckSection
     Settings,
 }
 
+public readonly record struct MicroHudFeedEntry(bool IsUser, string Text);
+
 public sealed record MemoryEntryItem(string Key, string Fact, string Category)
 {
     public string CategoryLabel => Category.ToUpperInvariant();

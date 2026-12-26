@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:Capri.Desktop"
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.QuickAsk}"
-        Width="436"
+        Width="448"
         SizeToContent="Height"
         MaxHeight="440"
         WindowStyle="None"
@@ -146,6 +146,86 @@
             </Setter>
         </Style>
 
+        <Style x:Key="MicroHudTabButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#8E98B3" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="0,0,3,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <controls:ChamferedBorder x:Name="TabBd"
+                                                  Background="{TemplateBinding Background}"
+                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="1"
+                                                  TopLeftCut="4"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="4"
+                                                  BottomLeftCut="0"
+                                                  Padding="6,0"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
+                                <ScaleTransform x:Name="TabScale" ScaleX="1" ScaleY="1" />
+                            </controls:ChamferedBorder.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </controls:ChamferedBorder>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBd" Property="Background" Value="#1E2339" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#557B68E8" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="1.02" Duration="0:0:0.11">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="1.02" Duration="0:0:0.11">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.11" />
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.11" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="0.96" Duration="0:0:0.06" />
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="0.96" Duration="0:0:0.06" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.09" />
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="HudSendButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="#C9365E" />
@@ -277,7 +357,7 @@
                                   OffsetDepth="3.5"
                                   TailSide="BottomRight"
                                   TailSize="11"
-                                  Padding="15,12,15,13">
+                                  Padding="14,11,14,12">
             <controls:ChamferedBorder.RenderTransform>
                 <TranslateTransform x:Name="BubbleSlideTransform" Y="0" />
             </controls:ChamferedBorder.RenderTransform>
@@ -304,8 +384,8 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Cyberpunk HUD Header -->
-                <Grid Grid.Row="0" Margin="0,0,0,9">
+                <!-- Row 0: Cyberpunk HUD Header -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -326,31 +406,17 @@
                                    Margin="6,0,6,0"
                                    VerticalAlignment="Center" />
                         <TextBlock x:Name="AttachBadgeText"
-                                   Text="HUD-LINK"
+                                   Text="MICRO-HUD"
                                    Foreground="#7C87A6"
                                    FontFamily="Cascadia Mono, Consolas"
                                    FontSize="10.5"
                                    VerticalAlignment="Center"
-                                   MaxWidth="112"
+                                   MaxWidth="128"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <StackPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="ActionsButton"
-                                    Width="26"
-                                    Height="24"
-                                    Padding="0"
-                                    Margin="0,0,4,0"
-                                    ToolTip="{DynamicResource Str.Title.QuickActions}"
-                                    Style="{StaticResource HudChipButton}"
-                                    Click="OnQuickActionsClick">
-                                <Path Width="10"
-                                      Height="12"
-                                      Stretch="Uniform"
-                                      Data="M 6.5 0.5 L 1.2 7.2 H 5.6 L 4.4 12.5 L 10.8 5.4 H 6.2 Z"
-                                      Fill="#4ADEB0" />
-                            </Button>
                             <Button x:Name="SnipButton" Content="Snip" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnSnipClick" />
                             <Button x:Name="MicButton" Content="Mic" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnMicClick" />
                             <Button Content="Deck" Height="24" Margin="0,0,5,0" Style="{StaticResource HudChipButton}" Click="OnOpenDeckClick" />
@@ -387,153 +453,372 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Speech / Reply Area with Cyberpunk Left Accent Rule -->
-                <Grid Grid.Row="1" Margin="0,0,0,9">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Width="2" Margin="1,2,10,4" Opacity="0.75">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#7B68E8" Offset="0" />
-                                <GradientStop Color="#D9466E" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                    </Border>
-
-                    <ScrollViewer x:Name="ReplyScroll"
-                                  Grid.Column="1"
-                                  MaxHeight="225"
-                                  Padding="0,0,4,0"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto"
-                                  MouseLeftButtonUp="OnReplyAreaClick">
-                        <ItemsControl x:Name="ReplyBlocksControl">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
-                                                   Foreground="#E6EAF2"
-                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                   FontSize="{Binding FontSize}"
-                                                   FontWeight="{Binding FontWeight}"
-                                                   LineHeight="19.5"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,0,0,5"
-                                                   Visibility="{Binding TextVisibility}" />
-                                        <controls:ChamferedBorder Background="#060710"
-                                                                  BorderBrush="#2C3052"
-                                                                  BorderThickness="1"
-                                                                  TopLeftCut="6"
-                                                                  TopRightCut="0"
-                                                                  BottomRightCut="6"
-                                                                  BottomLeftCut="0"
-                                                                  Padding="9,6"
-                                                                  Margin="0,2,0,6"
-                                                                  Visibility="{Binding CodeVisibility}">
-                                            <StackPanel>
-                                                <Grid Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding LanguageLabel}"
-                                                               Foreground="#4ADEB0"
-                                                               FontFamily="Cascadia Mono, Consolas"
-                                                               FontSize="10.5"
-                                                               VerticalAlignment="Center" />
-                                                    <Button Content="{DynamicResource Str.Chat.CopyCode}"
-                                                            HorizontalAlignment="Right"
-                                                            Height="22"
-                                                            MinHeight="22"
-                                                            Padding="7,0"
-                                                            FontSize="10.5"
-                                                            Style="{StaticResource HudChipButton}"
-                                                            Tag="{Binding Content}"
-                                                            Click="OnCopyCodeClick" />
-                                                </Grid>
-                                                <TextBox Text="{Binding Content, Mode=OneWay}"
-                                                         IsReadOnly="True"
-                                                         IsTabStop="False"
-                                                         BorderThickness="0"
-                                                         Background="Transparent"
-                                                         Foreground="#E2E8F0"
-                                                         FontFamily="Cascadia Mono, Consolas"
-                                                         FontSize="11.5"
-                                                         TextWrapping="Wrap"
-                                                         Padding="0" />
-                                            </StackPanel>
-                                        </controls:ChamferedBorder>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-
-                <!-- Chamfered HUD Input Bar -->
-                <controls:ChamferedBorder x:Name="InputBarContainer"
-                                          Grid.Row="2"
-                                          TopLeftCut="6"
-                                          TopRightCut="0"
-                                          BottomRightCut="6"
-                                          BottomLeftCut="0"
-                                          Background="#E60D0F19"
-                                          BorderBrush="#292E46"
+                <!-- Row 1: Segmented 4-Tab Micro-HUD Bar (Hidden in Passive Speech Island Mode) -->
+                <controls:ChamferedBorder x:Name="MicroHudTabBar"
+                                          Grid.Row="1"
+                                          Background="#0B0D17"
+                                          BorderBrush="#252B44"
                                           BorderThickness="1"
-                                          Padding="5,4">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid Grid.Column="0" VerticalAlignment="Center">
-                            <TextBox x:Name="QueryBox"
-                                     MinHeight="30"
-                                     MaxHeight="72"
-                                     AcceptsReturn="True"
-                                     TextWrapping="Wrap"
-                                     VerticalScrollBarVisibility="Auto"
-                                     Padding="7,5"
-                                     FontFamily="Segoe UI Variable Text, Segoe UI"
-                                     FontSize="13"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Foreground="#E6EAF2"
-                                     CaretBrush="#E0527A"
-                                     SelectionBrush="#44D9466E"
-                                     GotKeyboardFocus="OnQueryBoxGotFocus"
-                                     PreviewKeyDown="OnQueryKeyDown"
-                                     TextChanged="OnQueryTextChanged" />
-                            <TextBlock x:Name="InputPlaceholderText"
-                                       Text="{DynamicResource Str.QuickAsk.InputPlaceholder}"
-                                       Foreground="#5D6785"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="12.5"
-                                       Margin="9,6,0,0"
-                                       VerticalAlignment="Top"
-                                       IsHitTestVisible="False" />
-                        </Grid>
-                        <Button x:Name="SendButton"
-                                Grid.Column="1"
-                                Content="{DynamicResource Str.QuickAsk.SendBtn}"
-                                MinWidth="58"
-                                Height="32"
-                                Padding="10,0"
-                                Margin="6,0,0,0"
-                                Style="{StaticResource HudSendButton}"
-                                Click="OnSendClick" />
-                        <Button x:Name="CancelButton"
-                                Grid.Column="2"
-                                Content="{DynamicResource Str.QuickAsk.StopBtn}"
-                                MinWidth="50"
-                                Height="32"
-                                Padding="8,0"
-                                Margin="5,0,0,0"
-                                Style="{StaticResource HudStopButton}"
-                                Visibility="Collapsed"
-                                Click="OnCancelClick" />
-                    </Grid>
+                                          TopLeftCut="5"
+                                          TopRightCut="0"
+                                          BottomRightCut="5"
+                                          BottomLeftCut="0"
+                                          Padding="3,3,0,3"
+                                          Margin="0,0,0,9">
+                    <UniformGrid Columns="4">
+                        <Button x:Name="TabChatBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipChat}" Click="OnTabChatClick">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,5,0"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                      Data="M 1 2 H 11 V 8.5 H 5 L 2.5 11 V 8.5 H 1 Z" />
+                                <TextBlock Text="{DynamicResource Str.MicroHud.TabChat}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabTasksBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipTasks}" Click="OnTabTasksClick">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,5,0"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                      Data="M 1 3 L 2.6 4.6 L 5 1.8 M 6.5 3.2 H 11 M 1 8 L 2.6 9.6 L 5 6.8 M 6.5 8.2 H 11" />
+                                <TextBlock Text="{DynamicResource Str.MicroHud.TabTasks}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabActionsBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipActions}" Click="OnTabActionsClick">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Width="9" Height="11" Stretch="Uniform" Margin="0,0,5,0"
+                                      Fill="#4ADEB0"
+                                      Data="M 6.5 0.5 L 1.2 7.2 H 5.6 L 4.4 12.5 L 10.8 5.4 H 6.2 Z" />
+                                <TextBlock Text="{DynamicResource Str.MicroHud.TabActions}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabControlsBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipControls}" Click="OnTabControlsClick">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,5,0"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                      Data="M 1 3 H 11 M 4 1.5 V 4.5 M 1 8.5 H 11 M 8 7 V 10" />
+                                <TextBlock Text="{DynamicResource Str.MicroHud.TabControls}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
                 </controls:ChamferedBorder>
+
+                <!-- Row 2: Active Tab Content Host -->
+                <Grid x:Name="TabContentHost" Grid.Row="2">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="TabSlideTransform" Y="0" />
+                    </Grid.RenderTransform>
+
+                    <!-- TAB 1: CHAT (Live Synced Mini-Feed + Passive Speech Island + Input Bar) -->
+                    <Grid x:Name="ChatTabPanel">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Speech / Mini-Feed Area -->
+                        <Grid Grid.Row="0" Margin="0,0,0,9">
+                            <ScrollViewer x:Name="ReplyScroll"
+                                          MaxHeight="225"
+                                          Padding="0,0,4,0"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto"
+                                          MouseLeftButtonUp="OnReplyAreaClick">
+                                <StackPanel>
+                                    <!-- Multi-turn Synced Mini-Feed (Interactive Chat when session has messages) -->
+                                    <ItemsControl x:Name="ChatFeedControl" Visibility="Collapsed">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <controls:ChamferedBorder Background="{Binding CardBg}"
+                                                                          BorderBrush="{Binding CardBorder}"
+                                                                          BorderThickness="1"
+                                                                          TopLeftCut="5"
+                                                                          TopRightCut="0"
+                                                                          BottomRightCut="5"
+                                                                          BottomLeftCut="0"
+                                                                          Padding="9,6"
+                                                                          Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Width="2" Margin="0,1,8,1" Background="{Binding AccentBrush}" />
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock Text="{Binding RoleLabel}"
+                                                                       Foreground="{Binding RoleBrush}"
+                                                                       FontFamily="Cascadia Mono, Consolas"
+                                                                       FontSize="9.5"
+                                                                       FontWeight="Bold"
+                                                                       Margin="0,0,0,3" />
+                                                            <ItemsControl ItemsSource="{Binding Blocks}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <StackPanel>
+                                                                            <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
+                                                                                       Foreground="#E6EAF2"
+                                                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                                       FontSize="{Binding FontSize}"
+                                                                                       FontWeight="{Binding FontWeight}"
+                                                                                       LineHeight="18.5"
+                                                                                       TextWrapping="Wrap"
+                                                                                       Margin="0,0,0,3"
+                                                                                       Visibility="{Binding TextVisibility}" />
+                                                                            <controls:ChamferedBorder Background="#060710"
+                                                                                                      BorderBrush="#2C3052"
+                                                                                                      BorderThickness="1"
+                                                                                                      TopLeftCut="5"
+                                                                                                      TopRightCut="0"
+                                                                                                      BottomRightCut="5"
+                                                                                                      BottomLeftCut="0"
+                                                                                                      Padding="8,5"
+                                                                                                      Margin="0,2,0,4"
+                                                                                                      Visibility="{Binding CodeVisibility}">
+                                                                                <StackPanel>
+                                                                                    <Grid Margin="0,0,0,3">
+                                                                                        <TextBlock Text="{Binding LanguageLabel}" Foreground="#4ADEB0" FontFamily="Cascadia Mono, Consolas" FontSize="10" VerticalAlignment="Center" />
+                                                                                        <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Height="20" MinHeight="20" Padding="6,0" FontSize="10" Style="{StaticResource HudChipButton}" Tag="{Binding Content}" Click="OnCopyCodeClick" />
+                                                                                    </Grid>
+                                                                                    <TextBox Text="{Binding Content, Mode=OneWay}" IsReadOnly="True" IsTabStop="False" BorderThickness="0" Background="Transparent" Foreground="#E2E8F0" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextWrapping="Wrap" Padding="0" />
+                                                                                </StackPanel>
+                                                                            </controls:ChamferedBorder>
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </controls:ChamferedBorder>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- Single Speech Bubble (Passive Speech Island, Voice Capture, or Empty Session Prompt) -->
+                                    <Grid x:Name="SingleReplyPanel">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Width="2" Margin="1,2,10,4" Opacity="0.75">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                    <GradientStop Color="#7B68E8" Offset="0" />
+                                                    <GradientStop Color="#D9466E" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+
+                                        <ItemsControl x:Name="ReplyBlocksControl" Grid.Column="1">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
+                                                                   Foreground="#E6EAF2"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="{Binding FontSize}"
+                                                                   FontWeight="{Binding FontWeight}"
+                                                                   LineHeight="19.5"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,0,0,5"
+                                                                   Visibility="{Binding TextVisibility}" />
+                                                        <controls:ChamferedBorder Background="#060710"
+                                                                                  BorderBrush="#2C3052"
+                                                                                  BorderThickness="1"
+                                                                                  TopLeftCut="6"
+                                                                                  TopRightCut="0"
+                                                                                  BottomRightCut="6"
+                                                                                  BottomLeftCut="0"
+                                                                                  Padding="9,6"
+                                                                                  Margin="0,2,0,6"
+                                                                                  Visibility="{Binding CodeVisibility}">
+                                                            <StackPanel>
+                                                                <Grid Margin="0,0,0,4">
+                                                                    <TextBlock Text="{Binding LanguageLabel}"
+                                                                               Foreground="#4ADEB0"
+                                                                               FontFamily="Cascadia Mono, Consolas"
+                                                                               FontSize="10.5"
+                                                                               VerticalAlignment="Center" />
+                                                                    <Button Content="{DynamicResource Str.Chat.CopyCode}"
+                                                                            HorizontalAlignment="Right"
+                                                                            Height="22"
+                                                                            MinHeight="22"
+                                                                            Padding="7,0"
+                                                                            FontSize="10.5"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Tag="{Binding Content}"
+                                                                            Click="OnCopyCodeClick" />
+                                                                </Grid>
+                                                                <TextBox Text="{Binding Content, Mode=OneWay}"
+                                                                         IsReadOnly="True"
+                                                                         IsTabStop="False"
+                                                                         BorderThickness="0"
+                                                                         Background="Transparent"
+                                                                         Foreground="#E2E8F0"
+                                                                         FontFamily="Cascadia Mono, Consolas"
+                                                                         FontSize="11.5"
+                                                                         TextWrapping="Wrap"
+                                                                         Padding="0" />
+                                                            </StackPanel>
+                                                        </controls:ChamferedBorder>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- Chamfered HUD Input Bar -->
+                        <controls:ChamferedBorder x:Name="InputBarContainer"
+                                                  Grid.Row="1"
+                                                  TopLeftCut="6"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="6"
+                                                  BottomLeftCut="0"
+                                                  Background="#E60D0F19"
+                                                  BorderBrush="#292E46"
+                                                  BorderThickness="1"
+                                                  Padding="5,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBox x:Name="QueryBox"
+                                             MinHeight="30"
+                                             MaxHeight="72"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto"
+                                             Padding="7,5"
+                                             FontFamily="Segoe UI Variable Text, Segoe UI"
+                                             FontSize="13"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="#E6EAF2"
+                                             CaretBrush="#E0527A"
+                                             SelectionBrush="#44D9466E"
+                                             GotKeyboardFocus="OnQueryBoxGotFocus"
+                                             PreviewKeyDown="OnQueryKeyDown"
+                                             TextChanged="OnQueryTextChanged" />
+                                    <TextBlock x:Name="InputPlaceholderText"
+                                               Text="{DynamicResource Str.QuickAsk.InputPlaceholder}"
+                                               Foreground="#5D6785"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="12.5"
+                                               Margin="9,6,0,0"
+                                               VerticalAlignment="Top"
+                                               IsHitTestVisible="False" />
+                                </Grid>
+                                <Button x:Name="SendButton"
+                                        Grid.Column="1"
+                                        Content="{DynamicResource Str.QuickAsk.SendBtn}"
+                                        MinWidth="58"
+                                        Height="32"
+                                        Padding="10,0"
+                                        Margin="6,0,0,0"
+                                        Style="{StaticResource HudSendButton}"
+                                        Click="OnSendClick" />
+                                <Button x:Name="CancelButton"
+                                        Grid.Column="2"
+                                        Content="{DynamicResource Str.QuickAsk.StopBtn}"
+                                        MinWidth="50"
+                                        Height="32"
+                                        Padding="8,0"
+                                        Margin="5,0,0,0"
+                                        Style="{StaticResource HudStopButton}"
+                                        Visibility="Collapsed"
+                                        Click="OnCancelClick" />
+                            </Grid>
+                        </controls:ChamferedBorder>
+                    </Grid>
+
+                    <!-- TAB 2: TASKS (Stage 1 bridge -> full inline organizer in Stage 2) -->
+                    <controls:ChamferedBorder x:Name="TasksTabPanel"
+                                              Visibility="Collapsed"
+                                              Background="#121524"
+                                              BorderBrush="#272D47"
+                                              BorderThickness="1"
+                                              TopLeftCut="6"
+                                              TopRightCut="0"
+                                              BottomRightCut="6"
+                                              BottomLeftCut="0"
+                                              Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str.MicroHud.TasksBridgeHint}"
+                                       Foreground="#A5AEC7"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12" />
+                            <Button Content="{DynamicResource Str.MicroHud.OpenTasksBtn}"
+                                    Height="32"
+                                    Padding="12,0"
+                                    HorizontalAlignment="Left"
+                                    Style="{StaticResource HudSendButton}"
+                                    Click="OnOpenTasksBridgeClick" />
+                        </StackPanel>
+                    </controls:ChamferedBorder>
+
+                    <!-- TAB 3: ACTIONS (Stage 1 bridge -> full inline context actions in Stage 2) -->
+                    <controls:ChamferedBorder x:Name="ActionsTabPanel"
+                                              Visibility="Collapsed"
+                                              Background="#121524"
+                                              BorderBrush="#272D47"
+                                              BorderThickness="1"
+                                              TopLeftCut="6"
+                                              TopRightCut="0"
+                                              BottomRightCut="6"
+                                              BottomLeftCut="0"
+                                              Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str.MicroHud.ActionsBridgeHint}"
+                                       Foreground="#A5AEC7"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12" />
+                            <Button Content="{DynamicResource Str.MicroHud.OpenActionsBtn}"
+                                    Height="32"
+                                    Padding="12,0"
+                                    HorizontalAlignment="Left"
+                                    Style="{StaticResource HudSendButton}"
+                                    Click="OnQuickActionsClick" />
+                        </StackPanel>
+                    </controls:ChamferedBorder>
+
+                    <!-- TAB 4: CONTROLS (Stage 1 bridge -> full inline companion controls in Stage 2) -->
+                    <controls:ChamferedBorder x:Name="ControlsTabPanel"
+                                              Visibility="Collapsed"
+                                              Background="#121524"
+                                              BorderBrush="#272D47"
+                                              BorderThickness="1"
+                                              TopLeftCut="6"
+                                              TopRightCut="0"
+                                              BottomRightCut="6"
+                                              BottomLeftCut="0"
+                                              Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str.MicroHud.ControlsBridgeHint}"
+                                       Foreground="#A5AEC7"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12" />
+                            <Button Content="{DynamicResource Str.MicroHud.OpenHubBtn}"
+                                    Height="32"
+                                    Padding="12,0"
+                                    HorizontalAlignment="Left"
+                                    Style="{StaticResource HudSendButton}"
+                                    Click="OnOpenHubBridgeClick" />
+                        </StackPanel>
+                    </controls:ChamferedBorder>
+                </Grid>
             </Grid>
         </controls:ChamferedBorder>
     </Grid>

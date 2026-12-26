@@ -92,6 +92,7 @@ public partial class MainWindow : Window
     public event Action<bool?>? GameModeOverrideChanged;
     public event Action<string, string, bool>? ReplySpeechPreviewAvailable;
     public event Action<string?>? ActiveChatPreviewSynced;
+    public event Action<IReadOnlyList<MicroHudFeedEntry>>? ActiveChatFeedSynced;
     public event Action? CyberdeckHiddenOrMinimized;
     public event Action? StreamingTurnEnded;
     public event Action? SetupWizardRequested;
@@ -346,10 +347,26 @@ public partial class MainWindow : Window
         }
     }
 
+    public IReadOnlyList<MicroHudFeedEntry> GetRecentChatFeed(int maxCount = 6)
+    {
+        int cap = Math.Clamp(maxCount, 1, 20);
+        var filtered = _messages
+            .Where(m => (string.Equals(m.Role, "You", StringComparison.Ordinal)
+                      || string.Equals(m.Role, "Capri", StringComparison.Ordinal))
+                     && !string.IsNullOrWhiteSpace(m.Text))
+            .TakeLast(cap)
+            .Select(m => new MicroHudFeedEntry(
+                IsUser: string.Equals(m.Role, "You", StringComparison.Ordinal),
+                Text: m.Text.Trim()))
+            .ToList();
+        return filtered;
+    }
+
     private void EmitActiveChatPreview()
     {
         var lastCapri = _messages.LastOrDefault(m => string.Equals(m.Role, "Capri", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(m.Text));
         ActiveChatPreviewSynced?.Invoke(lastCapri?.Text);
+        ActiveChatFeedSynced?.Invoke(GetRecentChatFeed());
     }
 
     private void UpdateEmptyChatVisibility()

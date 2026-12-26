@@ -600,6 +600,30 @@ public static class UiStrings
         ["QA.EmptyClipboard"] = ("Буфер обмена пуст — сначала скопируй текст.", "Clipboard is empty — copy some text first."),
         ["QA.TodoSaved"] = ("Сохранила в задачи: «{0}».", "Saved to tasks: \"{0}\"."),
         ["QA.ReminderSaved"] = ("Поставила напоминание через 15 мин: «{0}».", "Set a 15-minute reminder: \"{0}\"."),
+
+        // Avatar-First Micro-HUD (v0.7.0)
+        ["MicroHud.TabChat"] = ("Чат", "Chat"),
+        ["MicroHud.TabTasks"] = ("Задачи", "Tasks"),
+        ["MicroHud.TabActions"] = ("Действия", "Actions"),
+        ["MicroHud.TabControls"] = ("Пульт", "Controls"),
+        ["MicroHud.TabTipChat"] = ("Чат с Капри (Ctrl+1)", "Chat with Capri (Ctrl+1)"),
+        ["MicroHud.TabTipTasks"] = ("Задачи и напоминания (Ctrl+2)", "Tasks & reminders (Ctrl+2)"),
+        ["MicroHud.TabTipActions"] = ("Быстрые действия под окно (Ctrl+3)", "Context quick actions (Ctrl+3)"),
+        ["MicroHud.TabTipControls"] = ("Пульт компаньона (Ctrl+4)", "Companion controls (Ctrl+4)"),
+        ["MicroHud.TasksBridgeHint"] = (
+            "Встроенные задачи и напоминания появятся прямо здесь на следующем этапе. Пока можно открыть вкладку «Задачи» в Cyberdeck.",
+            "Inline tasks & reminders are coming right here next. Open the Tasks tab in Cyberdeck for now."),
+        ["MicroHud.OpenTasksBtn"] = ("Открыть Задачи в Cyberdeck", "Open Tasks in Cyberdeck"),
+        ["MicroHud.ActionsBridgeHint"] = (
+            "Контекстные действия в 1 клик под активное окно Windows 11.",
+            "One-click actions tailored to your active Windows 11 window."),
+        ["MicroHud.OpenActionsBtn"] = ("Открыть палитру действий ⚡", "Open Quick Actions ⚡"),
+        ["MicroHud.ControlsBridgeHint"] = (
+            "Режимы компаньона, фокус-таймер, голос и игровой режим.",
+            "Companion modes, focus timer, voice, and game mode."),
+        ["MicroHud.OpenHubBtn"] = ("Открыть Пульт в Cyberdeck", "Open Hub in Cyberdeck"),
+        ["MicroHud.RoleYou"] = ("ВЫ", "YOU"),
+        ["MicroHud.RoleCapri"] = ("CAPRI", "CAPRI"),
         ["QA.ReminderDefaultTitle"] = ("Проверить текущую задачу", "Check current task"),
         ["QA.ReminderBreakTitle"] = ("Сделать короткий перерыв", "Take a short break"),
         ["QA.FocusStarted"] = ("Фокус-таймер на 25 минут запущен!", "25-minute Focus Timer started!"),
