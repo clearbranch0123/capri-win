@@ -110,14 +110,24 @@ async def analyze_image_file(
         }
         headers = {"x-goog-api-key": gemini_key}
 
+        import time
         import httpx
         from ..core.doctor import redact_sensitive_text
 
+        deadline = time.monotonic() + 45.0
         async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=8.0)) as client:
             for model_name in candidate_models:
+                remaining = deadline - time.monotonic()
+                if remaining <= 2.0:
+                    break
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 try:
-                    resp = await client.post(url, headers=headers, json=payload)
+                    resp = await client.post(
+                        url,
+                        headers=headers,
+                        json=payload,
+                        timeout=httpx.Timeout(min(25.0, remaining), connect=min(8.0, remaining)),
+                    )
                     if resp.status_code == 200:
                         data = resp.json()
                         candidates = data.get("candidates") or []
@@ -143,8 +153,8 @@ async def analyze_image_file(
                         snippet = redact_sensitive_text(resp.text[:160], extra_secrets=(gemini_key,))
                         last_vision_error = f"{model_name}: HTTP {resp.status_code}"
                         logger.warning(f"Gemini Vision API ({model_name}) status {resp.status_code}: {snippet}")
-                        # Do not burn retries on invalid API key (401/403)
-                        if resp.status_code in (401, 403):
+                        # Do not burn retries on invalid request, invalid API key, or quota exhaustion (400/401/403/429)
+                        if resp.status_code in (400, 401, 403, 429):
                             break
                 except Exception as e:
                     err_clean = redact_sensitive_text(str(e), extra_secrets=(gemini_key,))

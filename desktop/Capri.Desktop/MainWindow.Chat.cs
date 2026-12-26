@@ -181,15 +181,17 @@ public partial class MainWindow
         IReadOnlyList<ChatAttachment> attachments,
         Action<string>? previewCallback)
     {
-        foreach (var att in attachments)
+        var effectiveAttachments = attachments.Select(att =>
         {
             if (string.Equals(att.Kind, "image", StringComparison.OrdinalIgnoreCase))
             {
-                ChatImageHelper.PersistThumbnailCopy(att.Path);
+                var persisted = ChatImageHelper.PersistThumbnailCopy(att.Path);
+                return new ChatAttachment(persisted, att.Kind);
             }
-        }
-        var attTags = string.Join(" · ", attachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
-        var userLabel = attachments.Count == 0
+            return att;
+        }).ToArray();
+        var attTags = string.Join(" · ", effectiveAttachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
+        var userLabel = effectiveAttachments.Length == 0
             ? text
             : (string.IsNullOrWhiteSpace(text) ? attTags : $"{text}\n\n{attTags}");
         var userItem = new ChatMessageItem { Role = "You", Text = userLabel };
@@ -212,7 +214,7 @@ public partial class MainWindow
                 text,
                 sessionId: _activeSessionId,
                 source: source,
-                attachments: attachments.Count > 0 ? attachments : null,
+                attachments: effectiveAttachments.Length > 0 ? effectiveAttachments : null,
                 onRequestIdAssigned: rid =>
                 {
                     _activeRequestId = rid;

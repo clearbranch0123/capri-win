@@ -1206,20 +1206,29 @@ public partial class QuickAskWindow : Window
         _autoHideTimer.Stop();
         SelectTab(MicroHudTab.Chat, animate: false);
 
-        var atts = _attachments.ToArray();
-        foreach (var att in atts)
+        var rawAtts = _attachments.ToArray();
+        var atts = rawAtts.Select(att =>
         {
             if (string.Equals(att.Kind, "image", StringComparison.OrdinalIgnoreCase))
             {
-                ChatImageHelper.PersistThumbnailCopy(att.Path);
+                var persisted = ChatImageHelper.PersistThumbnailCopy(att.Path);
+                return new ChatAttachment(persisted, att.Kind);
             }
-        }
+            return att;
+        }).ToArray();
         var attTags = string.Join(" · ", atts.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
         var feedUserText = atts.Length == 0
             ? prompt
             : (string.IsNullOrWhiteSpace(prompt) ? attTags : $"{prompt}\n\n{attTags}");
         _attachments.Clear();
         ResetAttachBadge();
+        foreach (var raw in rawAtts)
+        {
+            if (!atts.Any(a => string.Equals(a.Path, raw.Path, StringComparison.OrdinalIgnoreCase)))
+            {
+                _tempTracker.DeleteIfTemp(raw.Path);
+            }
+        }
 
         _busy = true;
         SetHudStatus(busy: true);

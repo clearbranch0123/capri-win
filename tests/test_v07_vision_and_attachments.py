@@ -90,7 +90,14 @@ async def test_vision_uses_header_auth_skips_thought_parts_and_falls_back_across
         async def __aexit__(self, *args: Any) -> None:
             return None
 
-        async def post(self, url: str, *, headers: dict[str, str] | None = None, json: Any = None) -> httpx.Response:
+        async def post(
+            self,
+            url: str,
+            *,
+            headers: dict[str, str] | None = None,
+            json: Any = None,
+            timeout: Any = None,
+        ) -> httpx.Response:
             hdrs = dict(headers or {})
             seen_calls.append((url, hdrs))
             assert "secret-gem-key" not in url, "API key must never appear in URL query string"
@@ -220,4 +227,3 @@ async def test_bare_unsupported_binary_attachment_never_sends_empty_prompt_to_ag
     assert len(captured_prompts) == 1
     assert captured_prompts[0].strip() != ""
     assert "mystery.bin" in captured_prompts[0]
-

@@ -463,7 +463,7 @@ class DailyCompanionHandlersMixin:
                 "items": [
                     {"id": "tts_voice", "status": tts_status, "detail": tts_engine, "meta": {"engine": tts_engine}},
                     {"id": "wake_word", "status": wake_status, "detail": "Offline wake-word", "meta": {"vosk_ready": vosk_ready}},
-                    {"id": "speech_island", "status": "ready", "detail": "Quick Ask & Quick Actions", "meta": {}},
+                    {"id": "speech_island", "status": "ready", "detail": "3-tab Micro-HUD", "meta": {}},
                     {"id": "media_game_mode", "status": "ready", "detail": "Media & Game Mode", "meta": {"game_mode": game_mode_enabled}},
                 ],
             },

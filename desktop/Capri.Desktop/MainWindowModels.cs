@@ -33,25 +33,55 @@ public static class ChatImageHelper
     public static (string CleanPrompt, IReadOnlyList<ChatAttachment> Attachments) SplitUserTextAndMediaAttachments(string? rawText) =>
         ChatMediaTagParser.SplitUserTextAndMediaAttachments(rawText, GetMediaDir());
 
-    public static void PersistThumbnailCopy(string sourcePath)
+    public static string PersistThumbnailCopy(string sourcePath)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath)) return;
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath)) return sourcePath;
             var fi = new FileInfo(sourcePath);
-            if (fi.Length <= 0 || fi.Length > 15 * 1024 * 1024) return;
+            if (fi.Length <= 0 || fi.Length > 15 * 1024 * 1024) return sourcePath;
             var dir = GetMediaDir();
             Directory.CreateDirectory(dir);
             var safeName = Path.GetFileName(sourcePath);
-            if (string.IsNullOrWhiteSpace(safeName)) return;
+            if (string.IsNullOrWhiteSpace(safeName)) return sourcePath;
             var dst = Path.Combine(dir, safeName);
-            if (!File.Exists(dst))
+            if (string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
             {
-                File.Copy(sourcePath, dst, overwrite: false);
+                return dst;
             }
+            if (File.Exists(dst))
+            {
+                // Avoid overwriting or colliding with a different previously sent image sharing the same filename (e.g. screenshot.png)
+                if (new FileInfo(dst).Length == fi.Length && FilesHaveSameSha256(sourcePath, dst))
+                {
+                    return dst;
+                }
+                var uniqueName = $"{Guid.NewGuid():N}"[..8] + "_" + safeName;
+                dst = Path.Combine(dir, uniqueName);
+            }
+            File.Copy(sourcePath, dst, overwrite: false);
+            return dst;
         }
         catch
         {
+            return sourcePath;
+        }
+    }
+
+    private static bool FilesHaveSameSha256(string pathA, string pathB)
+    {
+        try
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            using var fa = File.OpenRead(pathA);
+            var ha = sha.ComputeHash(fa);
+            using var fb = File.OpenRead(pathB);
+            var hb = sha.ComputeHash(fb);
+            return ha.AsSpan().SequenceEqual(hb);
+        }
+        catch
+        {
+            return false;
         }
     }
 
