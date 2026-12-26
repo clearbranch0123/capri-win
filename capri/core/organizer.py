@@ -71,6 +71,7 @@ def normalize_recurrence(raw: str) -> str:
 def parse_reminder_due_time(when: str, *, now: Optional[float] = None) -> Optional[float]:
     """
     Parse flexible RU/EN reminder time strings into a Unix timestamp:
+    - Bare positive integer: minutes (e.g. '12' -> in 12 minutes; use '30s' for seconds)
     - Relative: '15m', '2h', '90s', '1h30m', 'через 20 минут', 'in 10 min', 'через 2 часа'
     - Clock time today/tomorrow: '18:30', 'в 09:00', 'завтра 10:15', 'tomorrow 08:00'
     - ISO / explicit date-time: '2026-12-26 09:30', '2026-12-26T09:30'

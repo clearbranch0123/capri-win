@@ -373,16 +373,30 @@ class LivingCompanionController:
                 if tts_allowed:
                     agent_obj = getattr(self._service, "agent", None)
                     tts_obj = getattr(agent_obj, "tts", None)
-                    if tts_obj is not None and not (agent_obj is not None and agent_obj.is_speaking()):
+                    prev_rem_task = getattr(self, "_rem_tts_task", None)
+                    rem_busy = prev_rem_task is not None and not prev_rem_task.done()
+                    if tts_obj is not None and not rem_busy and not (agent_obj is not None and agent_obj.is_speaking()):
                         spoken = f"Reminder: {rem.title}" if is_en_ui else f"Напоминание: {rem.title}"
 
-                        async def _speak_rem(phrase: str = spoken, engine: Any = tts_obj) -> None:
+                        async def _speak_rem(
+                            phrase: str = spoken,
+                            engine: Any = tts_obj,
+                            ag: Any = agent_obj,
+                        ) -> None:
+                            if ag is not None:
+                                ag._tts_active = True
                             try:
                                 await asyncio.wait_for(engine.speak(phrase), timeout=25.0)
                             except Exception:
                                 pass
+                            finally:
+                                if ag is not None:
+                                    ag._tts_active = False
 
-                        asyncio.create_task(_speak_rem())
+                        rem_task = asyncio.create_task(_speak_rem())
+                        self._rem_tts_task = rem_task
+                        if agent_obj is not None:
+                            agent_obj._bg_tts_task = rem_task
         except Exception as exc:
             logger.debug("Organizer reminder poll failed: %s", exc)
 

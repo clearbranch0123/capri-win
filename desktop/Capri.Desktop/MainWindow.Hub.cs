@@ -330,7 +330,7 @@ public partial class MainWindow
         var title = (HubTodoInput.Text ?? "").Trim();
         if (string.IsNullOrWhiteSpace(title) || title.Length > 240)
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+            SetHubStatus(UiStrings.T("Hub.StatusTodoInvalid"));
             return;
         }
         _organizerMutationInFlight = true;
@@ -344,20 +344,20 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+                SetHubStatus(UiStrings.T("Hub.StatusTodoInvalid"));
                 return;
             }
             HubTodoInput.Text = "";
-            HubStatusText.Text = UiStrings.T("Hub.StatusTodoAdded");
+            SetHubStatus(UiStrings.T("Hub.StatusTodoAdded"));
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch (BrainRpcException)
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusTodoInvalid");
+            SetHubStatus(UiStrings.T("Hub.StatusTodoInvalid"));
         }
         catch
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
         }
         finally
         {
@@ -380,13 +380,13 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+                SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
             }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
             await LoadOrganizerAsync().ConfigureAwait(true);
         }
         finally
@@ -408,13 +408,13 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+                SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
             }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
         }
         finally
         {
@@ -676,7 +676,7 @@ public partial class MainWindow
         var recurrence = (HubRemRepeatCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "none";
         if (string.IsNullOrWhiteSpace(title) || title.Length > 240 || string.IsNullOrWhiteSpace(when) || when.Length > 80)
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
+            SetHubStatus(UiStrings.T("Hub.StatusReminderInvalid"));
             return;
         }
         _organizerMutationInFlight = true;
@@ -691,20 +691,20 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
+                SetHubStatus(UiStrings.T("Hub.StatusReminderInvalid"));
                 return;
             }
             HubRemTitleInput.Text = "";
-            HubStatusText.Text = UiStrings.T("Hub.StatusReminderAdded");
+            SetHubStatus(UiStrings.T("Hub.StatusReminderAdded"));
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch (BrainRpcException)
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
+            SetHubStatus(UiStrings.T("Hub.StatusReminderInvalid"));
         }
         catch
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
         }
         finally
         {
@@ -725,13 +725,13 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {
-                HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+                SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
             }
             await RefreshHubPanelsAsync().ConfigureAwait(true);
         }
         catch
         {
-            HubStatusText.Text = UiStrings.T("Hub.StatusOrganizerError");
+            SetHubStatus(UiStrings.T("Hub.StatusOrganizerError"));
         }
         finally
         {

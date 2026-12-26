@@ -4,7 +4,7 @@ CAPRI-WIN // v0.6.0 Daily Companion & Onboarding RPC Handlers (Zero-Qt).
 Exposes:
 - `onboarding.probe`: auto-detects local Ollama & LM Studio servers + available models.
 - `onboarding.verify`: verifies connectivity & API key against selected LLM provider (never echoes secrets).
-- `capabilities.snapshot`: categorized capability map (Desktop / Productivity / Communication / Intelligence / Entertainment).
+- `capabilities.snapshot`: symmetric 2x2 capability map (PC & Files / Tasks & Documents / Voice & Presence / Intelligence & Web).
 - `organizer.snapshot`: lists active reminders, notes/To-Do items, and background watchers.
 - `organizer.mutate`: add/cancel reminder, add/toggle/delete note or To-Do, cancel watcher.
 """
