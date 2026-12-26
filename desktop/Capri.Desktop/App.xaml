@@ -542,6 +542,7 @@
         </Style>
 
         <Style TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="#E2E8F0" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12.5" />
@@ -588,6 +589,7 @@
         </Style>
 
         <Style TargetType="TabControl">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="#DD121422" />
             <Setter Property="BorderBrush" Value="#272C44" />
             <Setter Property="BorderThickness" Value="1" />
@@ -599,17 +601,14 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,7" />
-                            <controls:ChamferedBorder Grid.Row="1"
-                                                      Background="{TemplateBinding Background}"
-                                                      BorderBrush="{TemplateBinding BorderBrush}"
-                                                      BorderThickness="1"
-                                                      TopLeftCut="0"
-                                                      TopRightCut="10"
-                                                      BottomRightCut="0"
-                                                      BottomLeftCut="10">
+                            <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,8" />
+                            <Border Grid.Row="1"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3">
                                 <ContentPresenter ContentSource="SelectedContent" />
-                            </controls:ChamferedBorder>
+                            </Border>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -617,44 +616,56 @@
         </Style>
 
         <Style TargetType="TabItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="#8E9AB8" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="13,6" />
-            <Setter Property="Margin" Value="0,0,5,0" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <controls:ChamferedBorder x:Name="TabBd"
-                                                  Background="#111322"
-                                                  BorderBrush="#252945"
-                                                  BorderThickness="1"
-                                                  TopLeftCut="6"
-                                                  TopRightCut="0"
-                                                  BottomRightCut="6"
-                                                  BottomLeftCut="0"
-                                                  Padding="{TemplateBinding Padding}">
+                        <Border x:Name="TabBd"
+                                Background="#141726"
+                                BorderBrush="#262B42"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                SnapsToDevicePixels="True"
+                                ClipToBounds="True">
                             <Grid>
-                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <ContentPresenter ContentSource="Header"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
                                 <Border x:Name="ActiveLine"
                                         Height="2"
                                         VerticalAlignment="Bottom"
-                                        Margin="0,0,0,-6"
                                         Background="#D9466E"
                                         Visibility="Collapsed" />
                             </Grid>
-                        </controls:ChamferedBorder>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="TabBd" Property="Background" Value="#22D9466E" />
-                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#88D9466E" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#78D9466E" />
                                 <Setter Property="Foreground" Value="#F1F5F9" />
                                 <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="#F8FAFC" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#1D2238" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="True" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="TabBd" Property="Background" Value="#2AD9466E" />
+                            </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#88A5B4FC" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
