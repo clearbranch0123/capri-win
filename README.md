@@ -11,7 +11,7 @@
 
 **Capri** is a free, lightweight **Windows 11 desktop AI companion** with a live 60 FPS 2D hologram avatar, voice & screen vision, everyday desktop tools, and a sleek dark **Cyberdeck** console.
 
-Everything stays **100% local** on your PC (`%APPDATA%\Capri`): your chats, long-term memory, mood state, and API keys never go through any third-party Capri servers. Works with **local Ollama / LM Studio** (no API key needed) or your own cloud key (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**).
+**Local-first storage & zero telemetry:** Your chats, memory, mood state, tasks, screenshot previews, and API keys live only on your PC (`%APPDATA%\Capri`) — Capri has no servers, accounts, or analytics. With **local Ollama / LM Studio** and offline voice (**Vosk**), inference stays on-device; if you connect a cloud API key (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**, cloud TTS/STT) or use web search/reading, only the active request goes directly to the provider you chose (see [`SECURITY.md`](SECURITY.md#4-cloud-provider-data-boundary)).
 
 ![Capri for Windows 11 — Avatar-First Micro-HUD & Tethered Cyberdeck](docs/screenshots/capri-demo.webp)
 
