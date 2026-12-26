@@ -406,6 +406,42 @@ def _select_tools_for_groq(tools_schema: list[dict], user_message: str) -> list[
     return [_compact_tool_schema(by_name[n]) for n in chosen[:16]]
 
 
+def _normalize_tool_args_for_loop(raw_args: Any) -> str:
+    """Canonicalize tool arguments string/dict for duplicate-call loop detection."""
+    if isinstance(raw_args, dict):
+        try:
+            return json.dumps(raw_args, sort_keys=True, ensure_ascii=False)
+        except Exception:
+            return str(raw_args)
+    txt = str(raw_args or "").strip()
+    if not txt:
+        return ""
+    try:
+        parsed = json.loads(txt)
+        return json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+    except Exception:
+        return txt
+
+
+def _is_tool_loop(turn_tools: list[dict]) -> bool:
+    """Return True when tool calls repeat the exact same (name, args) back-to-back or spam 3x of one tool."""
+    if len(turn_tools) >= 2:
+        last_name = str(turn_tools[-1].get("name") or "")
+        prev_name = str(turn_tools[-2].get("name") or "")
+        if last_name and last_name == prev_name:
+            if _normalize_tool_args_for_loop(turn_tools[-1].get("args")) == _normalize_tool_args_for_loop(
+                turn_tools[-2].get("args")
+            ):
+                return True
+    if len(turn_tools) >= 3:
+        n1 = str(turn_tools[-1].get("name") or "")
+        n2 = str(turn_tools[-2].get("name") or "")
+        n3 = str(turn_tools[-3].get("name") or "")
+        if n1 and n1 == n2 == n3:
+            return True
+    return False
+
+
 class CapriAgent:
     def __init__(self, config: AppConfig, session_manager: Optional[SessionManager] = None):
         self.config = config
@@ -944,7 +980,16 @@ class CapriAgent:
                     request_kwargs["stream"] = True
 
                 # Call LLM (streaming with seamless fallback to non-streaming responses/mocks;
-                # if a local Ollama/LM Studio model does not support tool calling or tool_choice, retry cleanly)
+                # handles unsupported tool_choice/tools and sequential 413/context-length fallback:
+                # step 1 strip tools, step 2 trim history to system + last 4 messages).
+                def _is_size_limit_err(msg: str) -> bool:
+                    return (
+                        "413" in msg
+                        or "request too large" in msg
+                        or "tokens per minute" in msg
+                        or "context_length_exceeded" in msg
+                    )
+
                 try:
                     response = await client.chat.completions.create(**request_kwargs)
                 except Exception as tool_exc:
@@ -962,20 +1007,26 @@ class CapriAgent:
                         "does not support tools" in err_low
                         or "tool calling is not supported" in err_low
                         or "tools is not supported" in err_low
-                        or "413" in err_low
-                        or "request too large" in err_low
-                        or "tokens per minute" in err_low
-                        or "context_length_exceeded" in err_low
+                        or _is_size_limit_err(err_low)
                     ):
                         request_kwargs.pop("tools", None)
                         request_kwargs.pop("tool_choice", None)
-                        response = await client.chat.completions.create(**request_kwargs)
-                    elif (
-                        ("413" in err_low or "request too large" in err_low or "context_length_exceeded" in err_low)
-                        and len(request_kwargs.get("messages") or []) > 5
-                    ):
+                        try:
+                            response = await client.chat.completions.create(**request_kwargs)
+                        except Exception as second_exc:
+                            if _is_size_limit_err(str(second_exc).lower()) and len(request_kwargs.get("messages") or []) > 5:
+                                msgs = list(request_kwargs["messages"])
+                                request_kwargs["messages"] = (
+                                    [msgs[0]] if msgs and msgs[0].get("role") == "system" else []
+                                ) + msgs[-4:]
+                                response = await client.chat.completions.create(**request_kwargs)
+                            else:
+                                raise
+                    elif _is_size_limit_err(err_low) and len(request_kwargs.get("messages") or []) > 5:
                         msgs = list(request_kwargs["messages"])
-                        request_kwargs["messages"] = ([msgs[0]] if msgs and msgs[0].get("role") == "system" else []) + msgs[-4:]
+                        request_kwargs["messages"] = (
+                            [msgs[0]] if msgs and msgs[0].get("role") == "system" else []
+                        ) + msgs[-4:]
                         response = await client.chat.completions.create(**request_kwargs)
                     else:
                         raise
@@ -1244,12 +1295,8 @@ class CapriAgent:
                     )
                 if self._abort_requested:
                     break
-                # Loop breaker: if a model repeats the exact same tool back-to-back, force final text synthesis
-                repeated_same_tool = (
-                    len(turn_tools) >= 2
-                    and turn_tools[-1].get("name") == turn_tools[-2].get("name")
-                )
-                if (repeated_same_tool or iteration >= max_tool_iterations) and not synthesis_round_used:
+                # Loop breaker: stop duplicate (name, args) back-to-back calls or 3x consecutive spam of one tool
+                if (_is_tool_loop(turn_tools) or iteration >= max_tool_iterations) and not synthesis_round_used:
                     force_final_synthesis = True
                 continue
 
