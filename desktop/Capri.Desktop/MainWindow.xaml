@@ -1225,10 +1225,10 @@
                         <!-- Sub-Tab 2: Symmetric 2x2 Capabilities Overview -->
                         <TabItem Header="{DynamicResource Str.Hub.TabCapabilities}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0">
-                                <StackPanel MaxWidth="820" Margin="18,16,18,14">
-                                    <Grid Margin="0,0,0,10">
+                                <StackPanel MaxWidth="820" Margin="16,10,16,8">
+                                    <Grid Margin="0,0,0,6">
                                         <TextBlock Text="{DynamicResource Str.Hub.CapabilitiesTitle}" FontSize="10.5" FontWeight="Bold" Foreground="#9099B2" VerticalAlignment="Center" />
-                                        <Button Content="{DynamicResource Str.Memory.Refresh}" HorizontalAlignment="Right" Height="26" Padding="10,0" Style="{StaticResource CapriGhostButton}" Click="OnHubCapabilitiesRefreshClick" />
+                                        <Button Content="{DynamicResource Str.Memory.Refresh}" HorizontalAlignment="Right" Height="24" Padding="10,0" Style="{StaticResource CapriGhostButton}" Click="OnHubCapabilitiesRefreshClick" />
                                     </Grid>
                                     <ItemsControl x:Name="HubCapabilitiesList">
                                         <ItemsControl.ItemsPanel>
@@ -1242,21 +1242,21 @@
                                                         BorderBrush="#2A2F4A"
                                                         BorderThickness="2,1,1,1"
                                                         CornerRadius="2"
-                                                        Padding="12,10"
-                                                        Margin="0,0,10,10">
+                                                        Padding="11,8"
+                                                        Margin="0,0,8,8">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="#E6EAF2" Margin="0,0,0,8" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="#E6EAF2" Margin="0,0,0,5" />
                                                         <ItemsControl ItemsSource="{Binding Items}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Grid Margin="0,0,0,7">
+                                                                    <Grid Margin="0,0,0,4">
                                                                         <Grid.ColumnDefinitions>
                                                                             <ColumnDefinition Width="*" />
                                                                             <ColumnDefinition Width="Auto" />
                                                                         </Grid.ColumnDefinitions>
                                                                         <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                                                            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="#DCE2EE" TextTrimming="CharacterEllipsis" />
-                                                                            <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="#7E88A3" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                                                            <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="#DCE2EE" TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="#7E88A3" TextTrimming="CharacterEllipsis" />
                                                                         </StackPanel>
                                                                         <TextBlock Grid.Column="1"
                                                                                    Text="{Binding StatusText}"
