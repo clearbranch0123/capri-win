@@ -13,7 +13,9 @@
 
 Все данные хранятся **строго локально** на вашем ПК (`%APPDATA%\Capri`): чаты, память, настроение и API-ключи никуда не утекают. Работает с **локальными Ollama / LM Studio** (без ключей) или с вашим облачным ключом (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**).
 
-![Демонстрация Capri для Windows 11](docs/screenshots/capri-demo.ru.webp)
+| 4-вкладочный Micro-HUD (`v0.7.0`) | Привязанный Cyberdeck (`Micro ↔ Full`) |
+| :---: | :---: |
+| ![Демо 4-вкладочного Micro-HUD](docs/screenshots/capri-microhud-demo.ru.webp) | ![Демо привязанного Cyberdeck](docs/screenshots/capri-demo.ru.webp) |
 
 ---
 
@@ -52,9 +54,17 @@
 ---
 
 <details>
-<summary>📸 <strong>Все скриншоты Cyberdeck (6 экранов)</strong></summary>
+<summary>📸 <strong>Все скриншоты (4 Micro-HUD + 6 Cyberdeck)</strong></summary>
 
 <br>
+
+| Micro-HUD — Чат | Micro-HUD — Задачи |
+| :---: | :---: |
+| ![Micro-HUD — Чат](docs/screenshots/microhud-chat.ru.webp) | ![Micro-HUD — Задачи](docs/screenshots/microhud-tasks.ru.webp) |
+
+| Micro-HUD — Действия | Micro-HUD — Пульт |
+| :---: | :---: |
+| ![Micro-HUD — Действия](docs/screenshots/microhud-actions.ru.webp) | ![Micro-HUD — Пульт](docs/screenshots/microhud-controls.ru.webp) |
 
 | Чат | Задачи и напоминания |
 | :---: | :---: |

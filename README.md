@@ -13,7 +13,9 @@
 
 Everything stays **100% local** on your PC (`%APPDATA%\Capri`): your chats, long-term memory, mood state, and API keys never go through any third-party Capri servers. Works with **local Ollama / LM Studio** (no API key needed) or your own cloud key (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**).
 
-![Capri for Windows 11 Live Demo](docs/screenshots/capri-demo.webp)
+| 4-Tab Micro-HUD (`v0.7.0`) | Tethered Cyberdeck (`Micro ↔ Full`) |
+| :---: | :---: |
+| ![Capri 4-Tab Micro-HUD Demo](docs/screenshots/capri-microhud-demo.webp) | ![Capri Tethered Cyberdeck Demo](docs/screenshots/capri-demo.webp) |
 
 ---
 
@@ -52,9 +54,17 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 ---
 
 <details>
-<summary>📸 <strong>All Cyberdeck Screenshots (6 views)</strong></summary>
+<summary>📸 <strong>All Screenshots (4 Micro-HUD + 6 Cyberdeck views)</strong></summary>
 
 <br>
+
+| Micro-HUD — Chat | Micro-HUD — Tasks |
+| :---: | :---: |
+| ![Micro-HUD Chat](docs/screenshots/microhud-chat.webp) | ![Micro-HUD Tasks](docs/screenshots/microhud-tasks.webp) |
+
+| Micro-HUD — Actions | Micro-HUD — Controls |
+| :---: | :---: |
+| ![Micro-HUD Actions](docs/screenshots/microhud-actions.webp) | ![Micro-HUD Controls](docs/screenshots/microhud-controls.webp) |
 
 | Chat | Tasks & Reminders |
 | :---: | :---: |
