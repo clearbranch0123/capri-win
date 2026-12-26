@@ -58,9 +58,10 @@ public partial class QuickAskWindow
     public void ClearInlineToast()
     {
         _toastTimer?.Stop();
-        if (HudToastBanner is not null)
+        if (HudToastBanner is not null && HudToastBanner.Visibility != Visibility.Collapsed)
         {
             HudToastBanner.Visibility = Visibility.Collapsed;
+            UpdateScrollViewportBudgets();
         }
     }
 
@@ -71,7 +72,12 @@ public partial class QuickAskWindow
         HudToastText.Text = text.Trim();
         HudToastBanner.BorderBrush = isError ? ToastErrBorder : ToastInfoBorder;
         HudToastAccentBar.Background = isError ? ToastErrAccent : ToastInfoAccent;
+        bool newlyShown = HudToastBanner.Visibility != Visibility.Visible;
         HudToastBanner.Visibility = Visibility.Visible;
+        if (newlyShown)
+        {
+            UpdateScrollViewportBudgets();
+        }
         if (_toastTimer is not null)
         {
             _toastTimer.Stop();

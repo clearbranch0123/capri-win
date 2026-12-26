@@ -73,6 +73,7 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="Padding" Value="8,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -90,7 +91,7 @@
                             <controls:ChamferedBorder.RenderTransform>
                                 <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
                             </controls:ChamferedBorder.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -961,11 +962,11 @@
                     <ScrollViewer x:Name="ActionsScroll"
                                   Visibility="Collapsed"
                                   MaxHeight="300"
-                                  Padding="0,0,4,0"
+                                  Padding="0"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="ActionsTabPanel">
-                        <Grid Margin="0,0,0,8">
+                        <StackPanel x:Name="ActionsTabPanel" Margin="3,2,5,2">
+                        <Grid Margin="0,0,0,7">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -995,8 +996,8 @@
                         <ItemsControl x:Name="HudActionsList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Margin="0,0,0,5"
-                                            Padding="10,7"
+                                    <Button Margin="0,0,0,4"
+                                            Padding="10,5"
                                             HorizontalContentAlignment="Stretch"
                                             Style="{StaticResource HudChipButton}"
                                             Tag="{Binding}"
@@ -1037,10 +1038,10 @@
                     <ScrollViewer x:Name="ControlsScroll"
                                   Visibility="Collapsed"
                                   MaxHeight="300"
-                                  Padding="0,0,4,0"
+                                  Padding="0"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="ControlsTabPanel">
+                        <StackPanel x:Name="ControlsTabPanel" Margin="3,2,5,2">
                         <TextBlock Text="{DynamicResource Str.MicroHud.ModeHeader}"
                                    Foreground="#8E98B3"
                                    FontFamily="Cascadia Mono, Consolas"
@@ -1107,7 +1108,7 @@
                                           BottomRightCut="4"
                                           BottomLeftCut="0"
                                           Padding="9,5"
-                                          Margin="0,8,0,0">
+                                          Margin="0,7,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -1118,9 +1119,10 @@
                                    Grid.Column="1"
                                    Foreground="#DCE2EE"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
-                                   FontSize="11.5"
+                                   FontSize="11"
+                                   LineHeight="15.5"
                                    TextWrapping="Wrap"
-                                   MaxHeight="42"
+                                   MaxHeight="34"
                                    TextTrimming="CharacterEllipsis" />
                     </Grid>
                 </controls:ChamferedBorder>

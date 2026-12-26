@@ -726,6 +726,17 @@ public partial class QuickAskWindow : Window
         }
     }
 
+    private void UpdateScrollViewportBudgets(double? overrideMaxH = null)
+    {
+        double maxH = overrideMaxH ?? (double.IsFinite(MaxHeight) && MaxHeight >= 200.0 ? MaxHeight : BubbleAnchorLayout.DefaultMicroHudMaxHeight);
+        double toastReserve = HudToastBanner.Visibility == Visibility.Visible ? 50.0 : 0.0;
+        ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0 - toastReserve);
+        TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0 - toastReserve);
+        double panelMaxH = Math.Max(100.0, maxH - 140.0 - toastReserve);
+        ActionsScroll.MaxHeight = panelMaxH;
+        ControlsScroll.MaxHeight = panelMaxH;
+    }
+
     public void AnchorTo(AvatarBoundsSnapshot? bounds, bool allowPlacementFlip = true)
     {
         if (_isAnchoring)
@@ -755,12 +766,8 @@ public partial class QuickAskWindow : Window
             if (Math.Abs(MaxHeight - maxH) > 1.0)
             {
                 MaxHeight = maxH;
-                ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0);
-                TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0);
-                double panelMaxH = Math.Max(110.0, maxH - 140.0);
-                ActionsScroll.MaxHeight = panelMaxH;
-                ControlsScroll.MaxHeight = panelMaxH;
             }
+            UpdateScrollViewportBudgets(maxH);
 
             double bw = ActualWidth > 40.0 ? ActualWidth : Width;
             double bh = Math.Min(ActualHeight > 40.0 ? ActualHeight : 210.0, maxH);
