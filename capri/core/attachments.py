@@ -186,8 +186,6 @@ async def build_prompt_with_attachments(
     base_text = (user_text or "").strip()
     if base_text:
         sections.append(base_text)
-    else:
-        sections.append("Проанализируй прикреплённые материалы.")
 
     for att in attachments[:MAX_ATTACHMENTS]:
         if att.kind == "image":

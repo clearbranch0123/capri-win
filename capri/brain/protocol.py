@@ -144,7 +144,12 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
         return None
 
     if method == "chat.send":
-        if not has_params or not _is_nonempty_str(params.get("text")):
+        if not has_params:
+            return "chat.send requires non-empty string 'params.text'"
+        text_val = params.get("text")
+        raw_atts = params.get("attachments")
+        has_valid_atts = isinstance(raw_atts, list) and len(raw_atts) > 0
+        if not _is_nonempty_str(text_val) and not (isinstance(text_val, str) and has_valid_atts):
             return "chat.send requires non-empty string 'params.text'"
         allowed = {"text", "session_id", "source", "attachments"}
         extra = set(params.keys()) - allowed

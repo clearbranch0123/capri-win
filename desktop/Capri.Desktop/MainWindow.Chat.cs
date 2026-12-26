@@ -169,8 +169,7 @@ public partial class MainWindow
             return;
         }
 
-        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
-        await StreamChatTurnAsync(prompt, source: "cyberdeck", attachments: atts, previewCallback: null).ConfigureAwait(true);
+        await StreamChatTurnAsync(text, source: "cyberdeck", attachments: atts, previewCallback: null).ConfigureAwait(true);
     }
 
     public Task RunQuickAskAsync(string text, IReadOnlyList<ChatAttachment> attachments, Action<string> previewCallback) =>
@@ -189,9 +188,10 @@ public partial class MainWindow
                 ChatImageHelper.PersistThumbnailCopy(att.Path);
             }
         }
+        var attTags = string.Join(" · ", attachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
         var userLabel = attachments.Count == 0
             ? text
-            : $"{text}\n\n" + string.Join(" · ", attachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
+            : (string.IsNullOrWhiteSpace(text) ? attTags : $"{text}\n\n{attTags}");
         var userItem = new ChatMessageItem { Role = "You", Text = userLabel };
         _messages.Add(userItem);
         var replyItem = new ChatMessageItem { Role = "Capri", Text = "" };

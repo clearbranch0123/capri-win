@@ -1169,9 +1169,8 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        var prompt = string.IsNullOrEmpty(text) ? UiStrings.T("Chat.AnalyzeAttachmentsPrompt") : text;
         QueryBox.Clear();
-        await SubmitWithPromptAsync(prompt).ConfigureAwait(true);
+        await SubmitWithPromptAsync(text).ConfigureAwait(true);
     }
 
     private async Task SubmitWithPromptAsync(string prompt)
@@ -1196,9 +1195,10 @@ public partial class QuickAskWindow : Window
                 ChatImageHelper.PersistThumbnailCopy(att.Path);
             }
         }
+        var attTags = string.Join(" · ", atts.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
         var feedUserText = atts.Length == 0
             ? prompt
-            : $"{prompt}\n\n" + string.Join(" · ", atts.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
+            : (string.IsNullOrWhiteSpace(prompt) ? attTags : $"{prompt}\n\n{attTags}");
         _attachments.Clear();
         ResetAttachBadge();
 
