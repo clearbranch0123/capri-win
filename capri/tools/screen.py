@@ -64,9 +64,13 @@ async def analyze_image_file(
         logger.error(f"Image compression error: {e}")
         return f"Не удалось безопасно обработать изображение: {e}"
 
+    last_vision_error = ""
     if vision_provider != "ocr" and gemini_key:
-        model_name = getattr(cfg.vision, "model", "gemini-3.1-flash-lite") or "gemini-3.1-flash-lite"
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+        primary_model = (getattr(cfg.vision, "model", "gemini-2.5-flash") or "gemini-2.5-flash").strip()
+        candidate_models: list[str] = []
+        for m in (primary_model, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+            if m and m not in candidate_models:
+                candidate_models.append(m)
 
         q_text = query.strip() if query.strip() else "Опиши подробно и лаконично, что изображено: код, ошибки, интерфейс, текст или картинка."
         system_instruction = (
@@ -88,26 +92,48 @@ async def analyze_image_file(
                 }
             ]
         }
-        try:
-            import httpx
+        headers = {"x-goog-api-key": gemini_key}
 
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                resp = await client.post(url, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    candidates = data.get("candidates", [])
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        if parts:
-                            visual_analysis = parts[0].get("text", "").strip()
+        import httpx
+        from ..core.doctor import redact_sensitive_text
+
+        async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=8.0)) as client:
+            for model_name in candidate_models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                try:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        candidates = data.get("candidates") or []
+                        if candidates:
+                            parts = (candidates[0].get("content") or {}).get("parts") or []
+                            # Ignore Gemini 2.5/3.x internal thinking parts if visible text parts are present
+                            visible_texts = [
+                                str(p.get("text", "")).strip()
+                                for p in parts
+                                if isinstance(p, dict) and not p.get("thought") and str(p.get("text", "")).strip()
+                            ]
+                            if not visible_texts:
+                                visible_texts = [
+                                    str(p.get("text", "")).strip()
+                                    for p in parts
+                                    if isinstance(p, dict) and str(p.get("text", "")).strip()
+                                ]
+                            visual_analysis = "\n".join(visible_texts).strip()
                             if visual_analysis:
                                 return f"[Оптический сенсор Capri / Vision AI]:\n{visual_analysis}"
-                else:
-                    from ..core.doctor import redact_sensitive_text
-                    logger.warning(f"Gemini Vision API status {resp.status_code}: {redact_sensitive_text(resp.text[:200])}")
-        except Exception as e:
-            from ..core.doctor import redact_sensitive_text
-            logger.warning(f"Gemini Vision call failed: {redact_sensitive_text(str(e), extra_secrets=(gemini_key,))}")
+                        last_vision_error = f"{model_name}: пустой ответ API"
+                    else:
+                        snippet = redact_sensitive_text(resp.text[:160], extra_secrets=(gemini_key,))
+                        last_vision_error = f"{model_name}: HTTP {resp.status_code}"
+                        logger.warning(f"Gemini Vision API ({model_name}) status {resp.status_code}: {snippet}")
+                        # Do not burn retries on invalid API key (401/403)
+                        if resp.status_code in (401, 403):
+                            break
+                except Exception as e:
+                    err_clean = redact_sensitive_text(str(e), extra_secrets=(gemini_key,))
+                    last_vision_error = f"{model_name}: {type(e).__name__}"
+                    logger.warning(f"Gemini Vision call ({model_name}) failed: {err_clean}")
 
     if shutil.which("tesseract"):
         import subprocess
@@ -129,6 +155,8 @@ async def analyze_image_file(
                 ocr_text = ocr_text[:3000] + "\n... [текст с изображения обрезан]"
             return f"[Зрение Capri (резервный OCR-режим)]: На изображении обнаружен текст:\n---\n{ocr_text}\n---"
 
+    if last_vision_error:
+        return f"Оптический сенсор не смог распознать изображение ({last_vision_error}). Проверь GEMINI_API_KEY или сеть."
     return "Оптический сенсор не смог распознать изображение (проверь GEMINI_API_KEY или наличие tesseract)."
 
 

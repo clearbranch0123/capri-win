@@ -495,7 +495,7 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Row 1: Segmented 4-Tab Micro-HUD Bar (Hidden in Passive Speech Island Mode) -->
+                <!-- Row 1: Segmented 3-Tab Micro-HUD Bar (Hidden in Passive Speech Island Mode) -->
                 <controls:ChamferedBorder x:Name="MicroHudTabBar"
                                           Grid.Row="1"
                                           Background="#0B0D17"
@@ -507,7 +507,7 @@
                                           BottomLeftCut="0"
                                           Padding="3,3,0,3"
                                           Margin="0,0,0,9">
-                    <UniformGrid Columns="4">
+                    <UniformGrid Columns="3">
                         <Button x:Name="TabChatBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipChat}" Click="OnTabChatClick">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,5,0"
@@ -522,14 +522,6 @@
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
                                       Data="M 1 3 L 2.6 4.6 L 5 1.8 M 6.5 3.2 H 11 M 1 8 L 2.6 9.6 L 5 6.8 M 6.5 8.2 H 11" />
                                 <TextBlock Text="{DynamicResource Str.MicroHud.TabTasks}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="TabActionsBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipActions}" Click="OnTabActionsClick">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Width="9" Height="11" Stretch="Uniform" Margin="0,0,5,0"
-                                      Fill="#4ADEB0"
-                                      Data="M 6.5 0.5 L 1.2 7.2 H 5.6 L 4.4 12.5 L 10.8 5.4 H 6.2 Z" />
-                                <TextBlock Text="{DynamicResource Str.MicroHud.TabActions}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="TabControlsBtn" Style="{StaticResource MicroHudTabButton}" ToolTip="{DynamicResource Str.MicroHud.TabTipControls}" Click="OnTabControlsClick">
@@ -998,83 +990,7 @@
                         </Grid>
                     </Grid>
 
-                    <!-- TAB 3: INLINE CONTEXT-AWARE QUICK ACTIONS -->
-                    <ScrollViewer x:Name="ActionsScroll"
-                                  Visibility="Collapsed"
-                                  MaxHeight="300"
-                                  Padding="0"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="ActionsTabPanel" Margin="8,3,10,3">
-                        <Grid Margin="0,0,0,7">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <controls:ChamferedBorder Grid.Column="0"
-                                                      Background="#162825"
-                                                      BorderBrush="#4D4ADEB0"
-                                                      BorderThickness="1"
-                                                      TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
-                                                      Padding="7,2"
-                                                      Margin="0,0,8,0">
-                                <TextBlock x:Name="HudActionsContextBadge"
-                                           Text="DESKTOP"
-                                           Foreground="#4ADEB0"
-                                           FontFamily="Cascadia Mono, Consolas"
-                                           FontSize="10"
-                                           FontWeight="Bold" />
-                            </controls:ChamferedBorder>
-                            <TextBlock x:Name="HudActionsWindowCaption"
-                                       Grid.Column="1"
-                                       Foreground="#7C87A6"
-                                       FontSize="11"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" />
-                        </Grid>
-
-                        <ItemsControl x:Name="HudActionsList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Margin="0,0,0,4"
-                                            Padding="10,5"
-                                            HorizontalContentAlignment="Stretch"
-                                            Style="{StaticResource HudChipButton}"
-                                            Tag="{Binding}"
-                                            Click="OnHudActionItemClick">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                                <TextBlock Text="{Binding Title}"
-                                                           Foreground="#E6EAF2"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Subtitle}"
-                                                           Foreground="#8E98B3"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="10.5"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="1"
-                                                       Text="→"
-                                                       Foreground="#D9466E"
-                                                       FontSize="13"
-                                                       FontWeight="Bold"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-
-                    <!-- TAB 4: INLINE COMPANION CONTROLS -->
+                    <!-- TAB 3: INLINE COMPANION CONTROLS -->
                     <ScrollViewer x:Name="ControlsScroll"
                                   Visibility="Collapsed"
                                   MaxHeight="300"
@@ -1105,7 +1021,7 @@
                             <Button Content="{DynamicResource Str.Hub.Min15}" Tag="900" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
                             <Button Content="{DynamicResource Str.Hub.Min25}" Tag="1500" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
                             <Button Content="{DynamicResource Str.Hub.Min45}" Tag="2700" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
-                            <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="28" Style="{StaticResource HudStopButton}" Click="OnHudFocusTimerClick" />
+                            <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="28" Padding="8,0" Style="{StaticResource HudStopButton}" Click="OnHudFocusTimerClick" />
                         </UniformGrid>
 
                         <TextBlock Text="{DynamicResource Str.MicroHud.TogglesHeader}"

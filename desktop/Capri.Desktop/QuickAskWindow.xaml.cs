@@ -169,7 +169,6 @@ public partial class QuickAskWindow : Window
             ClearInlineToast();
             ChatTabPanel.Visibility = Visibility.Visible;
             TasksTabPanel.Visibility = Visibility.Collapsed;
-            ActionsScroll.Visibility = Visibility.Collapsed;
             ControlsScroll.Visibility = Visibility.Collapsed;
         }
         else
@@ -185,7 +184,6 @@ public partial class QuickAskWindow : Window
     {
         ChatTabPanel.Visibility = tab == MicroHudTab.Chat ? Visibility.Visible : Visibility.Collapsed;
         TasksTabPanel.Visibility = tab == MicroHudTab.Tasks ? Visibility.Visible : Visibility.Collapsed;
-        ActionsScroll.Visibility = tab == MicroHudTab.Actions ? Visibility.Visible : Visibility.Collapsed;
         ControlsScroll.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -207,7 +205,6 @@ public partial class QuickAskWindow : Window
 
         HighlightTabButton(TabChatBtn, tab == MicroHudTab.Chat);
         HighlightTabButton(TabTasksBtn, tab == MicroHudTab.Tasks);
-        HighlightTabButton(TabActionsBtn, tab == MicroHudTab.Actions);
         HighlightTabButton(TabControlsBtn, tab == MicroHudTab.Controls);
 
         if (!_passiveMode)
@@ -733,9 +730,7 @@ public partial class QuickAskWindow : Window
         double toastReserve = HudToastBanner.Visibility == Visibility.Visible ? 50.0 : 0.0;
         ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0 - toastReserve);
         TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0 - toastReserve);
-        double panelMaxH = Math.Max(100.0, maxH - 140.0 - toastReserve);
-        ActionsScroll.MaxHeight = panelMaxH;
-        ControlsScroll.MaxHeight = panelMaxH;
+        ControlsScroll.MaxHeight = Math.Max(100.0, maxH - 140.0 - toastReserve);
     }
 
     public void AnchorTo(AvatarBoundsSnapshot? bounds, bool allowPlacementFlip = true)
@@ -974,10 +969,6 @@ public partial class QuickAskWindow : Window
                     e.Handled = true;
                     break;
                 case Key.D3:
-                    SelectTab(MicroHudTab.Actions);
-                    e.Handled = true;
-                    break;
-                case Key.D4:
                     SelectTab(MicroHudTab.Controls);
                     e.Handled = true;
                     break;
@@ -1030,7 +1021,6 @@ public partial class QuickAskWindow : Window
 
     private void OnTabChatClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Chat);
     private void OnTabTasksClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Tasks);
-    private void OnTabActionsClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Actions);
     private void OnTabControlsClick(object sender, RoutedEventArgs e) => SelectTab(MicroHudTab.Controls);
 
     private void OnOpenTasksBridgeClick(object sender, RoutedEventArgs e)
@@ -1134,7 +1124,7 @@ public partial class QuickAskWindow : Window
         var section = _activeTab switch
         {
             MicroHudTab.Tasks => CyberdeckSection.Tasks,
-            MicroHudTab.Actions or MicroHudTab.Controls => CyberdeckSection.Hub,
+            MicroHudTab.Controls => CyberdeckSection.Hub,
             _ => CyberdeckSection.Chat,
         };
         HideBubble();

@@ -606,7 +606,7 @@ public static class UiStrings
         ["MicroHud.TabTipChat"] = ("Чат с Капри (Ctrl+1)", "Chat with Capri (Ctrl+1)"),
         ["MicroHud.TabTipTasks"] = ("Задачи и напоминания (Ctrl+2)", "Tasks & reminders (Ctrl+2)"),
         ["MicroHud.TabTipActions"] = ("Быстрые действия под окно (Ctrl+3)", "Context quick actions (Ctrl+3)"),
-        ["MicroHud.TabTipControls"] = ("Пульт компаньона (Ctrl+4)", "Companion controls (Ctrl+4)"),
+        ["MicroHud.TabTipControls"] = ("Пульт компаньона (Ctrl+3)", "Companion controls (Ctrl+3)"),
         ["MicroHud.OpenTasksBtn"] = ("Все задачи →", "All Tasks →"),
         ["MicroHud.FullDeckBtn"] = ("Полная консоль →", "Full Cyberdeck →"),
         ["MicroHud.ExpandDeckTip"] = ("Развернуть полный Cyberdeck", "Expand to Full Cyberdeck"),

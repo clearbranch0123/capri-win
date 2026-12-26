@@ -254,9 +254,6 @@
 
                 <Separator Background="#22FFFFFF" Margin="2,2,2,4" />
 
-                <!-- Context-Aware Quick Actions -->
-                <Button Content="{DynamicResource Str.Menu.QuickActions}" Foreground="#4ADEB0" Style="{StaticResource MenuRowBtn}" Click="OnQuickActionsClick" />
-
                 <!-- Quick Toggles -->
                 <Button Style="{StaticResource MenuRowBtn}" Click="OnPinToggleClick">
                     <Grid>

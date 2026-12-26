@@ -14,7 +14,6 @@ public enum MicroHudTab
 {
     Chat,
     Tasks,
-    Actions,
     Controls,
 }
 

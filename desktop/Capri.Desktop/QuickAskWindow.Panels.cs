@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
-using Capri.Desktop.Core.QuickActions;
 
 namespace Capri.Desktop;
 
@@ -15,8 +14,6 @@ public partial class QuickAskWindow
 {
     public event Func<Task<(bool Ok, string ErrorMessage, IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)>>? RefreshOrganizerRequested;
     public event Func<Dictionary<string, object?>, Task<(bool Ok, string ErrorMessage, IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)>>? MutateOrganizerRequested;
-    public event Func<ForegroundContextSnapshot>? ExternalContextRequested;
-    public event Action<QuickActionItem, ForegroundContextSnapshot>? QuickActionExecuted;
     public event Func<MicroHudControlsSnapshot>? ControlsSnapshotRequested;
     public event Func<string, Task<(bool Ok, string Message)>>? CompanionModeRequested;
     public event Func<double, Task<bool>>? FocusTimerRequested;
@@ -28,7 +25,6 @@ public partial class QuickAskWindow
 
     private readonly ObservableCollection<TodoItemView> _hudTodos = new();
     private readonly ObservableCollection<ReminderItemView> _hudReminders = new();
-    private ForegroundContextSnapshot _actionsContext = new(ForegroundContextKind.General, string.Empty, string.Empty);
     private DispatcherTimer? _toastTimer;
     private bool _hudOrganizerBusy;
     private bool _hudControlsBusy;
@@ -94,9 +90,6 @@ public partial class QuickAskWindow
             case MicroHudTab.Tasks:
                 _ = LoadMicroHudOrganizerAsync();
                 break;
-            case MicroHudTab.Actions:
-                RefreshMicroHudActions();
-                break;
             case MicroHudTab.Controls:
                 RefreshMicroHudControls();
                 break;
@@ -151,6 +144,10 @@ public partial class QuickAskWindow
         }
         catch
         {
+            if (seq != _organizerLoadSeq)
+            {
+                return;
+            }
             var err = UiStrings.T("Hub.StatusOrganizerError");
             HudTasksStatusText.Text = err;
             ShowInlinePanelFeedback(err, isError: true);
@@ -370,37 +367,7 @@ public partial class QuickAskWindow
     }
 
     // =========================================================================
-    // TAB 3: INLINE CONTEXT-AWARE QUICK ACTIONS
-    // =========================================================================
-
-    public void RefreshMicroHudActions()
-    {
-        _actionsContext = ExternalContextRequested?.Invoke()
-            ?? new ForegroundContextSnapshot(ForegroundContextKind.General, string.Empty, string.Empty);
-        HudActionsContextBadge.Text = QuickActionCatalog.GetContextLabel(_actionsContext.Kind);
-        if (!string.IsNullOrWhiteSpace(_actionsContext.WindowTitle) || !string.IsNullOrWhiteSpace(_actionsContext.ProcessName))
-        {
-            HudActionsWindowCaption.Text = string.IsNullOrWhiteSpace(_actionsContext.WindowTitle)
-                ? _actionsContext.ProcessName
-                : (string.IsNullOrWhiteSpace(_actionsContext.ProcessName)
-                    ? _actionsContext.WindowTitle
-                    : $"{_actionsContext.ProcessName} · {_actionsContext.WindowTitle}");
-        }
-        else
-        {
-            HudActionsWindowCaption.Text = string.Empty;
-        }
-        HudActionsList.ItemsSource = QuickActionCatalog.BuildActions(_actionsContext);
-    }
-
-    private void OnHudActionItemClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button { Tag: QuickActionItem item }) return;
-        QuickActionExecuted?.Invoke(item, _actionsContext);
-    }
-
-    // =========================================================================
-    // TAB 4: INLINE COMPANION CONTROLS
+    // TAB 3: INLINE COMPANION CONTROLS
     // =========================================================================
 
     private static void StyleControlToggle(System.Windows.Controls.Button btn, bool active)

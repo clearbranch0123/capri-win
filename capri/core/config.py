@@ -214,7 +214,7 @@ class VisionConfig(_ForwardCompatModel):
     enabled: bool = True
     provider: str = "gemini"  # "gemini" or "ocr"
     gemini_api_key: str = ""
-    model: str = "gemini-3.1-flash-lite"
+    model: str = "gemini-2.5-flash"
     max_dimension: int = 1280
     jpeg_quality: int = 80
 
