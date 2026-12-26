@@ -8,7 +8,7 @@
         MinWidth="320" MinHeight="320"
         WindowStyle="None"
         AllowsTransparency="True"
-        ResizeMode="CanMinimize"
+        ResizeMode="NoResize"
         Background="Transparent"
         Foreground="#E2E8F0"
         AllowDrop="True"
@@ -149,6 +149,9 @@
                                   BorderThickness="1.1"
                                   BorderBrush="#487B68E8"
                                   OffsetDepth="3.5"
+                                  TailSide="Right"
+                                  TailSize="11"
+                                  TailOffsetRatio="0.66"
                                   Background="#FA0F111C">
             <controls:ChamferedBorder.RenderTransform>
                 <TranslateTransform x:Name="DeckSlideTransform" Y="0" />
@@ -211,8 +214,8 @@
             </Border.Background>
         </Border>
 
-        <!-- Integrated Custom Borderless Title Bar (Draggable) -->
-        <Border Grid.Row="1" Background="#E6121422" BorderBrush="#252A40" BorderThickness="0,0,0,1" Padding="14,0,8,0" MouseLeftButtonDown="OnTitleBarMouseDown">
+        <!-- Integrated Tethered HUD Header (Moves With Capri) -->
+        <Border Grid.Row="1" Background="#E6121422" BorderBrush="#252A40" BorderThickness="0,0,0,1" Padding="14,0,8,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -308,11 +311,20 @@
 
                     <Border Width="1" Height="16" Background="#222C42" Margin="0,0,8,0" />
 
-                    <Button Style="{StaticResource CaptionWinBtn}" Click="OnMinimizeClick" ToolTip="{DynamicResource Str.Header.MinimizeTip}">
-                        <Path Data="M 0 0 H 10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" VerticalAlignment="Center" />
-                    </Button>
-                    <Button x:Name="MaximizeBtn" Style="{StaticResource CaptionWinBtn}" Click="OnMaximizeRestoreClick" ToolTip="{DynamicResource Str.Header.MaximizeTip}">
-                        <Path x:Name="MaxGlyph" Data="M 0 0 H 9 V 9 H 0 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" />
+                    <Button x:Name="CollapseToMicroBtn"
+                            Height="24"
+                            Padding="8,0"
+                            Margin="0,0,6,0"
+                            FontSize="10.5"
+                            Style="{StaticResource CapriGhostButton}"
+                            ToolTip="{DynamicResource Str.Header.MicroTip}"
+                            Click="OnCollapseToMicroHudClick">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Width="10" Height="10" Stretch="Uniform" Margin="0,0,5,0"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"
+                                  Data="M 1 9 L 4.5 5.5 M 4.5 5.5 H 1.5 M 4.5 5.5 V 8.5 M 9 1 L 5.5 4.5 M 5.5 4.5 H 8.5 M 5.5 4.5 V 1.5" />
+                            <TextBlock Text="{DynamicResource Str.Header.MicroBtn}" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                     <Button Style="{StaticResource CaptionCloseBtn}" Click="OnCloseWindowClick" ToolTip="{DynamicResource Str.Header.CloseTip}">
                         <Path Data="M 0 0 L 9 9 M 9 0 L 0 9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" />

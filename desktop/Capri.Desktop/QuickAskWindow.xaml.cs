@@ -1073,8 +1073,21 @@ public partial class QuickAskWindow : Window
 
     private void OnOpenDeckClick(object sender, RoutedEventArgs e)
     {
+        var section = _activeTab switch
+        {
+            MicroHudTab.Tasks => CyberdeckSection.Tasks,
+            MicroHudTab.Actions or MicroHudTab.Controls => CyberdeckSection.Hub,
+            _ => CyberdeckSection.Chat,
+        };
         HideBubble();
-        OpenCyberdeckRequested?.Invoke();
+        if (OpenDeckSectionRequested is not null)
+        {
+            OpenDeckSectionRequested.Invoke(section);
+        }
+        else
+        {
+            OpenCyberdeckRequested?.Invoke();
+        }
     }
 
     private void OnHideClick(object sender, RoutedEventArgs e) => HideBubble(userDismissed: true);

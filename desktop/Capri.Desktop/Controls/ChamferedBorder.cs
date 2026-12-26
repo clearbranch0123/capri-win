@@ -77,6 +77,10 @@ public class ChamferedBorder : Decorator
         DependencyProperty.Register(nameof(TailSize), typeof(double), typeof(ChamferedBorder),
             new FrameworkPropertyMetadata(11.0, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    public static readonly DependencyProperty TailOffsetRatioProperty =
+        DependencyProperty.Register(nameof(TailOffsetRatio), typeof(double), typeof(ChamferedBorder),
+            new FrameworkPropertyMetadata(0.42, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public System.Windows.Media.Brush? Background
     {
         get => (System.Windows.Media.Brush?)GetValue(BackgroundProperty);
@@ -159,6 +163,12 @@ public class ChamferedBorder : Decorator
     {
         get => (double)GetValue(TailSizeProperty);
         set => SetValue(TailSizeProperty, value);
+    }
+
+    public double TailOffsetRatio
+    {
+        get => (double)GetValue(TailOffsetRatioProperty);
+        set => SetValue(TailOffsetRatioProperty, value);
     }
 
     private Thickness GetTailReserve()
@@ -280,10 +290,12 @@ public class ChamferedBorder : Decorator
             ctx.LineTo(new System.Windows.Point(right - tr, top), true, true);
             if (tr > 0) ctx.LineTo(new System.Windows.Point(right, top + tr), true, true);
 
+            double sideRatio = double.IsFinite(TailOffsetRatio) ? Math.Clamp(TailOffsetRatio, 0.15, 0.85) : 0.42;
+
             // Right edge (optional tail)
             if (includeTail && TailSide == HudTailSide.Right && h > 54.0 && t > 1.0)
             {
-                double cy = top + Math.Clamp(h * 0.42, 24.0, h - 24.0);
+                double cy = top + Math.Clamp(h * sideRatio, 24.0, h - 24.0);
                 ctx.LineTo(new System.Windows.Point(right, cy - t * 0.72), true, true);
                 ctx.LineTo(new System.Windows.Point(right + t, cy), true, true);
                 ctx.LineTo(new System.Windows.Point(right, cy + t * 0.72), true, true);
@@ -314,7 +326,7 @@ public class ChamferedBorder : Decorator
             // Left edge (optional tail)
             if (includeTail && TailSide == HudTailSide.Left && h > 54.0 && t > 1.0)
             {
-                double cy = top + Math.Clamp(h * 0.42, 24.0, h - 24.0);
+                double cy = top + Math.Clamp(h * sideRatio, 24.0, h - 24.0);
                 ctx.LineTo(new System.Windows.Point(left, cy + t * 0.72), true, true);
                 ctx.LineTo(new System.Windows.Point(left - t, cy), true, true);
                 ctx.LineTo(new System.Windows.Point(left, cy - t * 0.72), true, true);

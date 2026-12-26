@@ -72,8 +72,10 @@ public partial class MainWindow : Window
     private bool _savingSettings;
     private bool _loadingMemory;
     private bool _suppressSessionSelection;
-    private bool _isExpanded;
-    private Rect _savedDockedBounds = new(0, 0, CyberdeckDockLayout.DefaultDockedWidth, CyberdeckDockLayout.DefaultDockedHeight);
+    private bool _hiddenForAvatarMotion;
+    private AvatarBoundsSnapshot? _lastDockedAvatarBounds;
+
+    public bool IsHiddenForAvatarMotion => _hiddenForAvatarMotion;
 
     private readonly bool _autoDetectFirstRunEnglish;
     private bool _firstRunLangChecked;
@@ -94,6 +96,7 @@ public partial class MainWindow : Window
     public event Action<string?>? ActiveChatPreviewSynced;
     public event Action<IReadOnlyList<MicroHudFeedEntry>>? ActiveChatFeedSynced;
     public event Action? CyberdeckHiddenOrMinimized;
+    public event Action<MicroHudTab>? CollapseToMicroHudRequested;
     public event Action? StreamingTurnEnded;
     public event Action? SetupWizardRequested;
 
@@ -140,28 +143,29 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        UpdateMaximizedLayout();
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        UpdateMaximizedLayout();
         if (WindowState == WindowState.Minimized)
         {
+            _hiddenForAvatarMotion = false;
             CyberdeckHiddenOrMinimized?.Invoke();
         }
     }
 
-    private void UpdateMaximizedLayout()
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
-        bool expanded = _isExpanded || WindowState == WindowState.Maximized;
-        MaxGlyph.Data = Geometry.Parse(expanded ? "M 2 0 H 9 V 7 M 0 2 H 7 V 9 H 0 Z" : "M 0 0 H 9 V 9 H 0 Z");
-        MaximizeBtn.ToolTip = expanded ? UiStrings.T("Header.RestoreTip") : UiStrings.T("Header.MaximizeTip");
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (IsVisible && _lastDockedAvatarBounds is not null)
+        {
+            DockNearAvatar(_lastDockedAvatarBounds);
+        }
     }
 
     public CyberdeckDockResult? DockNearAvatar(AvatarBoundsSnapshot? bounds)
     {
-        _isExpanded = false;
+        _hiddenForAvatarMotion = false;
         if (WindowState == WindowState.Maximized)
         {
             WindowState = WindowState.Normal;
@@ -169,6 +173,7 @@ public partial class MainWindow : Window
 
         if (bounds is not null)
         {
+            _lastDockedAvatarBounds = bounds;
             var dpi = VisualTreeHelper.GetDpi(this);
             var dock = CyberdeckDockLayout.Compute(
                 bounds,
@@ -180,8 +185,9 @@ public partial class MainWindow : Window
             Height = dock.DeckHeight;
             Left = dock.DeckLeft;
             Top = dock.DeckTop;
-            _savedDockedBounds = new Rect(Left, Top, Width, Height);
-            UpdateMaximizedLayout();
+            DeckHull.TailSide = dock.Side == CyberdeckDockSide.LeftOfAvatar
+                ? Controls.HudTailSide.Right
+                : Controls.HudTailSide.Left;
             return dock;
         }
 
@@ -190,9 +196,42 @@ public partial class MainWindow : Window
         Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(480.0, wa.Height - 32.0));
         Left = Math.Max(wa.Left + 16.0, wa.Right - Width - 24.0);
         Top = Math.Max(wa.Top + 16.0, wa.Bottom - Height - 24.0);
-        _savedDockedBounds = new Rect(Left, Top, Width, Height);
-        UpdateMaximizedLayout();
+        DeckHull.TailSide = Controls.HudTailSide.Right;
         return null;
+    }
+
+    public void HideForAvatarMotion()
+    {
+        if (!IsVisible) return;
+        _hiddenForAvatarMotion = true;
+        Hide();
+    }
+
+    public void RestoreAfterAvatarMotion(AvatarBoundsSnapshot bounds)
+    {
+        _lastDockedAvatarBounds = bounds;
+        if (!_hiddenForAvatarMotion)
+        {
+            if (IsVisible)
+            {
+                DockNearAvatar(bounds);
+            }
+            return;
+        }
+        _hiddenForAvatarMotion = false;
+        DockNearAvatar(bounds);
+        Show();
+        DockNearAvatar(bounds);
+        AnimateDeckEntrance();
+    }
+
+    public void ReanchorToAvatarIfVisible(AvatarBoundsSnapshot bounds)
+    {
+        _lastDockedAvatarBounds = bounds;
+        if (IsVisible && !_hiddenForAvatarMotion)
+        {
+            DockNearAvatar(bounds);
+        }
     }
 
     public void AnimateDeckEntrance()
@@ -206,6 +245,7 @@ public partial class MainWindow : Window
 
     public void HideToCompanion(bool notifyHidden = true)
     {
+        _hiddenForAvatarMotion = false;
         if (!IsVisible) return;
         Hide();
         if (notifyHidden)
@@ -214,82 +254,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool IsInsideInteractiveControl(DependencyObject? source)
-    {
-        var cur = source;
-        while (cur is not null)
-        {
-            if (cur is System.Windows.Controls.Primitives.ButtonBase
-                || cur is System.Windows.Controls.ComboBox
-                || cur is System.Windows.Controls.Primitives.TextBoxBase)
-            {
-                return true;
-            }
-            cur = VisualTreeHelper.GetParent(cur);
-        }
-        return false;
-    }
-
-    private void OnTitleBarMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left) return;
-        if (IsInsideInteractiveControl(e.OriginalSource as DependencyObject)) return;
-        if (e.ClickCount == 2)
-        {
-            ToggleExpandedLayout();
-            return;
-        }
-        try
-        {
-            DragMove();
-        }
-        catch
-        {
-        }
-    }
-
-    private void ToggleExpandedLayout()
-    {
-        if (_isExpanded)
-        {
-            _isExpanded = false;
-            Left = _savedDockedBounds.Left;
-            Top = _savedDockedBounds.Top;
-            Width = _savedDockedBounds.Width;
-            Height = _savedDockedBounds.Height;
-        }
-        else
-        {
-            _savedDockedBounds = new Rect(Left, Top, Width, Height);
-            _isExpanded = true;
-            var dpi = VisualTreeHelper.GetDpi(this);
-            double sx = dpi.DpiScaleX is >= 0.5 and <= 5.0 ? dpi.DpiScaleX : 1.0;
-            double sy = dpi.DpiScaleY is >= 0.5 and <= 5.0 ? dpi.DpiScaleY : 1.0;
-            var centerPhys = new System.Drawing.Point(
-                (int)Math.Round((Left + Width * 0.5) * sx),
-                (int)Math.Round((Top + Height * 0.5) * sy));
-            var waPhys = System.Windows.Forms.Screen.FromPoint(centerPhys).WorkingArea;
-            double waLeft = waPhys.Left / sx;
-            double waTop = waPhys.Top / sy;
-            double waWidth = waPhys.Width / sx;
-            double waHeight = waPhys.Height / sy;
-            double padX = Math.Min(8.0, waWidth * 0.05);
-            double padY = Math.Min(8.0, waHeight * 0.05);
-            Left = waLeft + padX;
-            Top = waTop + padY;
-            Width = Math.Max(320.0, waWidth - padX * 2.0);
-            Height = Math.Max(320.0, waHeight - padY * 2.0);
-        }
-        UpdateMaximizedLayout();
-    }
-
     public void RefreshLocalizedRuntimeStrings()
     {
         foreach (var msg in _messages)
         {
             msg.RefreshDisplayRole();
         }
-        UpdateMaximizedLayout();
         ApplySnapshotToUi(_settingsSnap);
         if (!_voiceActive)
         {
@@ -325,9 +295,17 @@ public partial class MainWindow : Window
             : Visibility.Collapsed;
     }
 
-    private void OnMinimizeClick(object sender, RoutedEventArgs e) => HideToCompanion(notifyHidden: true);
-
-    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) => ToggleExpandedLayout();
+    private void OnCollapseToMicroHudClick(object sender, RoutedEventArgs e)
+    {
+        var targetTab = _activeSection switch
+        {
+            CyberdeckSection.Tasks => MicroHudTab.Tasks,
+            CyberdeckSection.Hub => MicroHudTab.Controls,
+            _ => MicroHudTab.Chat,
+        };
+        HideToCompanion(notifyHidden: false);
+        CollapseToMicroHudRequested?.Invoke(targetTab);
+    }
 
     private void OnCloseWindowClick(object sender, RoutedEventArgs e) => HideToCompanion(notifyHidden: true);
 

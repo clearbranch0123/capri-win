@@ -49,6 +49,7 @@ public partial class App : System.Windows.Application
     private DispatcherTimer? _foregroundTrackerTimer;
     private ForegroundContextSnapshot _lastExternalContext = new(ForegroundContextKind.General, string.Empty, string.Empty);
     private bool _quickActionInFlight;
+    private long _suppressDeckMotionHideUntilTicks;
     private readonly object _boundsLock = new();
     private AvatarBoundsSnapshot? _lastAvatarBounds;
     private bool _avatarPinned;
@@ -188,6 +189,7 @@ public partial class App : System.Windows.Application
         _quickAskWindow.AvatarNudgeRequested += () => _ = _avatarClient.SendLocomotionAsync("nudge");
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
+        _mainWindow.CollapseToMicroHudRequested += tab => OpenQuickAskSurface(triggerVoice: false, tab: tab);
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
@@ -611,23 +613,46 @@ public partial class App : System.Windows.Application
             _lastAvatarBounds = bounds;
         }
 
-        if (_quickAskWindow is not null && (nowInMotion ? !wasInMotion : (moved || wasInMotion)))
+        if (string.Equals(bounds.AvatarState, "grabbed", StringComparison.Ordinal))
+        {
+            Interlocked.Exchange(ref _suppressDeckMotionHideUntilTicks, 0);
+        }
+
+        if ((_quickAskWindow is not null || _mainWindow is not null) && (nowInMotion ? !wasInMotion : (moved || wasInMotion)))
         {
             Dispatcher.InvokeAsync(() =>
             {
-                if (_quickAskWindow is null)
+                if (_quickAskWindow is not null)
                 {
-                    return;
+                    if (nowInMotion)
+                    {
+                        // Avoid choppy mid-flight chasing: park bubble cleanly during motion without dismissing the turn.
+                        _quickAskWindow.HideForAvatarMotion();
+                    }
+                    else
+                    {
+                        // Smoothly restore & re-anchor once Capri settles at her new position.
+                        _quickAskWindow.RestoreAfterAvatarMotion(bounds);
+                    }
                 }
-                if (nowInMotion)
+                if (_mainWindow is not null)
                 {
-                    // Avoid choppy mid-flight chasing: park bubble cleanly during motion without dismissing the turn.
-                    _quickAskWindow.HideForAvatarMotion();
-                }
-                else
-                {
-                    // Smoothly restore & re-anchor once Capri settles at her new position.
-                    _quickAskWindow.RestoreAfterAvatarMotion(bounds);
+                    if (nowInMotion)
+                    {
+                        long until = Interlocked.Read(ref _suppressDeckMotionHideUntilTicks);
+                        if (Environment.TickCount64 >= until)
+                        {
+                            _mainWindow.HideForAvatarMotion();
+                        }
+                    }
+                    else if (_mainWindow.IsHiddenForAvatarMotion)
+                    {
+                        _mainWindow.RestoreAfterAvatarMotion(bounds);
+                    }
+                    else if (_mainWindow.IsVisible && moved)
+                    {
+                        _mainWindow.ReanchorToAvatarIfVisible(bounds);
+                    }
                 }
             });
         }
@@ -819,7 +844,7 @@ public partial class App : System.Windows.Application
     {
         if (_quickAskWindow is null) return;
         _avatarMenuWindow?.Dismiss();
-        if (_mainWindow is { IsVisible: true })
+        if (_mainWindow is not null)
         {
             _mainWindow.HideToCompanion(notifyHidden: false);
         }
@@ -1089,6 +1114,7 @@ public partial class App : System.Windows.Application
 
             if (dock is { ShouldParkAvatar: true } && !_avatarPinned && !_manualGameModeActive && _avatarClient is not null)
             {
+                Interlocked.Exchange(ref _suppressDeckMotionHideUntilTicks, Environment.TickCount64 + 950);
                 _ = _avatarClient.SendLocomotionAsync(
                     "come",
                     targetX: dock.Value.ParkAvatarPhysicalX,
