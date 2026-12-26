@@ -278,12 +278,13 @@ public partial class MainWindow
         }
     }
 
-    private async Task LoadOrganizerAsync()
+    private async Task<bool> LoadOrganizerAsync()
     {
+        if (!_brain.IsConnected) return false;
         try
         {
             var resp = await _brain.GetOrganizerSnapshotAsync(includeDone: false).ConfigureAwait(true);
-            if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object) return;
+            if (!resp.Ok || resp.Result.ValueKind != JsonValueKind.Object) return false;
 
             _hubTodos.Clear();
             if (resp.Result.TryGetProperty("notes", out var notesEl) && notesEl.ValueKind == JsonValueKind.Array)
@@ -318,9 +319,11 @@ public partial class MainWindow
                 }
             }
             HubReminderEmptyText.Visibility = _hubReminders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            return true;
         }
         catch
         {
+            return false;
         }
     }
 
@@ -746,9 +749,16 @@ public partial class MainWindow
             WakeActive: _continuousVoiceActive,
             GameModeActive: manualGameModeActive);
 
-    public async Task<bool> SetCompanionModeFromMicroHudAsync(string mode)
+    public async Task<(bool Ok, string Message)> SetCompanionModeFromMicroHudAsync(string mode)
     {
-        if (!_brain.IsConnected || string.IsNullOrWhiteSpace(mode)) return false;
+        if (!_brain.IsConnected)
+        {
+            return (false, UiStrings.T("Hub.StatusBrainOffline"));
+        }
+        if (string.IsNullOrWhiteSpace(mode))
+        {
+            return (false, UiStrings.T("Hub.StatusOrganizerError"));
+        }
         try
         {
             await _brain.UpdateConfigAsync(new Dictionary<string, object?>
@@ -760,12 +770,15 @@ public partial class MainWindow
             HighlightHubMode(mode);
             SidebarModeText.Text = mode.ToUpperInvariant();
             SelectComboValue(CompanionModeCombo, mode);
-            SetHubStatus(UiStrings.F("Hub.StatusModeSwitched", mode));
-            return true;
+            var okMsg = UiStrings.F("Hub.StatusModeSwitched", mode);
+            SetHubStatus(okMsg);
+            return (true, okMsg);
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            var errMsg = UiStrings.F("Hub.StatusModeError", ex.Message);
+            SetHubStatus(errMsg);
+            return (false, errMsg);
         }
     }
 
@@ -788,21 +801,25 @@ public partial class MainWindow
     public Task<bool> GoHomeFromMicroHudAsync() =>
         _avatar.SendLocomotionAsync("home");
 
-    public async Task<(IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)> RefreshOrganizerForMicroHudAsync()
-    {
-        await LoadOrganizerAsync().ConfigureAwait(true);
-        return (_hubTodos.ToList(), _hubReminders.ToList());
-    }
-
-    public async Task<(bool Ok, string ErrorMessage)> MutateOrganizerForMicroHudAsync(Dictionary<string, object?> args)
+    public async Task<(bool Ok, string ErrorMessage, IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)> RefreshOrganizerForMicroHudAsync()
     {
         if (!_brain.IsConnected)
         {
-            return (false, UiStrings.T("Hub.StatusBrainOffline"));
+            return (false, UiStrings.T("Hub.StatusBrainOffline"), _hubTodos.ToList(), _hubReminders.ToList());
+        }
+        bool ok = await LoadOrganizerAsync().ConfigureAwait(true);
+        return (ok, ok ? string.Empty : UiStrings.T("Hub.StatusOrganizerError"), _hubTodos.ToList(), _hubReminders.ToList());
+    }
+
+    public async Task<(bool Ok, string ErrorMessage, IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)> MutateOrganizerForMicroHudAsync(Dictionary<string, object?> args)
+    {
+        if (!_brain.IsConnected)
+        {
+            return (false, UiStrings.T("Hub.StatusBrainOffline"), _hubTodos.ToList(), _hubReminders.ToList());
         }
         if (_organizerMutationInFlight)
         {
-            return (false, string.Empty);
+            return (false, UiStrings.T("QA.BusyNotice"), _hubTodos.ToList(), _hubReminders.ToList());
         }
         _organizerMutationInFlight = true;
         try
@@ -810,18 +827,13 @@ public partial class MainWindow
             var resp = await _brain.MutateOrganizerAsync(args).ConfigureAwait(true);
             await RefreshHubPanelsAsync().ConfigureAwait(true);
             return resp.Ok
-                ? (true, string.Empty)
-                : (false, UiStrings.T("Hub.StatusOrganizerError"));
-        }
-        catch (BrainRpcException)
-        {
-            await LoadOrganizerAsync().ConfigureAwait(true);
-            return (false, UiStrings.T("Hub.StatusOrganizerError"));
+                ? (true, string.Empty, _hubTodos.ToList(), _hubReminders.ToList())
+                : (false, UiStrings.T("Hub.StatusOrganizerError"), _hubTodos.ToList(), _hubReminders.ToList());
         }
         catch
         {
             await LoadOrganizerAsync().ConfigureAwait(true);
-            return (false, UiStrings.T("Hub.StatusOrganizerError"));
+            return (false, UiStrings.T("Hub.StatusOrganizerError"), _hubTodos.ToList(), _hubReminders.ToList());
         }
         finally
         {

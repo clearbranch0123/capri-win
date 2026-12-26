@@ -133,7 +133,7 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
     if msg_type.as_deref() == Some("locomotion")
         || matches!(
             action_str.as_deref(),
-            Some("come" | "stay" | "follow" | "home" | "glide" | "teleport")
+            Some("come" | "stay" | "follow" | "home" | "glide" | "teleport" | "nudge")
         )
     {
         return Some(IpcCommand::Locomotion {
@@ -349,6 +349,13 @@ mod tests {
         assert!(matches!(
             pk,
             IpcCommand::Locomotion { ref action, enabled: Some(true), .. } if action == "peek"
+        ));
+
+        let nd = decode_ipc_line(br#"{"v":1,"type":"locomotion","action":"nudge"}"#)
+            .expect("valid nudge");
+        assert!(matches!(
+            nd,
+            IpcCommand::Locomotion { ref action, .. } if action == "nudge"
         ));
     }
 }

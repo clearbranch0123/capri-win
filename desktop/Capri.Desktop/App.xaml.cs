@@ -45,10 +45,10 @@ public partial class App : System.Windows.Application
     private Win32Hotkeys? _hotkeys;
     private MainWindow? _mainWindow;
     private QuickAskWindow? _quickAskWindow;
-    private QuickActionsWindow? _quickActionsWindow;
     private AvatarContextMenuWindow? _avatarMenuWindow;
     private DispatcherTimer? _foregroundTrackerTimer;
     private ForegroundContextSnapshot _lastExternalContext = new(ForegroundContextKind.General, string.Empty, string.Empty);
+    private bool _quickActionInFlight;
     private readonly object _boundsLock = new();
     private AvatarBoundsSnapshot? _lastAvatarBounds;
     private bool _avatarPinned;
@@ -129,7 +129,6 @@ public partial class App : System.Windows.Application
             _tempTracker,
             autoDetectFirstRunEnglish);
         _quickAskWindow = new QuickAskWindow(_tempTracker);
-        _quickActionsWindow = new QuickActionsWindow();
         _avatarMenuWindow = new AvatarContextMenuWindow();
 
         _foregroundTrackerTimer = new DispatcherTimer
@@ -145,8 +144,6 @@ public partial class App : System.Windows.Application
             }
         };
         _foregroundTrackerTimer.Start();
-
-        _quickActionsWindow.ActionSelected += (action, ctx) => _ = ExecuteQuickActionSafeAsync(action, ctx);
 
         _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(CyberdeckSection.Chat);
         _avatarMenuWindow.QuickActionsClicked += OpenQuickActionsSurface;
@@ -188,6 +185,7 @@ public partial class App : System.Windows.Application
         _quickAskWindow.GameModeToggleRequested += () => SetManualGameMode(!_manualGameModeActive);
         _quickAskWindow.TeleportWindowRequested += () => _mainWindow.TeleportWindowFromMicroHudAsync();
         _quickAskWindow.GoHomeRequested += () => _mainWindow.GoHomeFromMicroHudAsync();
+        _quickAskWindow.AvatarNudgeRequested += () => _ = _avatarClient.SendLocomotionAsync("nudge");
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
@@ -418,7 +416,6 @@ public partial class App : System.Windows.Application
         {
             _trayService?.ApplyLocalization();
             _quickAskWindow?.RefreshLocalization();
-            _quickActionsWindow?.RefreshLocalization();
             _mainWindow?.RefreshLocalizedRuntimeStrings();
         }
     }
@@ -704,7 +701,14 @@ public partial class App : System.Windows.Application
             else if (ev.Data.ValueKind == JsonValueKind.Object)
             {
                 var payload = ev.Data.Clone();
-                Dispatcher.InvokeAsync(() => _mainWindow?.HandleVoiceStateEvent(payload));
+                Dispatcher.InvokeAsync(() =>
+                {
+                    _mainWindow?.HandleVoiceStateEvent(payload);
+                    if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false, ActiveTab: MicroHudTab.Controls })
+                    {
+                        _quickAskWindow.RefreshActivePanelState();
+                    }
+                });
             }
             return;
         }
@@ -769,7 +773,7 @@ public partial class App : System.Windows.Application
             }
             if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false })
             {
-                _quickAskWindow.ShowInlinePanelFeedback(text);
+                _quickAskWindow.ShowInlinePanelFeedback(text, isError: false, durationMs: isAlert ? 9000 : 6500);
                 if (isAlert)
                 {
                     if (_quickAskWindow.ActiveTab == MicroHudTab.Tasks)
@@ -815,7 +819,6 @@ public partial class App : System.Windows.Application
     {
         if (_quickAskWindow is null) return;
         _avatarMenuWindow?.Dismiss();
-        _quickActionsWindow?.Dismiss();
         if (_mainWindow is { IsVisible: true })
         {
             _mainWindow.HideToCompanion(notifyHidden: false);
@@ -859,22 +862,32 @@ public partial class App : System.Windows.Application
 
     private async Task ExecuteQuickActionSafeAsync(QuickActionItem action, ForegroundContextSnapshot ctx)
     {
+        if (_quickActionInFlight)
+        {
+            NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), GetLastAvatarBounds(), isError: true);
+            return;
+        }
+        _quickActionInFlight = true;
         try
         {
             await ExecuteQuickActionAsync(action, ctx).ConfigureAwait(true);
         }
         catch
         {
-            _quickAskWindow?.ShowPassiveMessage(UiStrings.T("QA.ActionFailed"), GetLastAvatarBounds(), 5500);
+            NotifyQuickActionFeedback(UiStrings.T("QA.ActionFailed"), GetLastAvatarBounds(), isError: true);
+        }
+        finally
+        {
+            _quickActionInFlight = false;
         }
     }
 
-    private void NotifyQuickActionFeedback(string text, AvatarBoundsSnapshot? bounds)
+    private void NotifyQuickActionFeedback(string text, AvatarBoundsSnapshot? bounds, bool isError = false)
     {
         _mainWindow?.SetHubStatus(text);
         if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false })
         {
-            _quickAskWindow.ShowInlinePanelFeedback(text);
+            _quickAskWindow.ShowInlinePanelFeedback(text, isError: isError);
             if (_quickAskWindow.ActiveTab is MicroHudTab.Tasks or MicroHudTab.Controls)
             {
                 _quickAskWindow.RefreshActivePanelState();
@@ -943,25 +956,40 @@ public partial class App : System.Windows.Application
             {
                 if (_quickAskWindow is { IsBusy: true })
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds, isError: true);
                     return;
                 }
-                bool wasInteractiveOpen = _quickAskWindow is { IsVisible: true, IsPassiveMode: false };
+                bool wasVisible = _quickAskWindow is { IsVisible: true };
+                bool wasInteractiveOpen = wasVisible && _quickAskWindow is { IsPassiveMode: false };
                 var prevTab = _quickAskWindow?.ActiveTab ?? MicroHudTab.Actions;
-                if (wasInteractiveOpen)
+                if (wasVisible)
                 {
-                    _quickAskWindow!.Hide();
+                    _quickAskWindow!.HideBubble(userDismissed: false);
                 }
-                var snip = new RegionCaptureWindow();
-                if (snip.ShowDialog() == true && !string.IsNullOrEmpty(snip.CapturedFilePath) && _quickAskWindow is not null)
+                bool captured = false;
+                string? capturedPath = null;
+                try
+                {
+                    var snip = new RegionCaptureWindow();
+                    if (snip.ShowDialog() == true && !string.IsNullOrEmpty(snip.CapturedFilePath))
+                    {
+                        captured = true;
+                        capturedPath = snip.CapturedFilePath;
+                    }
+                }
+                finally
+                {
+                    var freshBounds = GetLastAvatarBounds();
+                    if (!captured && wasInteractiveOpen && _quickAskWindow is not null)
+                    {
+                        _quickAskWindow.FocusInput(freshBounds, prevTab);
+                    }
+                }
+                if (captured && !string.IsNullOrEmpty(capturedPath) && _quickAskWindow is not null)
                 {
                     PrepareQuickAskSurface();
-                    _quickAskWindow.AttachImage(snip.CapturedFilePath, isTemp: true);
-                    await _quickAskWindow.SubmitExternalPromptAsync(action.PromptTemplate, bounds).ConfigureAwait(true);
-                }
-                else if (wasInteractiveOpen && _quickAskWindow is not null)
-                {
-                    _quickAskWindow.FocusInput(bounds, prevTab);
+                    _quickAskWindow.AttachImage(capturedPath, isTemp: true);
+                    await _quickAskWindow.SubmitExternalPromptAsync(action.PromptTemplate, GetLastAvatarBounds()).ConfigureAwait(true);
                 }
                 break;
             }
@@ -972,31 +1000,27 @@ public partial class App : System.Windows.Application
                 var title = QuickActionCatalog.BuildTodoTitleFromClipboard(clip);
                 if (string.IsNullOrWhiteSpace(title))
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("QA.EmptyClipboard"), bounds);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.EmptyClipboard"), bounds, isError: true);
                     return;
                 }
-                if (_brainClient is not { IsConnected: true })
+                if (_mainWindow is null)
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds);
+                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds, isError: true);
                     return;
                 }
-                var resp = await _brainClient.MutateOrganizerAsync(new Dictionary<string, object?>
+                var (ok, errMsg, _, _) = await _mainWindow.MutateOrganizerForMicroHudAsync(new Dictionary<string, object?>
                 {
                     ["action"] = "add_note",
                     ["title"] = title,
                     ["kind"] = "todo",
                 }).ConfigureAwait(true);
-                if (resp.Ok)
+                if (ok)
                 {
                     NotifyQuickActionFeedback(UiStrings.F("QA.TodoSaved", title), bounds);
-                    if (_mainWindow is not null)
-                    {
-                        _ = _mainWindow.RefreshHubPanelsAsync();
-                    }
                 }
                 else
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("QA.ActionFailed"), bounds);
+                    NotifyQuickActionFeedback(string.IsNullOrWhiteSpace(errMsg) ? UiStrings.T("QA.ActionFailed") : errMsg, bounds, isError: true);
                 }
                 break;
             }
@@ -1007,35 +1031,32 @@ public partial class App : System.Windows.Application
                     && await _avatarClient.SendFocusTimerAsync("start", seconds: 25 * 60).ConfigureAwait(true);
                 NotifyQuickActionFeedback(
                     ok ? UiStrings.T("QA.FocusStarted") : UiStrings.T("Hub.StatusAvatarOffline"),
-                    bounds);
+                    bounds,
+                    isError: !ok);
                 break;
             }
 
             case QuickActionKind.QuickReminder15m:
             {
-                if (_brainClient is not { IsConnected: true })
+                if (_mainWindow is null)
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds);
+                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds, isError: true);
                     return;
                 }
                 var title = QuickActionCatalog.BuildReminderTitle(ctx);
-                var resp = await _brainClient.MutateOrganizerAsync(new Dictionary<string, object?>
+                var (ok, errMsg, _, _) = await _mainWindow.MutateOrganizerForMicroHudAsync(new Dictionary<string, object?>
                 {
                     ["action"] = "add_reminder",
                     ["title"] = title,
                     ["when"] = "15m",
                 }).ConfigureAwait(true);
-                if (resp.Ok)
+                if (ok)
                 {
                     NotifyQuickActionFeedback(UiStrings.F("QA.ReminderSaved", title), bounds);
-                    if (_mainWindow is not null)
-                    {
-                        _ = _mainWindow.RefreshHubPanelsAsync();
-                    }
                 }
                 else
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("QA.ActionFailed"), bounds);
+                    NotifyQuickActionFeedback(string.IsNullOrWhiteSpace(errMsg) ? UiStrings.T("QA.ActionFailed") : errMsg, bounds, isError: true);
                 }
                 break;
             }
@@ -1050,7 +1071,6 @@ public partial class App : System.Windows.Application
     {
         if (_mainWindow is null) return;
         _avatarMenuWindow?.Dismiss();
-        _quickActionsWindow?.Dismiss();
         _quickAskWindow?.HideBubble(userDismissed: false);
 
         bool wasVisible = _mainWindow.IsVisible;
@@ -1125,7 +1145,6 @@ public partial class App : System.Windows.Application
         _foregroundTrackerTimer?.Stop();
         _mainWindow?.PrepareForRealClose();
         _quickAskWindow?.Close();
-        _quickActionsWindow?.Close();
         _avatarMenuWindow?.Close();
         _hotkeys?.Dispose();
         _trayService?.Dispose();

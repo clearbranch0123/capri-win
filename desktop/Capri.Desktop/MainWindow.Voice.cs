@@ -23,11 +23,14 @@ namespace Capri.Desktop;
 public partial class MainWindow
 {
     private async void OnHeaderTtsToggleClick(object sender, RoutedEventArgs e) =>
-        await ToggleTtsFromHostAsync().ConfigureAwait(true);
+        _ = await ToggleTtsFromHostAsync().ConfigureAwait(true);
 
-    public async Task ToggleTtsFromHostAsync()
+    public async Task<(bool Ok, string ErrorMessage)> ToggleTtsFromHostAsync()
     {
-        if (!_brain.IsConnected) return;
+        if (!_brain.IsConnected)
+        {
+            return (false, UiStrings.T("Hub.StatusBrainOffline"));
+        }
         bool next = !_settingsSnap.TtsEnabled;
         try
         {
@@ -37,10 +40,13 @@ public partial class MainWindow
             }).ConfigureAwait(true);
             _settingsSnap.TtsEnabled = next;
             ApplySnapshotToUi(_settingsSnap);
+            return (true, string.Empty);
         }
         catch (Exception ex)
         {
-            AppendSystemNotice(UiStrings.F("Chat.TtsToggleError", ex.Message));
+            var msg = UiStrings.F("Chat.TtsToggleError", ex.Message);
+            AppendSystemNotice(msg);
+            return (false, msg);
         }
     }
 
@@ -200,11 +206,14 @@ public partial class MainWindow
     }
 
     private async void OnHeaderWakeToggleClick(object sender, RoutedEventArgs e) =>
-        await ToggleWakeFromHostAsync().ConfigureAwait(true);
+        _ = await ToggleWakeFromHostAsync().ConfigureAwait(true);
 
-    public async Task ToggleWakeFromHostAsync()
+    public async Task<(bool Ok, string ErrorMessage)> ToggleWakeFromHostAsync()
     {
-        if (!_brain.IsConnected) return;
+        if (!_brain.IsConnected)
+        {
+            return (false, UiStrings.T("Hub.StatusBrainOffline"));
+        }
         HeaderWakeToggleBtn.IsEnabled = false;
         try
         {
@@ -214,6 +223,7 @@ public partial class MainWindow
                 _continuousVoiceActive = false;
                 UpdateWakeAndVoskUi();
                 MicIndicatorPill.Visibility = Visibility.Collapsed;
+                return (true, string.Empty);
             }
             else
             {
@@ -234,15 +244,20 @@ public partial class MainWindow
                         System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
                         UiStrings.T("Header.MicTipLocal"));
                 }
+                return (true, string.Empty);
             }
         }
         catch (BrainRpcException rpcEx) when (string.Equals(rpcEx.Code, "vosk_model_missing", StringComparison.Ordinal))
         {
-            AppendSystemNotice(UiStrings.T("Chat.WakeNeedModel"));
+            var msg = UiStrings.T("Chat.WakeNeedModel");
+            AppendSystemNotice(msg);
+            return (false, msg);
         }
         catch (Exception ex)
         {
-            AppendSystemNotice(UiStrings.F("Chat.VoiceError", ex.Message));
+            var msg = UiStrings.F("Chat.VoiceError", ex.Message);
+            AppendSystemNotice(msg);
+            return (false, msg);
         }
         finally
         {

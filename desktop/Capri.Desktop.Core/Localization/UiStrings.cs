@@ -588,10 +588,8 @@ public static class UiStrings
             "Выдели область экрана · Esc или ПКМ для отмены",
             "Drag to capture screen region · Esc or Right-Click to cancel"),
 
-        // Context-Aware Quick Actions (v0.6.0)
+        // Context-Aware Quick Actions (v0.6.0 / unified in Micro-HUD v0.7.0)
         ["Title.QuickActions"] = ("Быстрые действия Капри", "Capri Quick Actions"),
-        ["QA.Header"] = ("БЫСТРЫЕ ДЕЙСТВИЯ", "QUICK ACTIONS"),
-        ["QA.Hint"] = ("1 клик под активное окно · Esc — закрыть", "1-click context palette · Esc to close"),
         ["QA.Ctx.CodeTerminal"] = ("КОД / ТЕРМИНАЛ", "CODE / TERMINAL"),
         ["QA.Ctx.Browser"] = ("БРАУЗЕР", "BROWSER"),
         ["QA.Ctx.DocumentsFiles"] = ("ДОКУМЕНТЫ", "DOCUMENTS"),

@@ -438,8 +438,17 @@ impl AvatarVisualState {
                 target_y,
                 enabled,
             } => {
-                self.wake_up(sprites);
+                if action != "nudge" {
+                    self.wake_up(sprites);
+                }
                 match action.as_str() {
+                    "nudge" => {
+                        if !self.reduced_motion && !self.power_saver_active && self.pose != "sleep" {
+                            physics.scale_x = 1.045;
+                            physics.scale_y = 0.955;
+                            physics.impact_ripple = physics.impact_ripple.max(0.35);
+                        }
+                    }
                     "home" => {
                         self.follow_cursor = false;
                         self.pending_locomotion = Some(LocomotionRequest::Home);

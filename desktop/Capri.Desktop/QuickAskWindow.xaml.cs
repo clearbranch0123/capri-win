@@ -34,6 +34,7 @@ public partial class QuickAskWindow : Window
     public event Action? SnipRequested;
     public event Func<Action<string>?, Task<string?>>? VoiceCaptureRequested;
     public event Action? VoiceStopRequested;
+    public event Action? AvatarNudgeRequested;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -60,6 +61,17 @@ public partial class QuickAskWindow : Window
     private string? _currentPassiveTurnId;
     private string? _dismissedPassiveTurnId;
     private MicroHudFeedBubbleViewModel? _liveStreamBubble;
+    private DateTime _lastAvatarNudgeUtc = DateTime.MinValue;
+
+    private void RequestAvatarNudge()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastAvatarNudgeUtc).TotalMilliseconds >= 1200)
+        {
+            _lastAvatarNudgeUtc = now;
+            AvatarNudgeRequested?.Invoke();
+        }
+    }
 
     private static readonly SolidColorBrush ReadyStatusBrush = new(System.Windows.Media.Color.FromRgb(0x16, 0x30, 0x29));
     private static readonly SolidColorBrush ReadyStatusBorder = new(System.Windows.Media.Color.FromArgb(0x55, 0x4A, 0xDE, 0xB0));
@@ -185,6 +197,10 @@ public partial class QuickAskWindow : Window
     {
         bool changed = _activeTab != tab;
         _activeTab = tab;
+        if (HudRemPresetCombo.IsDropDownOpen)
+        {
+            HudRemPresetCombo.IsDropDownOpen = false;
+        }
 
         HighlightTabButton(TabChatBtn, tab == MicroHudTab.Chat);
         HighlightTabButton(TabTasksBtn, tab == MicroHudTab.Tasks);
@@ -197,6 +213,7 @@ public partial class QuickAskWindow : Window
             if (changed && animate && IsVisible)
             {
                 AnimateTabTransition();
+                RequestAvatarNudge();
             }
             if (tab == MicroHudTab.Chat && IsVisible)
             {
@@ -558,6 +575,7 @@ public partial class QuickAskWindow : Window
         _passiveStreaming = false;
         _isMouseInside = false;
         _autoHideTimer.Stop();
+        ClearInlineToast();
         Hide();
     }
 

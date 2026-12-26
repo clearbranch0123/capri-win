@@ -382,6 +382,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Row 0: Cyberpunk HUD Header -->
@@ -1029,13 +1030,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-
-                        <TextBlock x:Name="HudActionsStatusText"
-                                   Foreground="#5CE5BC"
-                                   FontSize="11"
-                                   Margin="2,3,0,0"
-                                   Visibility="Collapsed"
-                                   TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </ScrollViewer>
 
@@ -1097,16 +1091,39 @@
                                     Style="{StaticResource HudChipButton}"
                                     Click="OnOpenHubBridgeClick" />
                         </Grid>
-
-                        <TextBlock x:Name="HudControlsStatusText"
-                                   Foreground="#5CE5BC"
-                                   FontSize="11"
-                                   Margin="2,6,0,0"
-                                   Visibility="Collapsed"
-                                   TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
+
+                <!-- Row 3: Unified Shell-Level Toast Banner (Visible Across All 4 Tabs, Always Above Scroll Fold) -->
+                <controls:ChamferedBorder x:Name="HudToastBanner"
+                                          Grid.Row="3"
+                                          Visibility="Collapsed"
+                                          Background="#13192A"
+                                          BorderBrush="#4A4ADEB0"
+                                          BorderThickness="1"
+                                          TopLeftCut="4"
+                                          TopRightCut="0"
+                                          BottomRightCut="4"
+                                          BottomLeftCut="0"
+                                          Padding="9,5"
+                                          Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="HudToastAccentBar" Grid.Column="0" Width="2" Margin="0,1,8,1" Background="#4ADEB0" />
+                        <TextBlock x:Name="HudToastText"
+                                   Grid.Column="1"
+                                   Foreground="#DCE2EE"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"
+                                   MaxHeight="42"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </controls:ChamferedBorder>
             </Grid>
         </controls:ChamferedBorder>
     </Grid>
