@@ -2,6 +2,20 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.0 (Avatar-First Micro-HUD & Tethered Cyberdeck Projection)
+
+A landmark UX overhaul putting Capri's living desktop avatar at the center of everyday interaction: a unified 4-tab **Capri Micro-HUD** (**Chat · Tasks · Actions · Controls**), a **Tethered Cyberdeck** projection with a directional neon tail and `Micro ↔ Full` switching, subtle Rust `nudge` micro-reactions, and atomic `move_file(overwrite=True)` safety.
+
+### Avatar-First 4-Tab Micro-HUD (`QuickAskWindow.xaml`, `QuickAskWindow.Panels.cs`, `BubbleAnchorLayout.cs`)
+- **4 Chamfered HUD Tabs (`Ctrl+1..4`):** **Chat** (live multi-turn mini-feed synced 1:1 with the active Cyberdeck session, native Markdown & code cards, streaming & `Stop`), **Tasks** (inline To-Do + quick preset reminders sharing the organizer mutex with zero double-reload), **Actions** (context-aware Quick Actions integrated directly inside Micro-HUD, retiring the separate `QuickActionsWindow`), and **Controls** (Companion Mode, Focus Timer, `TTS`, `WAKE`, `Game Mode`, `To Window / Home`).
+- **Unified Shell-Level Toast Banner (`HudToastBanner`):** visible across all 4 tabs above the scroll fold with dynamic viewport height reservation (`UpdateScrollViewportBudgets`) and auto-hide, delivering reminders, proactive messages, and honest offline/error statuses.
+- **Rock-Solid Anchoring:** dynamic `ComputeMaxHudHeight` capping on small/high-DPI displays, sticky `preferredPlacement` + `_isAnchoring` reentrancy guards eliminating `Above ↔ Left` `TailSide` layout oscillation, and full tab/draft preservation across avatar moves.
+
+### Tethered Cyberdeck Projection & Living Avatar Sync (`MainWindow.xaml/.cs`, `ChamferedBorder.cs`, `protocol.rs`, `renderer.rs`)
+- **Tethered Projection (`Micro ↔ Full`):** removed standalone `DragMove` and `— / □` chrome from Cyberdeck, added a directional neon projection tail (`TailOffsetRatio="0.66"`) pointing straight at Capri, bound Cyberdeck to hide/re-anchor automatically whenever Capri moves across windows or monitors, and added 1-click `Micro ↔ Full` switching preserving the active workspace.
+- **Subtle Rust `nudge` Micro-Reaction:** non-destructive holographic squash & aura pulse when interacting with Micro-HUD (respecting `Reduced Motion`, `Game Mode`, and `sleep`).
+- **Atomic `move_file(overwrite=True)` Safety (`capri/tools/fs.py`):** atomic `os.replace` on same-volume overwrites and staged `.capri_bak_*.tmp` backup with full rollback on cross-drive copy failures (`160` Python · `50` C# · `18` Rust tests = **228/228 passed**).
+
 ## v0.6.0 (Daily Companion & 30-Second Onboarding)
 
 A major usability and daily-productivity release modularizing the Python Brain & WPF host, adding a 30-second First-Run Onboarding Wizard, introducing everyday Windows 11 companion tools (reminders, To-Do, clipboard, safe Recycle Bin file sorting, audio/brightness/power controls, background watchers, and `.pdf`/`.docx`/`.xlsx` readers), adding a symmetric 2×2 Capabilities Overview & compact Organizer inside **Hub**, and shipping a separate context-aware **Quick Actions** HUD palette.

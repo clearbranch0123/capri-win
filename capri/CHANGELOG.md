@@ -2,6 +2,11 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.7.0 (Avatar-First Micro-HUD & Tethered Cyberdeck Projection)
+- Unified 4-tab **Capri Micro-HUD** (**Chat · Tasks · Actions · Controls**, `Ctrl+1..4`) with live synced multi-turn chat feed, inline To-Do & preset reminders, integrated context-aware Quick Actions, 1-screen companion controls, and shell-level auto-hiding toast banner.
+- **Tethered Cyberdeck Projection (`Micro ↔ Full`):** removed standalone `DragMove` / `— □` chrome, added directional neon projection tail pointing at Capri, automatic follow across avatar moves/monitors, and 1-click `Micro ↔ Full` switching.
+- Subtle Rust `nudge` micro-reactions, oscillation-free sticky HUD anchoring, and atomic `move_file(overwrite=True)` with cross-drive rollback (`160` Python · `50` C# · `18` Rust tests).
+
 ## v0.6.0 (Daily Companion & 30-Second Onboarding)
 
 - **Codebase modularization:** split `MainWindow.xaml.cs` into partial files and `capri/brain/service.py` into 5 Zero-Qt mixins.

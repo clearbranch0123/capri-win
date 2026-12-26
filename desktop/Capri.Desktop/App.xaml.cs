@@ -889,7 +889,7 @@ public partial class App : System.Windows.Application
     {
         if (_quickActionInFlight)
         {
-            NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), GetLastAvatarBounds(), isError: true);
+            NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), GetLastAvatarBounds(), isError: false);
             return;
         }
         _quickActionInFlight = true;
@@ -981,7 +981,7 @@ public partial class App : System.Windows.Application
             {
                 if (_quickAskWindow is { IsBusy: true })
                 {
-                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds, isError: true);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds, isError: false);
                     return;
                 }
                 bool wasVisible = _quickAskWindow is { IsVisible: true };

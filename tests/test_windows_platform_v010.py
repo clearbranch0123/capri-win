@@ -61,7 +61,7 @@ def test_version_and_licensing_files():
     pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
     m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj, re.MULTILINE)
     assert m is not None
-    assert __version__ == m.group(1) == "0.6.0"
+    assert __version__ == m.group(1) == "0.7.0"
     assert (root / "LICENSE").exists()
     notice = (root / "ASSETS_NOTICE.md").read_text(encoding="utf-8")
     pkg_notice = (root / "capri" / "ASSETS_NOTICE.md").read_text(encoding="utf-8")

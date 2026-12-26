@@ -1,7 +1,7 @@
 """
 CAPRI-WIN // Cyberpunk AI Companion for Windows 11
-Construct Relic Engram — Native Windows 11 Edition (v0.6.0)
+Construct Relic Engram — Native Windows 11 Edition (v0.7.0)
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __codename__ = "WINDOWS 11 NATIVE"

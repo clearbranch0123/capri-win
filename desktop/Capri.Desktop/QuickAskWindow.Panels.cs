@@ -375,7 +375,6 @@ public partial class QuickAskWindow
     private void OnHudActionItemClick(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: QuickActionItem item }) return;
-        RequestAvatarNudge();
         QuickActionExecuted?.Invoke(item, _actionsContext);
     }
 
