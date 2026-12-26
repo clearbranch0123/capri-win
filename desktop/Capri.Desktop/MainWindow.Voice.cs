@@ -22,7 +22,10 @@ namespace Capri.Desktop;
 
 public partial class MainWindow
 {
-    private async void OnHeaderTtsToggleClick(object sender, RoutedEventArgs e)
+    private async void OnHeaderTtsToggleClick(object sender, RoutedEventArgs e) =>
+        await ToggleTtsFromHostAsync().ConfigureAwait(true);
+
+    public async Task ToggleTtsFromHostAsync()
     {
         if (!_brain.IsConnected) return;
         bool next = !_settingsSnap.TtsEnabled;
@@ -196,7 +199,10 @@ public partial class MainWindow
         }
     }
 
-    private async void OnHeaderWakeToggleClick(object sender, RoutedEventArgs e)
+    private async void OnHeaderWakeToggleClick(object sender, RoutedEventArgs e) =>
+        await ToggleWakeFromHostAsync().ConfigureAwait(true);
+
+    public async Task ToggleWakeFromHostAsync()
     {
         if (!_brain.IsConnected) return;
         HeaderWakeToggleBtn.IsEnabled = false;

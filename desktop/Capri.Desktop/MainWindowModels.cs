@@ -31,6 +31,12 @@ public enum CyberdeckSection
 
 public readonly record struct MicroHudFeedEntry(bool IsUser, string Text);
 
+public readonly record struct MicroHudControlsSnapshot(
+    string CompanionMode,
+    bool TtsEnabled,
+    bool WakeActive,
+    bool GameModeActive);
+
 public sealed record MemoryEntryItem(string Key, string Fact, string Category)
 {
     public string CategoryLabel => Category.ToUpperInvariant();

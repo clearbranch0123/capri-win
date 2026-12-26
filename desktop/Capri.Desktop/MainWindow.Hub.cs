@@ -739,5 +739,95 @@ public partial class MainWindow
         }
     }
 
+    public MicroHudControlsSnapshot GetMicroHudControlsSnapshot(bool manualGameModeActive) =>
+        new(
+            CompanionMode: string.IsNullOrWhiteSpace(_settingsSnap.CompanionMode) ? "normal" : _settingsSnap.CompanionMode,
+            TtsEnabled: _settingsSnap.TtsEnabled,
+            WakeActive: _continuousVoiceActive,
+            GameModeActive: manualGameModeActive);
+
+    public async Task<bool> SetCompanionModeFromMicroHudAsync(string mode)
+    {
+        if (!_brain.IsConnected || string.IsNullOrWhiteSpace(mode)) return false;
+        try
+        {
+            await _brain.UpdateConfigAsync(new Dictionary<string, object?>
+            {
+                ["companion"] = new Dictionary<string, object?> { ["mode"] = mode },
+            }).ConfigureAwait(true);
+            await _avatar.SendConfigSyncAsync(companionMode: mode).ConfigureAwait(true);
+            _settingsSnap.CompanionMode = mode;
+            HighlightHubMode(mode);
+            SidebarModeText.Text = mode.ToUpperInvariant();
+            SelectComboValue(CompanionModeCombo, mode);
+            SetHubStatus(UiStrings.F("Hub.StatusModeSwitched", mode));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<bool> SetFocusTimerFromMicroHudAsync(double seconds)
+    {
+        bool ok = await _avatar.SendFocusTimerAsync(
+            seconds > 0 ? "start" : "stop",
+            seconds: seconds > 0 ? seconds : null).ConfigureAwait(true);
+        SetHubStatus(ok
+            ? (seconds > 0
+                ? UiStrings.F("Hub.StatusFocusStarted", Math.Round(seconds / 60.0))
+                : UiStrings.T("Hub.StatusFocusStopped"))
+            : UiStrings.T("Hub.StatusAvatarOffline"));
+        return ok;
+    }
+
+    public Task<bool> TeleportWindowFromMicroHudAsync() =>
+        _avatar.SendLocomotionAsync("teleport_window");
+
+    public Task<bool> GoHomeFromMicroHudAsync() =>
+        _avatar.SendLocomotionAsync("home");
+
+    public async Task<(IReadOnlyList<TodoItemView> Todos, IReadOnlyList<ReminderItemView> Reminders)> RefreshOrganizerForMicroHudAsync()
+    {
+        await LoadOrganizerAsync().ConfigureAwait(true);
+        return (_hubTodos.ToList(), _hubReminders.ToList());
+    }
+
+    public async Task<(bool Ok, string ErrorMessage)> MutateOrganizerForMicroHudAsync(Dictionary<string, object?> args)
+    {
+        if (!_brain.IsConnected)
+        {
+            return (false, UiStrings.T("Hub.StatusBrainOffline"));
+        }
+        if (_organizerMutationInFlight)
+        {
+            return (false, string.Empty);
+        }
+        _organizerMutationInFlight = true;
+        try
+        {
+            var resp = await _brain.MutateOrganizerAsync(args).ConfigureAwait(true);
+            await RefreshHubPanelsAsync().ConfigureAwait(true);
+            return resp.Ok
+                ? (true, string.Empty)
+                : (false, UiStrings.T("Hub.StatusOrganizerError"));
+        }
+        catch (BrainRpcException)
+        {
+            await LoadOrganizerAsync().ConfigureAwait(true);
+            return (false, UiStrings.T("Hub.StatusOrganizerError"));
+        }
+        catch
+        {
+            await LoadOrganizerAsync().ConfigureAwait(true);
+            return (false, UiStrings.T("Hub.StatusOrganizerError"));
+        }
+        finally
+        {
+            _organizerMutationInFlight = false;
+        }
+    }
+
     // =========================================================================
 }

@@ -30,7 +30,6 @@ public partial class QuickAskWindow : Window
     public event Func<string, IReadOnlyList<ChatAttachment>, Action<string>, Task>? QuickAskSubmitted;
     public event Action? OpenCyberdeckRequested;
     public event Action<CyberdeckSection>? OpenDeckSectionRequested;
-    public event Action? QuickActionsRequested;
     public event Action? CancelActiveRequested;
     public event Action? SnipRequested;
     public event Func<Action<string>?, Task<string?>>? VoiceCaptureRequested;
@@ -96,6 +95,7 @@ public partial class QuickAskWindow : Window
         InitializeComponent();
         ReplyBlocksControl.ItemsSource = _replyBlocks;
         ChatFeedControl.ItemsSource = _feedItems;
+        InitializeMicroHudPanels();
         SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
         SelectTab(MicroHudTab.Chat, animate: false);
 
@@ -154,8 +154,8 @@ public partial class QuickAskWindow : Window
         {
             ChatTabPanel.Visibility = Visibility.Visible;
             TasksTabPanel.Visibility = Visibility.Collapsed;
-            ActionsTabPanel.Visibility = Visibility.Collapsed;
-            ControlsTabPanel.Visibility = Visibility.Collapsed;
+            ActionsScroll.Visibility = Visibility.Collapsed;
+            ControlsScroll.Visibility = Visibility.Collapsed;
         }
         else
         {
@@ -170,8 +170,8 @@ public partial class QuickAskWindow : Window
     {
         ChatTabPanel.Visibility = tab == MicroHudTab.Chat ? Visibility.Visible : Visibility.Collapsed;
         TasksTabPanel.Visibility = tab == MicroHudTab.Tasks ? Visibility.Visible : Visibility.Collapsed;
-        ActionsTabPanel.Visibility = tab == MicroHudTab.Actions ? Visibility.Visible : Visibility.Collapsed;
-        ControlsTabPanel.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
+        ActionsScroll.Visibility = tab == MicroHudTab.Actions ? Visibility.Visible : Visibility.Collapsed;
+        ControlsScroll.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void HighlightTabButton(System.Windows.Controls.Button btn, bool active)
@@ -203,6 +203,10 @@ public partial class QuickAskWindow : Window
                 ReplyScroll.ScrollToEnd();
                 QueryBox.Focus();
             }
+            else if (IsVisible)
+            {
+                RefreshActivePanelState();
+            }
             if (IsVisible && _lastBounds is not null)
             {
                 Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds), DispatcherPriority.Loaded);
@@ -218,12 +222,6 @@ public partial class QuickAskWindow : Window
         TabContentHost.BeginAnimation(OpacityProperty, fade);
         TabSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
     }
-
-    public bool HasActiveTyping =>
-        !_passiveMode && (_voiceActive || !string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0);
-
-    public bool HasActiveInteraction =>
-        _busy || _passiveStreaming || _voiceActive || (!_passiveMode && (!string.IsNullOrWhiteSpace(QueryBox.Text) || _attachments.Count > 0));
 
     private static void PopulateBlocks(ObservableCollection<ChatBlockViewModel> target, string text)
     {
@@ -420,6 +418,7 @@ public partial class QuickAskWindow : Window
             _liveStreamBubble.RoleLabel = UiStrings.T("MicroHud.RoleCapri");
         }
         RebuildFeedItems();
+        RefreshActivePanelState();
     }
 
     private void SchedulePassiveAutoHide(string text)
@@ -490,10 +489,17 @@ public partial class QuickAskWindow : Window
         AnimateBubbleEntrance();
         ShowActivated = true;
 
-        if (restoreInteractive && _activeTab == MicroHudTab.Chat)
+        if (restoreInteractive)
         {
-            QueryBox.Focus();
-            ReplyScroll.ScrollToEnd();
+            if (_activeTab == MicroHudTab.Chat)
+            {
+                QueryBox.Focus();
+                ReplyScroll.ScrollToEnd();
+            }
+            else
+            {
+                RefreshActivePanelState();
+            }
         }
         else if (_wasPassiveBeforeMotion && !_passiveStreaming && !_bgSpeechActive && !_isMouseInside)
         {
@@ -598,6 +604,10 @@ public partial class QuickAskWindow : Window
             ReplyScroll.ScrollToEnd();
             QueryBox.Focus();
             QueryBox.SelectAll();
+        }
+        else
+        {
+            RefreshActivePanelState();
         }
     }
 
@@ -708,6 +718,10 @@ public partial class QuickAskWindow : Window
         {
             MaxHeight = maxH;
             ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0);
+            TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0);
+            double panelMaxH = Math.Max(110.0, maxH - 140.0);
+            ActionsScroll.MaxHeight = panelMaxH;
+            ControlsScroll.MaxHeight = panelMaxH;
         }
 
         double bw = ActualWidth > 40.0 ? ActualWidth : Width;
@@ -861,6 +875,12 @@ public partial class QuickAskWindow : Window
     {
         if (e.Key == Key.Escape)
         {
+            if (HudRemPresetCombo.IsDropDownOpen)
+            {
+                HudRemPresetCombo.IsDropDownOpen = false;
+                e.Handled = true;
+                return;
+            }
             HideBubble(userDismissed: true);
             e.Handled = true;
             return;
@@ -957,12 +977,6 @@ public partial class QuickAskWindow : Window
     {
         HideBubble();
         SnipRequested?.Invoke();
-    }
-
-    private void OnQuickActionsClick(object sender, RoutedEventArgs e)
-    {
-        HideBubble();
-        QuickActionsRequested?.Invoke();
     }
 
     public async Task SubmitExternalPromptAsync(string prompt, AvatarBoundsSnapshot? bounds)

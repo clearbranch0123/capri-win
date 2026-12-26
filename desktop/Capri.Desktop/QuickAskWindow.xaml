@@ -735,89 +735,377 @@
                         </controls:ChamferedBorder>
                     </Grid>
 
-                    <!-- TAB 2: TASKS (Stage 1 bridge -> full inline organizer in Stage 2) -->
-                    <controls:ChamferedBorder x:Name="TasksTabPanel"
-                                              Visibility="Collapsed"
-                                              Background="#121524"
-                                              BorderBrush="#272D47"
-                                              BorderThickness="1"
-                                              TopLeftCut="6"
-                                              TopRightCut="0"
-                                              BottomRightCut="6"
-                                              BottomLeftCut="0"
-                                              Padding="14,12">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource Str.MicroHud.TasksBridgeHint}"
-                                       Foreground="#A5AEC7"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="12"
-                                       LineHeight="18"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,12" />
+                    <!-- TAB 2: INLINE TASKS & REMINDERS -->
+                    <Grid x:Name="TasksTabPanel" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <ScrollViewer x:Name="TasksScroll"
+                                      Grid.Row="0"
+                                      MaxHeight="240"
+                                      Padding="0,0,4,0"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <!-- Quick To-Do Add Row -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:ChamferedBorder Grid.Column="0"
+                                                              Background="#0C0F1A"
+                                                              BorderBrush="#292F4A"
+                                                              BorderThickness="1"
+                                                              TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
+                                                              Padding="4,2">
+                                        <Grid>
+                                            <TextBox x:Name="HudTodoInput"
+                                                     Height="24"
+                                                     VerticalContentAlignment="Center"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="#E6EAF2"
+                                                     CaretBrush="#E0527A"
+                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                     FontSize="12"
+                                                     Padding="4,0"
+                                                     TextChanged="OnHudTodoTextChanged"
+                                                     PreviewKeyDown="OnHudTodoKeyDown" />
+                                            <TextBlock x:Name="HudTodoPlaceholder"
+                                                       Text="{DynamicResource Str.MicroHud.TodoPlaceholder}"
+                                                       Foreground="#5D6785"
+                                                       FontSize="11.5"
+                                                       Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
+                                    </controls:ChamferedBorder>
+                                    <Button Grid.Column="1"
+                                            Content="+"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="5,0,0,0"
+                                            FontSize="14"
+                                            Padding="0"
+                                            Style="{StaticResource HudSendButton}"
+                                            Click="OnHudAddTodoClick" />
+                                </Grid>
+
+                                <!-- Open To-Do List -->
+                                <ItemsControl x:Name="HudTodoList" Margin="0,0,0,4">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#121626" BorderBrush="#232942" BorderThickness="1" CornerRadius="2" Padding="7,4" Margin="0,0,0,4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox Grid.Column="0"
+                                                              IsChecked="{Binding IsDone, Mode=OneWay}"
+                                                              Tag="{Binding Id}"
+                                                              VerticalAlignment="Center"
+                                                              Margin="0,0,7,0"
+                                                              Click="OnHudTodoToggleClick" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Title}"
+                                                               Foreground="#DCE2EE"
+                                                               FontSize="12"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                    <Button Grid.Column="2"
+                                                            Content="×"
+                                                            Tag="{Binding Id}"
+                                                            MinHeight="20"
+                                                            Height="20"
+                                                            Width="20"
+                                                            Padding="0"
+                                                            FontSize="10.5"
+                                                            Margin="6,0,0,0"
+                                                            Style="{StaticResource HudChipButton}"
+                                                            Click="OnHudDeleteTodoClick" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="HudTodoEmptyText"
+                                           Text="{DynamicResource Str.MicroHud.NoTasks}"
+                                           Foreground="#64708C"
+                                           FontSize="11"
+                                           Margin="2,0,0,8" />
+
+                                <Border Height="1" Background="#222842" Margin="0,2,0,8" />
+
+                                <!-- Quick 1-Click Reminder Add Row -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:ChamferedBorder Grid.Column="0"
+                                                              Background="#0C0F1A"
+                                                              BorderBrush="#292F4A"
+                                                              BorderThickness="1"
+                                                              TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
+                                                              Padding="4,2">
+                                        <Grid>
+                                            <TextBox x:Name="HudRemInput"
+                                                     Height="24"
+                                                     VerticalContentAlignment="Center"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="#E6EAF2"
+                                                     CaretBrush="#E0527A"
+                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                     FontSize="12"
+                                                     Padding="4,0"
+                                                     TextChanged="OnHudRemTextChanged"
+                                                     PreviewKeyDown="OnHudRemKeyDown" />
+                                            <TextBlock x:Name="HudRemPlaceholder"
+                                                       Text="{DynamicResource Str.MicroHud.RemPlaceholder}"
+                                                       Foreground="#5D6785"
+                                                       FontSize="11.5"
+                                                       Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
+                                    </controls:ChamferedBorder>
+                                    <ComboBox x:Name="HudRemPresetCombo"
+                                              Grid.Column="1"
+                                              Width="96"
+                                              Height="30"
+                                              Margin="5,0,0,0"
+                                              FontSize="11"
+                                              SelectedIndex="1">
+                                        <ComboBoxItem Tag="5m" Content="{DynamicResource Str.Hub.RemPreset.5m}" />
+                                        <ComboBoxItem Tag="15m" Content="{DynamicResource Str.Hub.RemPreset.15m}" />
+                                        <ComboBoxItem Tag="30m" Content="{DynamicResource Str.Hub.RemPreset.30m}" />
+                                        <ComboBoxItem Tag="1h" Content="{DynamicResource Str.Hub.RemPreset.1h}" />
+                                        <ComboBoxItem Tag="tomorrow 09:00" Content="{DynamicResource Str.Hub.RemPreset.Tom9}" />
+                                    </ComboBox>
+                                    <Button Grid.Column="2"
+                                            Content="+"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="5,0,0,0"
+                                            FontSize="14"
+                                            Padding="0"
+                                            Style="{StaticResource HudSendButton}"
+                                            Click="OnHudAddReminderClick" />
+                                </Grid>
+
+                                <!-- Active Reminders List -->
+                                <ItemsControl x:Name="HudReminderList" Margin="0,0,0,4">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#121626" BorderBrush="#232942" BorderThickness="1" CornerRadius="2" Padding="7,4" Margin="0,0,0,4">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                                        <TextBlock Text="{Binding Title}" Foreground="#E6EAF2" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding DueLabel}" Foreground="#4ADEB0" FontSize="10" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1"
+                                                            Content="×"
+                                                            Tag="{Binding Id}"
+                                                            MinHeight="20"
+                                                            Height="20"
+                                                            Width="20"
+                                                            Padding="0"
+                                                            FontSize="10.5"
+                                                            VerticalAlignment="Center"
+                                                            Style="{StaticResource HudChipButton}"
+                                                            Click="OnHudCancelReminderClick" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="HudRemEmptyText"
+                                           Text="{DynamicResource Str.MicroHud.NoReminders}"
+                                           Foreground="#64708C"
+                                           FontSize="11"
+                                           Margin="2,0,0,2" />
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Footer status + link to full Tasks -->
+                        <Grid Grid.Row="1" Margin="0,7,0,0">
+                            <TextBlock x:Name="HudTasksStatusText"
+                                       Foreground="#8E98B3"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,8,0" />
                             <Button Content="{DynamicResource Str.MicroHud.OpenTasksBtn}"
-                                    Height="32"
-                                    Padding="12,0"
-                                    HorizontalAlignment="Left"
-                                    Style="{StaticResource HudSendButton}"
+                                    HorizontalAlignment="Right"
+                                    Height="24"
+                                    Padding="8,0"
+                                    FontSize="10.5"
+                                    Style="{StaticResource HudChipButton}"
                                     Click="OnOpenTasksBridgeClick" />
-                        </StackPanel>
-                    </controls:ChamferedBorder>
+                        </Grid>
+                    </Grid>
 
-                    <!-- TAB 3: ACTIONS (Stage 1 bridge -> full inline context actions in Stage 2) -->
-                    <controls:ChamferedBorder x:Name="ActionsTabPanel"
-                                              Visibility="Collapsed"
-                                              Background="#121524"
-                                              BorderBrush="#272D47"
-                                              BorderThickness="1"
-                                              TopLeftCut="6"
-                                              TopRightCut="0"
-                                              BottomRightCut="6"
-                                              BottomLeftCut="0"
-                                              Padding="14,12">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource Str.MicroHud.ActionsBridgeHint}"
-                                       Foreground="#A5AEC7"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="12"
-                                       LineHeight="18"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,12" />
-                            <Button Content="{DynamicResource Str.MicroHud.OpenActionsBtn}"
-                                    Height="32"
-                                    Padding="12,0"
-                                    HorizontalAlignment="Left"
-                                    Style="{StaticResource HudSendButton}"
-                                    Click="OnQuickActionsClick" />
-                        </StackPanel>
-                    </controls:ChamferedBorder>
+                    <!-- TAB 3: INLINE CONTEXT-AWARE QUICK ACTIONS -->
+                    <ScrollViewer x:Name="ActionsScroll"
+                                  Visibility="Collapsed"
+                                  MaxHeight="300"
+                                  Padding="0,0,4,0"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ActionsTabPanel">
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <controls:ChamferedBorder Grid.Column="0"
+                                                      Background="#162825"
+                                                      BorderBrush="#4D4ADEB0"
+                                                      BorderThickness="1"
+                                                      TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
+                                                      Padding="7,2"
+                                                      Margin="0,0,8,0">
+                                <TextBlock x:Name="HudActionsContextBadge"
+                                           Text="DESKTOP"
+                                           Foreground="#4ADEB0"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="10"
+                                           FontWeight="Bold" />
+                            </controls:ChamferedBorder>
+                            <TextBlock x:Name="HudActionsWindowCaption"
+                                       Grid.Column="1"
+                                       Foreground="#7C87A6"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
 
-                    <!-- TAB 4: CONTROLS (Stage 1 bridge -> full inline companion controls in Stage 2) -->
-                    <controls:ChamferedBorder x:Name="ControlsTabPanel"
-                                              Visibility="Collapsed"
-                                              Background="#121524"
-                                              BorderBrush="#272D47"
-                                              BorderThickness="1"
-                                              TopLeftCut="6"
-                                              TopRightCut="0"
-                                              BottomRightCut="6"
-                                              BottomLeftCut="0"
-                                              Padding="14,12">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource Str.MicroHud.ControlsBridgeHint}"
-                                       Foreground="#A5AEC7"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="12"
-                                       LineHeight="18"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,12" />
-                            <Button Content="{DynamicResource Str.MicroHud.OpenHubBtn}"
-                                    Height="32"
-                                    Padding="12,0"
-                                    HorizontalAlignment="Left"
-                                    Style="{StaticResource HudSendButton}"
+                        <ItemsControl x:Name="HudActionsList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,0,5"
+                                            Padding="10,7"
+                                            HorizontalContentAlignment="Stretch"
+                                            Style="{StaticResource HudChipButton}"
+                                            Tag="{Binding}"
+                                            Click="OnHudActionItemClick">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding Title}"
+                                                           Foreground="#E6EAF2"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Subtitle}"
+                                                           Foreground="#8E98B3"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10.5"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="→"
+                                                       Foreground="#D9466E"
+                                                       FontSize="13"
+                                                       FontWeight="Bold"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock x:Name="HudActionsStatusText"
+                                   Foreground="#5CE5BC"
+                                   FontSize="11"
+                                   Margin="2,3,0,0"
+                                   Visibility="Collapsed"
+                                   TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- TAB 4: INLINE COMPANION CONTROLS -->
+                    <ScrollViewer x:Name="ControlsScroll"
+                                  Visibility="Collapsed"
+                                  MaxHeight="300"
+                                  Padding="0,0,4,0"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ControlsTabPanel">
+                        <TextBlock Text="{DynamicResource Str.MicroHud.ModeHeader}"
+                                   Foreground="#8E98B3"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,5" />
+                        <UniformGrid Columns="4" Margin="0,0,0,9">
+                            <Button x:Name="HudModeNormalBtn" Content="Normal" Tag="normal" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudModeClick" />
+                            <Button x:Name="HudModeFocusBtn" Content="Focus" Tag="focus" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudModeClick" />
+                            <Button x:Name="HudModeQuietBtn" Content="Quiet" Tag="quiet" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudModeClick" />
+                            <Button x:Name="HudModePlayfulBtn" Content="Playful" Tag="playful" Height="28" Style="{StaticResource HudChipButton}" Click="OnHudModeClick" />
+                        </UniformGrid>
+
+                        <TextBlock Text="{DynamicResource Str.MicroHud.FocusHeader}"
+                                   Foreground="#8E98B3"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,5" />
+                        <UniformGrid Columns="4" Margin="0,0,0,9">
+                            <Button Content="{DynamicResource Str.Hub.Min15}" Tag="900" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
+                            <Button Content="{DynamicResource Str.Hub.Min25}" Tag="1500" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
+                            <Button Content="{DynamicResource Str.Hub.Min45}" Tag="2700" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudFocusTimerClick" />
+                            <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="28" Style="{StaticResource HudStopButton}" Click="OnHudFocusTimerClick" />
+                        </UniformGrid>
+
+                        <TextBlock Text="{DynamicResource Str.MicroHud.TogglesHeader}"
+                                   Foreground="#8E98B3"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,5" />
+                        <UniformGrid Columns="3" Margin="0,0,0,10">
+                            <Button x:Name="HudTtsToggleBtn" Content="TTS" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudTtsToggleClick" />
+                            <Button x:Name="HudWakeToggleBtn" Content="WAKE" Height="28" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudWakeToggleClick" />
+                            <Button x:Name="HudGameModeBtn" Content="Game" Height="28" Style="{StaticResource HudChipButton}" Click="OnHudGameModeToggleClick" />
+                        </UniformGrid>
+
+                        <Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="26" Padding="9,0" Margin="0,0,5,0" Style="{StaticResource HudChipButton}" Click="OnHudTeleportWindowClick" />
+                                <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="26" Padding="9,0" Style="{StaticResource HudChipButton}" Click="OnHudGoHomeClick" />
+                            </StackPanel>
+                            <Button Content="{DynamicResource Str.MicroHud.FullDeckBtn}"
+                                    HorizontalAlignment="Right"
+                                    Height="26"
+                                    Padding="10,0"
+                                    Style="{StaticResource HudChipButton}"
                                     Click="OnOpenHubBridgeClick" />
+                        </Grid>
+
+                        <TextBlock x:Name="HudControlsStatusText"
+                                   Foreground="#5CE5BC"
+                                   FontSize="11"
+                                   Margin="2,6,0,0"
+                                   Visibility="Collapsed"
+                                   TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                    </controls:ChamferedBorder>
+                    </ScrollViewer>
                 </Grid>
             </Grid>
         </controls:ChamferedBorder>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using Capri.Desktop.Core.Config;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Native;
 using Capri.Desktop.Core.QuickActions;
@@ -161,13 +162,32 @@ public partial class App : System.Windows.Application
 
         _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Chat);
         _quickAskWindow.OpenDeckSectionRequested += section => ShowMainWindow(section);
-        _quickAskWindow.QuickActionsRequested += OpenQuickActionsSurface;
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
         _quickAskWindow.VoiceCaptureRequested += onState => _mainWindow.CaptureVoiceWithStatusAsync(onState);
         _quickAskWindow.VoiceStopRequested += () => _ = _mainWindow.StopVoiceCaptureAsync();
         _quickAskWindow.QuickAskSubmitted += (text, atts, previewCb) =>
             _mainWindow.RunQuickAskAsync(text, atts, previewCb);
+        _quickAskWindow.RefreshOrganizerRequested += () => _mainWindow.RefreshOrganizerForMicroHudAsync();
+        _quickAskWindow.MutateOrganizerRequested += args => _mainWindow.MutateOrganizerForMicroHudAsync(args);
+        _quickAskWindow.ExternalContextRequested += () =>
+        {
+            var live = ForegroundWindowNative.TryCaptureExternalForeground();
+            if (live is not null)
+            {
+                _lastExternalContext = live;
+            }
+            return _lastExternalContext;
+        };
+        _quickAskWindow.QuickActionExecuted += (action, ctx) => _ = ExecuteQuickActionSafeAsync(action, ctx);
+        _quickAskWindow.ControlsSnapshotRequested += () => _mainWindow.GetMicroHudControlsSnapshot(_manualGameModeActive);
+        _quickAskWindow.CompanionModeRequested += mode => _mainWindow.SetCompanionModeFromMicroHudAsync(mode);
+        _quickAskWindow.FocusTimerRequested += secs => _mainWindow.SetFocusTimerFromMicroHudAsync(secs);
+        _quickAskWindow.TtsToggleRequested += () => _mainWindow.ToggleTtsFromHostAsync();
+        _quickAskWindow.WakeToggleRequested += () => _mainWindow.ToggleWakeFromHostAsync();
+        _quickAskWindow.GameModeToggleRequested += () => SetManualGameMode(!_manualGameModeActive);
+        _quickAskWindow.TeleportWindowRequested += () => _mainWindow.TeleportWindowFromMicroHudAsync();
+        _quickAskWindow.GoHomeRequested += () => _mainWindow.GoHomeFromMicroHudAsync();
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
@@ -411,6 +431,10 @@ public partial class App : System.Windows.Application
         _ = _avatarClient?.SendPowerSaverAsync(overrideValue: active, reason: "user");
         _trayService?.UpdateGameModeState(active);
         _mainWindow?.UpdateGameModeVisual(active ? true : null);
+        if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false, ActiveTab: MicroHudTab.Controls })
+        {
+            _quickAskWindow.RefreshActivePanelState();
+        }
         if (active)
         {
             _trayService?.ShowBalloon(
@@ -693,7 +717,14 @@ public partial class App : System.Windows.Application
                 var newMode = modeProp.GetString();
                 if (!string.IsNullOrWhiteSpace(newMode))
                 {
-                    Dispatcher.InvokeAsync(() => _mainWindow?.ApplyExternalCompanionMode(newMode));
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        _mainWindow?.ApplyExternalCompanionMode(newMode);
+                        if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false, ActiveTab: MicroHudTab.Controls })
+                        {
+                            _quickAskWindow.RefreshActivePanelState();
+                        }
+                    });
                 }
             }
             return;
@@ -736,7 +767,22 @@ public partial class App : System.Windows.Application
                     _ = _mainWindow.RefreshHubPanelsAsync();
                 }
             }
-            _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs);
+            if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false })
+            {
+                _quickAskWindow.ShowInlinePanelFeedback(text);
+                if (isAlert)
+                {
+                    if (_quickAskWindow.ActiveTab == MicroHudTab.Tasks)
+                    {
+                        _quickAskWindow.RefreshActivePanelState();
+                    }
+                    _trayService?.ShowBalloon("Capri", text, 4500);
+                }
+            }
+            else
+            {
+                _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs);
+            }
         });
     }
 
@@ -765,7 +811,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void OpenQuickAskSurface(bool triggerVoice = false)
+    private void OpenQuickAskSurface(bool triggerVoice = false, MicroHudTab? tab = null)
     {
         if (_quickAskWindow is null) return;
         _avatarMenuWindow?.Dismiss();
@@ -779,7 +825,7 @@ public partial class App : System.Windows.Application
         {
             _quickAskWindow.SyncChatFeed(_mainWindow.GetRecentChatFeed());
         }
-        _quickAskWindow.FocusInput(GetLastAvatarBounds());
+        _quickAskWindow.FocusInput(GetLastAvatarBounds(), tab);
         if (triggerVoice)
         {
             _quickAskWindow.TriggerVoiceToggle();
@@ -788,15 +834,12 @@ public partial class App : System.Windows.Application
 
     private void OpenQuickActionsSurface()
     {
-        if (_quickActionsWindow is null) return;
         var live = ForegroundWindowNative.TryCaptureExternalForeground();
         if (live is not null)
         {
             _lastExternalContext = live;
         }
-        _avatarMenuWindow?.Dismiss();
-        _quickAskWindow?.HideBubble(userDismissed: false);
-        _quickActionsWindow.ShowForContext(_lastExternalContext, GetLastAvatarBounds());
+        OpenQuickAskSurface(triggerVoice: false, tab: MicroHudTab.Actions);
     }
 
     private static string TryReadClipboardText()
@@ -829,7 +872,15 @@ public partial class App : System.Windows.Application
     private void NotifyQuickActionFeedback(string text, AvatarBoundsSnapshot? bounds)
     {
         _mainWindow?.SetHubStatus(text);
-        if (_quickAskWindow is { IsBusy: false })
+        if (_quickAskWindow is { IsVisible: true, IsPassiveMode: false })
+        {
+            _quickAskWindow.ShowInlinePanelFeedback(text);
+            if (_quickAskWindow.ActiveTab is MicroHudTab.Tasks or MicroHudTab.Controls)
+            {
+                _quickAskWindow.RefreshActivePanelState();
+            }
+        }
+        else if (_quickAskWindow is { IsBusy: false })
         {
             _quickAskWindow.ShowPassiveMessage(text, bounds, 5200);
         }
@@ -895,12 +946,22 @@ public partial class App : System.Windows.Application
                     NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds);
                     return;
                 }
+                bool wasInteractiveOpen = _quickAskWindow is { IsVisible: true, IsPassiveMode: false };
+                var prevTab = _quickAskWindow?.ActiveTab ?? MicroHudTab.Actions;
+                if (wasInteractiveOpen)
+                {
+                    _quickAskWindow!.Hide();
+                }
                 var snip = new RegionCaptureWindow();
                 if (snip.ShowDialog() == true && !string.IsNullOrEmpty(snip.CapturedFilePath) && _quickAskWindow is not null)
                 {
                     PrepareQuickAskSurface();
                     _quickAskWindow.AttachImage(snip.CapturedFilePath, isTemp: true);
                     await _quickAskWindow.SubmitExternalPromptAsync(action.PromptTemplate, bounds).ConfigureAwait(true);
+                }
+                else if (wasInteractiveOpen && _quickAskWindow is not null)
+                {
+                    _quickAskWindow.FocusInput(bounds, prevTab);
                 }
                 break;
             }
