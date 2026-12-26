@@ -13,9 +13,7 @@
 
 Everything stays **100% local** on your PC (`%APPDATA%\Capri`): your chats, long-term memory, mood state, and API keys never go through any third-party Capri servers. Works with **local Ollama / LM Studio** (no API key needed) or your own cloud key (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**).
 
-| 4-Tab Micro-HUD (`v0.7.0`) | Tethered Cyberdeck (`Micro ↔ Full`) |
-| :---: | :---: |
-| ![Capri 4-Tab Micro-HUD Demo](docs/screenshots/capri-microhud-demo.webp) | ![Capri Tethered Cyberdeck Demo](docs/screenshots/capri-demo.webp) |
+![Capri for Windows 11 — Avatar-First Micro-HUD & Tethered Cyberdeck](docs/screenshots/capri-demo.webp)
 
 ---
 

@@ -13,9 +13,7 @@
 
 Все данные хранятся **строго локально** на вашем ПК (`%APPDATA%\Capri`): чаты, память, настроение и API-ключи никуда не утекают. Работает с **локальными Ollama / LM Studio** (без ключей) или с вашим облачным ключом (**DeepSeek, Groq, Gemini, OpenRouter, OpenAI, SambaNova**).
 
-| 4-вкладочный Micro-HUD (`v0.7.0`) | Привязанный Cyberdeck (`Micro ↔ Full`) |
-| :---: | :---: |
-| ![Демо 4-вкладочного Micro-HUD](docs/screenshots/capri-microhud-demo.ru.webp) | ![Демо привязанного Cyberdeck](docs/screenshots/capri-demo.ru.webp) |
+![Capri для Windows 11 — Avatar-First Micro-HUD и привязанный Cyberdeck](docs/screenshots/capri-demo.ru.webp)
 
 ---
 
