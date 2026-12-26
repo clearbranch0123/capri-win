@@ -73,12 +73,7 @@ public partial class MainWindow : Window
     private bool _loadingMemory;
     private bool _suppressSessionSelection;
     private bool _isExpanded;
-    private WindowState _lastWindowState = WindowState.Normal;
-    private DateTime _lastAvatarNudgeUtc = DateTime.MinValue;
     private Rect _savedDockedBounds = new(0, 0, CyberdeckDockLayout.DefaultDockedWidth, CyberdeckDockLayout.DefaultDockedHeight);
-
-    public long WindowHandle => new System.Windows.Interop.WindowInteropHelper(this).Handle.ToInt64();
-    public bool IsExpanded => _isExpanded || WindowState == WindowState.Maximized;
 
     private readonly bool _autoDetectFirstRunEnglish;
     private bool _firstRunLangChecked;
@@ -98,7 +93,6 @@ public partial class MainWindow : Window
     public event Action<string, string, bool>? ReplySpeechPreviewAvailable;
     public event Action<string?>? ActiveChatPreviewSynced;
     public event Action? CyberdeckHiddenOrMinimized;
-    public event Action<bool>? ExpandedStateChanged;
     public event Action? StreamingTurnEnded;
     public event Action? SetupWizardRequested;
 
@@ -146,21 +140,14 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         UpdateMaximizedLayout();
-        ExpandedStateChanged?.Invoke(_isExpanded);
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        var prev = _lastWindowState;
-        _lastWindowState = WindowState;
         UpdateMaximizedLayout();
         if (WindowState == WindowState.Minimized)
         {
             CyberdeckHiddenOrMinimized?.Invoke();
-        }
-        else if (prev == WindowState.Minimized && WindowState == WindowState.Normal)
-        {
-            ExpandedStateChanged?.Invoke(_isExpanded);
         }
     }
 
@@ -293,7 +280,6 @@ public partial class MainWindow : Window
             Height = Math.Max(320.0, waHeight - padY * 2.0);
         }
         UpdateMaximizedLayout();
-        ExpandedStateChanged?.Invoke(_isExpanded);
     }
 
     public void RefreshLocalizedRuntimeStrings()
@@ -392,15 +378,6 @@ public partial class MainWindow : Window
                 _ => SettingsSectionView,
             };
             AnimateSectionEntrance(activeView);
-            if (IsVisible && !_isStreamingTurn && section is CyberdeckSection.Tasks or CyberdeckSection.Memory or CyberdeckSection.Hub)
-            {
-                var now = DateTime.UtcNow;
-                if ((now - _lastAvatarNudgeUtc).TotalMilliseconds >= 1500)
-                {
-                    _lastAvatarNudgeUtc = now;
-                    _ = _avatar.SendLocomotionAsync("nudge");
-                }
-            }
         }
 
         HighlightNavButton(NavChatBtn, section == CyberdeckSection.Chat);

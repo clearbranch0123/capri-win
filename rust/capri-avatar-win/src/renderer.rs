@@ -38,14 +38,6 @@ pub enum LocomotionRequest {
         target_y: Option<f64>,
     },
     TeleportWindow,
-    PerchWindow {
-        hwnd: isize,
-        rel_x: Option<f64>,
-        respect_pin: bool,
-    },
-    Unperch {
-        hwnd: isize,
-    },
     Peek {
         enabled: Option<bool>,
     },
@@ -445,12 +437,8 @@ impl AvatarVisualState {
                 target_x,
                 target_y,
                 enabled,
-                hwnd,
-                rel_x,
             } => {
-                if action != "nudge" && action != "unperch" {
-                    self.wake_up(sprites);
-                }
+                self.wake_up(sprites);
                 match action.as_str() {
                     "home" => {
                         self.follow_cursor = false;
@@ -473,28 +461,6 @@ impl AvatarVisualState {
                     "teleport_window" => {
                         self.follow_cursor = false;
                         self.pending_locomotion = Some(LocomotionRequest::TeleportWindow);
-                    }
-                    "perch_window" => {
-                        if let Some(h) = hwnd.filter(|&v| v != 0) {
-                            self.follow_cursor = false;
-                            self.pending_locomotion = Some(LocomotionRequest::PerchWindow {
-                                hwnd: h as isize,
-                                rel_x,
-                                respect_pin: enabled == Some(false),
-                            });
-                        }
-                    }
-                    "unperch" => {
-                        self.pending_locomotion = Some(LocomotionRequest::Unperch {
-                            hwnd: hwnd.unwrap_or(0) as isize,
-                        });
-                    }
-                    "nudge" => {
-                        if !self.reduced_motion && !self.power_saver_active {
-                            physics.scale_x = 1.045;
-                            physics.scale_y = 0.955;
-                            physics.impact_ripple = physics.impact_ripple.max(0.35);
-                        }
                     }
                     "peek" => {
                         self.follow_cursor = false;

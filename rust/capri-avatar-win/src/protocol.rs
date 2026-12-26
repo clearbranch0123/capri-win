@@ -52,8 +52,6 @@ pub enum IpcCommand {
         target_x: Option<f64>,
         target_y: Option<f64>,
         enabled: Option<bool>,
-        hwnd: Option<i64>,
-        rel_x: Option<f64>,
     },
     PowerSaver {
         active: Option<bool>,
@@ -135,7 +133,7 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
     if msg_type.as_deref() == Some("locomotion")
         || matches!(
             action_str.as_deref(),
-            Some("come" | "stay" | "follow" | "home" | "glide" | "teleport" | "perch_window" | "unperch" | "nudge")
+            Some("come" | "stay" | "follow" | "home" | "glide" | "teleport")
         )
     {
         return Some(IpcCommand::Locomotion {
@@ -143,8 +141,6 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
             target_x: obj.get("target_x").and_then(Value::as_f64),
             target_y: obj.get("target_y").and_then(Value::as_f64),
             enabled: obj.get("enabled").and_then(Value::as_bool),
-            hwnd: obj.get("hwnd").and_then(Value::as_i64),
-            rel_x: obj.get("rel_x").and_then(Value::as_f64),
         });
     }
 
@@ -353,21 +349,6 @@ mod tests {
         assert!(matches!(
             pk,
             IpcCommand::Locomotion { ref action, enabled: Some(true), .. } if action == "peek"
-        ));
-
-        let pw = decode_ipc_line(br#"{"v":1,"type":"locomotion","action":"perch_window","hwnd":123456,"rel_x":0.58,"enabled":false}"#)
-            .expect("valid perch_window");
-        assert!(matches!(
-            pw,
-            IpcCommand::Locomotion { ref action, hwnd: Some(123456), rel_x: Some(r), enabled: Some(false), .. }
-            if action == "perch_window" && (r - 0.58).abs() < 1e-6
-        ));
-
-        let up = decode_ipc_line(br#"{"v":1,"type":"locomotion","action":"unperch","hwnd":123456}"#)
-            .expect("valid unperch");
-        assert!(matches!(
-            up,
-            IpcCommand::Locomotion { ref action, hwnd: Some(123456), .. } if action == "unperch"
         ));
     }
 }
