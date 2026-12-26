@@ -7,31 +7,40 @@ namespace Capri.Desktop.Tests;
 public sealed class BubbleAnchorLayoutTests
 {
     [Fact]
-    public void Compute_Selects_Above_Below_Left_Right_Around_Avatar()
+    public void Compute_Prefers_Left_Or_Right_Beside_Avatar_And_Falls_Back_To_Above_Below()
     {
-        // Middle of 1920x1080 screen -> Above
-        var centerBounds = new AvatarBoundsSnapshot(810, 500, 300, 420, 0, 0, 1920, 1032, "idle", false);
-        var above = BubbleAnchorLayout.Compute(centerBounds, 420, 185);
-        Assert.Equal(BubblePlacement.Above, above.Placement);
-        Assert.True(above.Top + 185 <= centerBounds.Y + centerBounds.Height * 0.14);
+        // Right half of 1920x1080 screen -> Left (beside Capri, never floating above her head)
+        var rightHalfBounds = new AvatarBoundsSnapshot(1050, 500, 300, 420, 0, 0, 1920, 1032, "idle", false);
+        var leftSide = BubbleAnchorLayout.Compute(rightHalfBounds, 448, 320);
+        Assert.Equal(BubblePlacement.Left, leftSide.Placement);
+        Assert.True(leftSide.Left + 448 <= rightHalfBounds.X + rightHalfBounds.Width * 0.14);
 
-        // Perched high near top edge -> Below
-        var topBounds = new AvatarBoundsSnapshot(810, 10, 300, 420, 0, 0, 1920, 1032, "idle", true);
-        var below = BubbleAnchorLayout.Compute(topBounds, 420, 185);
-        Assert.Equal(BubblePlacement.Below, below.Placement);
-        Assert.True(below.Top >= topBounds.Y + topBounds.Height * 0.96);
+        // Left half of 1920x1080 screen -> Right
+        var leftHalfBounds = new AvatarBoundsSnapshot(500, 500, 300, 420, 0, 0, 1920, 1032, "idle", false);
+        var rightSide = BubbleAnchorLayout.Compute(leftHalfBounds, 448, 320);
+        Assert.Equal(BubblePlacement.Right, rightSide.Placement);
+        Assert.True(rightSide.Left >= leftHalfBounds.X + leftHalfBounds.Width * 0.86);
 
         // Hugging right edge -> Left
-        var rightBounds = new AvatarBoundsSnapshot(1630, 520, 300, 420, 0, 0, 1920, 1032, "idle", false);
-        var left = BubbleAnchorLayout.Compute(rightBounds, 420, 185);
+        var rightEdge = new AvatarBoundsSnapshot(1630, 520, 300, 420, 0, 0, 1920, 1032, "idle", false);
+        var left = BubbleAnchorLayout.Compute(rightEdge, 420, 185);
         Assert.Equal(BubblePlacement.Left, left.Placement);
-        Assert.True(left.Left + 420 <= rightBounds.X + rightBounds.Width * 0.14);
+        Assert.True(left.Left + 420 <= rightEdge.X + rightEdge.Width * 0.14);
 
         // Hugging left edge -> Right
-        var leftBounds = new AvatarBoundsSnapshot(-20, 520, 300, 420, 0, 0, 1920, 1032, "idle", false);
-        var right = BubbleAnchorLayout.Compute(leftBounds, 420, 185);
+        var leftEdge = new AvatarBoundsSnapshot(-20, 520, 300, 420, 0, 0, 1920, 1032, "idle", false);
+        var right = BubbleAnchorLayout.Compute(leftEdge, 420, 185);
         Assert.Equal(BubblePlacement.Right, right.Placement);
-        Assert.True(right.Left >= leftBounds.X + leftBounds.Width * 0.86);
+        Assert.True(right.Left >= leftEdge.X + leftEdge.Width * 0.86);
+
+        // Narrow screen where neither Left nor Right fits -> falls back to Above / Below
+        var narrowAbove = new AvatarBoundsSnapshot(250, 520, 300, 420, 0, 0, 800, 1032, "idle", false);
+        var above = BubbleAnchorLayout.Compute(narrowAbove, 448, 185);
+        Assert.Equal(BubblePlacement.Above, above.Placement);
+
+        var narrowBelow = new AvatarBoundsSnapshot(250, 10, 300, 420, 0, 0, 800, 1032, "idle", true);
+        var below = BubbleAnchorLayout.Compute(narrowBelow, 448, 185);
+        Assert.Equal(BubblePlacement.Below, below.Placement);
     }
 
     [Fact]

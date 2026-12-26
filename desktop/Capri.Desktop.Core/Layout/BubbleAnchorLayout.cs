@@ -102,19 +102,29 @@ public static class BubbleAnchorLayout
         double spaceBelow = usableBottom - (bodyBottom + gap);
         double spaceLeft = bodyLeft - gap - usableLeft;
         double spaceRight = usableRight - (bodyRight + gap);
+        double workCenterX = wl + ww * 0.5;
+        bool avatarOnRight = bodyCenterX >= workCenterX;
 
         BubblePlacement placement;
         if (preferredPlacement is { } locked)
         {
             placement = locked;
         }
-        else if (spaceLeft < 40.0 && spaceRight >= bw)
+        else if (avatarOnRight && spaceLeft >= bw)
+        {
+            placement = BubblePlacement.Left;
+        }
+        else if (!avatarOnRight && spaceRight >= bw)
         {
             placement = BubblePlacement.Right;
         }
-        else if (spaceRight < 40.0 && spaceLeft >= bw)
+        else if (spaceLeft >= bw)
         {
             placement = BubblePlacement.Left;
+        }
+        else if (spaceRight >= bw)
+        {
+            placement = BubblePlacement.Right;
         }
         else if (spaceAbove >= bh)
         {
