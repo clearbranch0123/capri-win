@@ -527,7 +527,8 @@ public partial class MainWindow : Window
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         var kind = kindOverride ?? (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" ? "image" : "file");
         var prefix = kind == "image" ? "IMG" : "FILE";
-        _attachments.Add(new ComposerAttachmentItem($"{prefix}: {Path.GetFileName(filePath)}", filePath, kind));
+        var thumb = kind == "image" ? ChatImageHelper.LoadPreviewBitmap(filePath, decodePixelWidth: 112) : null;
+        _attachments.Add(new ComposerAttachmentItem($"{prefix}: {Path.GetFileName(filePath)}", filePath, kind, thumb));
     }
 
     public async Task InitializeAfterBrainReadyAsync()

@@ -741,7 +741,22 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <Border Grid.Column="0" Width="2" Background="{Binding RoleBrush}" Opacity="0.55" Margin="1,2,10,4" />
-                                                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Blocks}">
+                                                            <StackPanel Grid.Column="1">
+                                                                <ItemsControl ItemsSource="{Binding InlineImages}" Visibility="{Binding InlineImagesVisibility}" Margin="0,0,0,6">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate>
+                                                                            <WrapPanel />
+                                                                        </ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Border Background="#090B14" BorderBrush="#44D9466E" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,6,4">
+                                                                                <Image Source="{Binding}" MaxWidth="320" MaxHeight="200" Stretch="Uniform" />
+                                                                            </Border>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <ItemsControl ItemsSource="{Binding Blocks}">
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
                                                                         <StackPanel>
@@ -779,7 +794,8 @@
                                                                         </StackPanel>
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
+                                                                </ItemsControl>
+                                                            </StackPanel>
                                                         </Grid>
                                                         <StackPanel Visibility="{Binding EditPanelVisibility}" Margin="0,2,0,0">
                                                             <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
@@ -880,10 +896,13 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <controls:ChamferedBorder Background="#201622" BorderBrush="#55D9466E" BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="8,3" Margin="0,0,6,4">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="#F8FAFC" VerticalAlignment="Center" />
-                                            <Button Content="×" Margin="6,0,0,0" Padding="4,0" Style="{StaticResource CapriGhostButton}"
+                                    <controls:ChamferedBorder Background="#201622" BorderBrush="#55D9466E" BorderThickness="1" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" Padding="4" Margin="0,0,6,4">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Visibility="{Binding ThumbnailVisibility}" CornerRadius="2" Margin="0,0,5,0" Background="#0A0C14">
+                                                <Image Source="{Binding Thumbnail}" MaxWidth="56" MaxHeight="38" Stretch="UniformToFill" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Label}" Visibility="{Binding TextChipVisibility}" FontSize="11.5" Foreground="#F8FAFC" VerticalAlignment="Center" Margin="4,0,2,0" />
+                                            <Button Content="×" Margin="2,0,0,0" Padding="5,0" Height="22" Style="{StaticResource CapriGhostButton}"
                                                     Tag="{Binding FullPath}" Click="OnRemoveAttachmentClick" />
                                         </StackPanel>
                                     </controls:ChamferedBorder>

@@ -541,9 +541,10 @@
                         <TranslateTransform x:Name="TabSlideTransform" Y="0" />
                     </Grid.RenderTransform>
 
-                    <!-- TAB 1: CHAT (Live Synced Mini-Feed + Passive Speech Island + Input Bar) -->
+                    <!-- TAB 1: CHAT (Live Synced Mini-Feed + Passive Speech Island + Attachment Strip + Input Bar) -->
                     <Grid x:Name="ChatTabPanel">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
@@ -583,6 +584,20 @@
                                                                        FontSize="9.5"
                                                                        FontWeight="Bold"
                                                                        Margin="0,0,0,3" />
+                                                            <ItemsControl ItemsSource="{Binding InlineImages}" Visibility="{Binding InlineImagesVisibility}" Margin="0,2,0,4">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <WrapPanel />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Background="#090B14" BorderBrush="#44D9466E" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,5,4">
+                                                                            <Image Source="{Binding}" MaxWidth="280" MaxHeight="135" Stretch="Uniform" />
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
                                                             <ItemsControl ItemsSource="{Binding Blocks}">
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
@@ -702,9 +717,61 @@
                             </ScrollViewer>
                         </Grid>
 
+                        <!-- Composer Attachment Strip (Thumbnails + Remove × Button) -->
+                        <ItemsControl x:Name="HudAttachmentStrip"
+                                      Grid.Row="1"
+                                      Visibility="Collapsed"
+                                      Margin="0,0,0,7">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <controls:ChamferedBorder Background="#1B1525"
+                                                              BorderBrush="#66D9466E"
+                                                              BorderThickness="1"
+                                                              TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
+                                                              Padding="4"
+                                                              Margin="0,0,6,4">
+                                        <Grid>
+                                            <!-- Image Thumbnail with corner × remove button -->
+                                            <Grid Visibility="{Binding ThumbnailVisibility}">
+                                                <Border CornerRadius="2" Background="#090B14">
+                                                    <Image Source="{Binding Thumbnail}" Width="58" Height="42" Stretch="UniformToFill" />
+                                                </Border>
+                                                <Button Content="×"
+                                                        Width="18" Height="18" MinHeight="18"
+                                                        Padding="0"
+                                                        FontSize="10"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        Margin="0,1,1,0"
+                                                        Style="{StaticResource HudStopButton}"
+                                                        Tag="{Binding FullPath}"
+                                                        Click="OnRemoveHudAttachmentClick" />
+                                            </Grid>
+                                            <!-- Non-image File Pill -->
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding TextChipVisibility}">
+                                                <TextBlock Text="{Binding Label}" Foreground="#E6EAF2" FontSize="11" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="3,0,5,0" />
+                                                <Button Content="×"
+                                                        Width="18" Height="18" MinHeight="18"
+                                                        Padding="0"
+                                                        FontSize="10"
+                                                        Style="{StaticResource HudChipButton}"
+                                                        Tag="{Binding FullPath}"
+                                                        Click="OnRemoveHudAttachmentClick" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </controls:ChamferedBorder>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <!-- Chamfered HUD Input Bar -->
                         <controls:ChamferedBorder x:Name="InputBarContainer"
-                                                  Grid.Row="1"
+                                                  Grid.Row="2"
                                                   TopLeftCut="6"
                                                   TopRightCut="0"
                                                   BottomRightCut="6"

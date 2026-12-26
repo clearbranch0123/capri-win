@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,10 +16,102 @@ using Capri.Desktop.Core.Formatting;
 using Capri.Desktop.Core.Ipc;
 using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
+using Capri.Desktop.Core.Native;
 using Capri.Desktop.Core.Supervision;
 using Capri.Desktop.Native;
 
 namespace Capri.Desktop;
+
+public static class ChatImageHelper
+{
+    private static readonly Regex ImgTagRegex = new(@"\[IMG:\s*([^\]]+?)\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    public static string GetMediaDir() =>
+        Path.Combine(Win32PipeNames.ResolveProfileDir(), "media");
+
+    public static void PersistThumbnailCopy(string sourcePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath)) return;
+            var fi = new FileInfo(sourcePath);
+            if (fi.Length <= 0 || fi.Length > 15 * 1024 * 1024) return;
+            var dir = GetMediaDir();
+            Directory.CreateDirectory(dir);
+            var safeName = Path.GetFileName(sourcePath);
+            if (string.IsNullOrWhiteSpace(safeName)) return;
+            var dst = Path.Combine(dir, safeName);
+            if (!File.Exists(dst))
+            {
+                File.Copy(sourcePath, dst, overwrite: false);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    public static BitmapSource? LoadPreviewBitmap(string filePath, int decodePixelWidth = 360)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bmp.DecodePixelWidth = decodePixelWidth;
+            bmp.UriSource = new Uri(filePath, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static (string CleanedText, IReadOnlyList<BitmapSource> Images) ExtractInlineImages(string rawText, int decodePixelWidth = 360)
+    {
+        if (string.IsNullOrEmpty(rawText) || !rawText.Contains("[IMG:", StringComparison.OrdinalIgnoreCase))
+        {
+            return (rawText ?? string.Empty, Array.Empty<BitmapSource>());
+        }
+
+        var mediaDir = GetMediaDir();
+        var images = new List<BitmapSource>();
+        var cleaned = ImgTagRegex.Replace(rawText, m =>
+        {
+            var rawName = m.Groups[1].Value.Trim();
+            var safeName = Path.GetFileName(rawName);
+            if (!string.IsNullOrWhiteSpace(safeName))
+            {
+                var candidate = Path.Combine(mediaDir, safeName);
+                var bmp = LoadPreviewBitmap(candidate, decodePixelWidth);
+                if (bmp is not null)
+                {
+                    images.Add(bmp);
+                    return string.Empty;
+                }
+            }
+            return m.Value;
+        });
+
+        if (images.Count == 0)
+        {
+            return (rawText, Array.Empty<BitmapSource>());
+        }
+
+        // Clean leftover separators (" · ") and blank lines where [IMG: ...] tags were removed
+        var lines = cleaned
+            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+            .Select(l => Regex.Replace(l, @"(?:\s*·\s*)+", " · ").Trim(' ', '·', '\t'))
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToArray();
+        return (string.Join("\n", lines), images);
+    }
+}
 
 public enum CyberdeckSection
 {
@@ -110,6 +203,7 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     private bool _isToolRunning;
     private bool _isToolExpanded;
     private IReadOnlyList<ChatBlockViewModel> _blocks = Array.Empty<ChatBlockViewModel>();
+    private IReadOnlyList<BitmapSource> _inlineImages = Array.Empty<BitmapSource>();
 
     public string Role { get; init; } = "Capri";
     public string TimestampLabel { get; init; } = DateTime.Now.ToString("HH:mm");
@@ -410,9 +504,13 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
             if (_text != value)
             {
                 _text = value;
-                _blocks = BuildBlocks(value);
+                var (cleaned, imgs) = ChatImageHelper.ExtractInlineImages(value, decodePixelWidth: 420);
+                _inlineImages = imgs;
+                _blocks = string.IsNullOrWhiteSpace(cleaned) ? Array.Empty<ChatBlockViewModel>() : BuildBlocks(cleaned);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(Blocks));
+                OnPropertyChanged(nameof(InlineImages));
+                OnPropertyChanged(nameof(InlineImagesVisibility));
                 OnPropertyChanged(nameof(StandardBubbleVisibility));
                 OnPropertyChanged(nameof(CanCopyVisibility));
             }
@@ -420,6 +518,8 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     }
 
     public IReadOnlyList<ChatBlockViewModel> Blocks => _blocks;
+    public IReadOnlyList<BitmapSource> InlineImages => _inlineImages;
+    public Visibility InlineImagesVisibility => _inlineImages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private static IReadOnlyList<ChatBlockViewModel> BuildBlocks(string markdown)
     {
@@ -502,7 +602,15 @@ public sealed class SessionSummaryItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public sealed record ComposerAttachmentItem(string Label, string FullPath, string Kind);
+public sealed record ComposerAttachmentItem(
+    string Label,
+    string FullPath,
+    string Kind,
+    BitmapSource? Thumbnail = null)
+{
+    public Visibility ThumbnailVisibility => Thumbnail is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TextChipVisibility => Thumbnail is null ? Visibility.Visible : Visibility.Collapsed;
+}
 
 public sealed record CapabilityItemView(
     string Id,

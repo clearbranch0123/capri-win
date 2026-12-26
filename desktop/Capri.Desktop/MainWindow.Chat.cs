@@ -182,6 +182,13 @@ public partial class MainWindow
         IReadOnlyList<ChatAttachment> attachments,
         Action<string>? previewCallback)
     {
+        foreach (var att in attachments)
+        {
+            if (string.Equals(att.Kind, "image", StringComparison.OrdinalIgnoreCase))
+            {
+                ChatImageHelper.PersistThumbnailCopy(att.Path);
+            }
+        }
         var userLabel = attachments.Count == 0
             ? text
             : $"{text}\n\n" + string.Join(" · ", attachments.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));

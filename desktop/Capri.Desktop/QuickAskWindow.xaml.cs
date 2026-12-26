@@ -23,6 +23,8 @@ public sealed class MicroHudFeedBubbleViewModel
     public System.Windows.Media.Brush CardBg { get; init; } = System.Windows.Media.Brushes.Transparent;
     public System.Windows.Media.Brush CardBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
     public ObservableCollection<ChatBlockViewModel> Blocks { get; } = new();
+    public ObservableCollection<BitmapSource> InlineImages { get; } = new();
+    public Visibility InlineImagesVisibility => InlineImages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public partial class QuickAskWindow : Window
@@ -39,6 +41,7 @@ public partial class QuickAskWindow : Window
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
     private readonly List<ChatAttachment> _attachments = new();
+    private readonly ObservableCollection<ComposerAttachmentItem> _hudAttachments = new();
     private readonly ObservableCollection<ChatBlockViewModel> _replyBlocks = new();
     private readonly ObservableCollection<MicroHudFeedBubbleViewModel> _feedItems = new();
     private readonly List<MicroHudFeedEntry> _syncedFeed = new();
@@ -109,6 +112,7 @@ public partial class QuickAskWindow : Window
         InitializeComponent();
         ReplyBlocksControl.ItemsSource = _replyBlocks;
         ChatFeedControl.ItemsSource = _feedItems;
+        HudAttachmentStrip.ItemsSource = _hudAttachments;
         InitializeMicroHudPanels();
         SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
         SelectTab(MicroHudTab.Chat, animate: false);
@@ -143,6 +147,15 @@ public partial class QuickAskWindow : Window
     {
         AttachBadgeText.Text = "MICRO-HUD";
         AttachBadgeText.Foreground = MutedTagBrush;
+        _hudAttachments.Clear();
+        HudAttachmentStrip.Visibility = Visibility.Collapsed;
+    }
+
+    private void SyncHudAttachmentStripVisibility()
+    {
+        HudAttachmentStrip.Visibility = (!_passiveMode && _hudAttachments.Count > 0)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void UpdateStopButtonsVisibility()
@@ -164,6 +177,7 @@ public partial class QuickAskWindow : Window
         MicroHudTabBar.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         InputBarContainer.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         HeaderActionsPanel.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
+        SyncHudAttachmentStripVisibility();
         if (passive)
         {
             ClearInlineToast();
@@ -271,7 +285,15 @@ public partial class QuickAskWindow : Window
             CardBg = isUser ? UserCardBg : CapriCardBg,
             CardBorder = isUser ? UserCardBorder : CapriCardBorder,
         };
-        PopulateBlocks(vm.Blocks, text);
+        var (cleaned, imgs) = ChatImageHelper.ExtractInlineImages(text, decodePixelWidth: 320);
+        foreach (var img in imgs)
+        {
+            vm.InlineImages.Add(img);
+        }
+        if (!string.IsNullOrWhiteSpace(cleaned))
+        {
+            PopulateBlocks(vm.Blocks, cleaned);
+        }
         return vm;
     }
 
@@ -417,14 +439,6 @@ public partial class QuickAskWindow : Window
         if (_showingDefaultPrompt && !_busy && !_voiceActive && !_passiveStreaming)
         {
             SetReplyContent(UiStrings.T("QuickAsk.DefaultPrompt"));
-        }
-        if (_attachments.Count > 1)
-        {
-            AttachBadgeText.Text = UiStrings.FormatCount(
-                _attachments.Count,
-                "QuickAsk.FilesCountOne",
-                "QuickAsk.FilesCountFew",
-                "QuickAsk.FilesCount");
         }
         if (_voiceActive)
         {
@@ -847,14 +861,22 @@ public partial class QuickAskWindow : Window
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
         var kind = kindOverride ?? (ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif" ? "image" : "file");
         _attachments.Add(new ChatAttachment(filePath, kind));
-        AttachBadgeText.Foreground = AttachTagBrush;
-        AttachBadgeText.Text = _attachments.Count == 1
-            ? $"[{Path.GetFileName(filePath)}]"
-            : UiStrings.FormatCount(
-                _attachments.Count,
-                "QuickAsk.FilesCountOne",
-                "QuickAsk.FilesCountFew",
-                "QuickAsk.FilesCount");
+        var thumb = kind == "image" ? ChatImageHelper.LoadPreviewBitmap(filePath, decodePixelWidth: 120) : null;
+        _hudAttachments.Add(new ComposerAttachmentItem(Path.GetFileName(filePath), filePath, kind, thumb));
+        SyncHudAttachmentStripVisibility();
+    }
+
+    private void OnRemoveHudAttachmentClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string fullPath }) return;
+        _attachments.RemoveAll(a => string.Equals(a.Path, fullPath, StringComparison.OrdinalIgnoreCase));
+        var item = _hudAttachments.FirstOrDefault(a => string.Equals(a.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (item is not null)
+        {
+            _hudAttachments.Remove(item);
+        }
+        _tempTracker.DeleteIfTemp(fullPath);
+        SyncHudAttachmentStripVisibility();
     }
 
     private void OnAutoHideTick(object? sender, EventArgs e)
@@ -1167,6 +1189,16 @@ public partial class QuickAskWindow : Window
         SelectTab(MicroHudTab.Chat, animate: false);
 
         var atts = _attachments.ToArray();
+        foreach (var att in atts)
+        {
+            if (string.Equals(att.Kind, "image", StringComparison.OrdinalIgnoreCase))
+            {
+                ChatImageHelper.PersistThumbnailCopy(att.Path);
+            }
+        }
+        var feedUserText = atts.Length == 0
+            ? prompt
+            : $"{prompt}\n\n" + string.Join(" · ", atts.Select(a => $"[{(a.Kind == "image" ? "IMG" : "FILE")}: {Path.GetFileName(a.Path)}]"));
         _attachments.Clear();
         ResetAttachBadge();
 
@@ -1177,7 +1209,7 @@ public partial class QuickAskWindow : Window
         _showingDefaultPrompt = false;
 
         // Immediately append the user turn + live streaming Capri bubble into the mini-feed
-        _syncedFeed.Add(new MicroHudFeedEntry(IsUser: true, Text: prompt));
+        _syncedFeed.Add(new MicroHudFeedEntry(IsUser: true, Text: feedUserText));
         while (_syncedFeed.Count > 6)
         {
             _syncedFeed.RemoveAt(0);
