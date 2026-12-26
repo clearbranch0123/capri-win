@@ -49,20 +49,20 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.6.0
 - **Stage 2 — 30-Second First-Run Wizard, Capabilities Overview & Hub Organizer:** `OnboardingWizardWindow` with 1-click Ollama/LM Studio detection & SSRF-hardened `onboarding.verify`, symmetric 2×2 `capabilities.snapshot` (clickable `SETUP →` links) & compact Reminders/Tasks panel inside `Hub` (`handlers_v06.py`, `brain_ipc.v1` schema parity).
 - **Stage 3 — Context-aware `Quick Actions` palette:** separate HUD palette (`QuickActionsWindow`) detecting the active foreground window (`Code/Terminal`, `Browser`, `Documents`, `Game/Media`, `Desktop`) for 1-click contextual actions from the avatar RMB menu, tray, or Quick Ask header.
 
-## `v0.7.0` — Trust, Backup & In-App Updater
+## `v0.7.0` — Next (Avatar-First Micro-HUD & Unified Companion Experience)
+- **Avatar-First Micro-HUD (evolution of `Quick Ask`):** make Capri's living desktop avatar the unmistakable centerpiece by evolving the floating Speech Island into a lightweight, anchored **Capri Micro-HUD** with sleek icon tabs (**Chat** · **Tasks** · **Quick Actions** · **Controls**) that smoothly adapts height at 60 FPS and stays organically bound to Capri across moves and monitors.
+- **Cyberdeck as Deep Back-Office:** keep the full Cyberdeck accessible in one click for long chat history, memory editing, and deep settings, while 90% of daily interactions happen directly through Capri and her Micro-HUD.
+- **Organic Avatar-HUD Sync:** subtle live visual feedback and unified surface transitions so Capri and her HUD always feel like one cohesive digital construct rather than two separate windows.
+
+## `v0.8.0` — Trust, Backup & In-App Updater
 - **Built-in updater (background check + manual button in `Hub`):** checks `clearbranch0123/capri-win` GitHub Releases, picks the right package (`sc` / `fd` / `Portable`), verifies **SHA-256** against `SHA256SUMS-vX.Y.Z.txt`, and backs up user data before installing.
 - **Profile Backup / Restore:** export/import `%APPDATA%\Capri` (memory, settings, chats, emotions) as a single archive with an explicit opt-in toggle for `.env` keys.
 - **Transparency & diagnostics:** active model display, API health/error status, action history log, granted permissions viewer/revocation, token/usage counter where supported by providers, and clear local vs. cloud indicators.
 - **Code signing (SignPath / trusted CA):** once eligible, eliminating Windows SmartScreen warnings.
 
-## `v0.8.0` — Personalization & Custom Skins
-- **Skins / custom sprite-pack manager:** import folders or ZIP packs directly in the UI without manual file copying.
-- **Voice, persona, and theme presets** for quick profile switching.
-
-## `v0.9.0` — Ecosystem & Remote Access
-- **Remote companion access from phone** (local LAN Web UI / Telegram bridge for messaging Capri, setting reminders, and checking PC status).
-- **Custom user routines/workflows** chaining tools on demand or on schedule.
-- Expanded MCP integrations and community automation recipes.
+## `v0.9.0` — Personalization, Skins & Remote Ecosystem
+- **Skins / custom sprite-pack manager:** import folders or ZIP packs directly in the UI without manual file copying, plus voice/persona/theme presets.
+- **Remote companion access & custom routines:** local LAN Web UI / Telegram bridge for messaging Capri from phone, custom tool workflows, and expanded MCP integrations.
 
 ---
 

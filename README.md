@@ -20,20 +20,24 @@ Chat history (`sessions.db`), long-term memory (`memory.json`, `pending_memory.j
 
 ### Cyberdeck UI (`.NET 10 WPF`)
 
-| Chat | Control Hub |
+| Chat | Tasks & Reminders |
 | :---: | :---: |
-| ![Cyberdeck Chat](docs/screenshots/cyberdeck-chat.webp) | ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) |
+| ![Cyberdeck Chat](docs/screenshots/cyberdeck-chat.webp) | ![Cyberdeck Tasks & Reminders](docs/screenshots/cyberdeck-tasks.webp) |
 
-| Memory & Personality | Voice & Wake-Word Settings |
+| Control Hub | Capabilities Overview |
 | :---: | :---: |
-| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Voice & Wake-Word Settings](docs/screenshots/cyberdeck-settings.webp) |
+| ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) | ![Cyberdeck Capabilities](docs/screenshots/cyberdeck-capabilities.webp) |
+
+| Memory & Personality | Settings |
+| :---: | :---: |
+| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Settings](docs/screenshots/cyberdeck-settings.webp) |
 
 ---
 
 ## ✨ Highlights in v0.6.0
 
 - **🚀 30-Second First-Run Onboarding Wizard (`v0.6.0`):** Auto-detects local **Ollama** (`11434`) and **LM Studio** (`1234`) models in one click, or configures any BYOK cloud provider (`DeepSeek`, `Groq`, `Gemini`, `OpenRouter`, `OpenAI`, `SambaNova`, or `local`) with live SSRF-hardened connection verification (`onboarding.probe` / `onboarding.verify`), instant RU/EN toggle, and smart auto-skip for already-configured users.
-- **🧭 Dedicated Tasks Tab, 2-Tab Control Hub & Eye-Friendly Palette (`v0.6.0`):** Dedicated **Tasks & Reminders** tab in the left rail (with human time/repeat presets and SQLite storage `organizer.db`), a clean 2-tab **Hub** (*Controls* | symmetric 2×2 *Capabilities* with plain-language descriptions and clickable `SETUP →` shortcuts), and a refined Midnight Graphite + Muted Capricorn Rose/Mint palette across all HUD surfaces.
+- **🧭 Dedicated Tasks Tab, 2-Tab Control Hub, HUD Tabs & Eye-Friendly Palette (`v0.6.0`):** Dedicated **Tasks & Reminders** tab in the left rail (with human time/repeat presets, SQLite `organizer.db`, synthesized two-tone holographic reminder chime `E5 → B5`, and TTS voice readout), a zero-scroll 2-tab **Hub** (*Controls* | symmetric 2×2 *Capabilities* with plain-language descriptions and clickable `SETUP →` shortcuts), chamfered segmented HUD tabs with 60 FPS hover animations, and a calm Midnight Graphite + Muted Capricorn Rose/Mint palette across all HUD surfaces.
 - **⚡ Context-Aware `Quick Actions` Palette (`v0.6.0`):** Separate 1-click HUD palette (`QuickActionsWindow`) tailored to your active Windows 11 foreground window (**Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop**) — debug clipboard errors, snip & explain, summarize/translate, save clipboard to To-Do, start a 25m Focus Timer, set a 15m reminder, or toggle Game Mode from the avatar RMB menu, system tray, or Quick Ask header.
 - **🛠️ Everyday Windows 11 Companion Tools (`v0.6.0`):** Persistent one-shot & recurring reminders/alarms with proactive Speech Island delivery, quick notes & To-Do, policy-gated clipboard read/write (`CF_UNICODETEXT`), safe file organization (`move_file`, `create_zip_archive`, and Recycle Bin–verified `trash_file`), Windows Core Audio output switching, WMI brightness, sleep/shutdown timers, ranked Start Menu `.lnk` discovery, background event watchers (downloads/files/process exit), and native `.pdf` / `.docx` / `.xlsx` document readers.
 - **🔥 Living Conflict Emotion Engine & Sharp Capricorn Persona (`v0.5.3`):** Fixed emotion/mood desync where `annoyed` could stay at `0/100` irritation while passive chatter raised trust; added provocation detection (`TOXIC_PROVOCATION_RE`), multi-tier anger prompts, and replaced passive corporate "boundary" lines with Capri's true sharp, willful Project Capricorn gestalt voice (RU & EN).
