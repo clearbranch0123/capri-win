@@ -131,6 +131,8 @@ public sealed class AvatarIpcClient
         double? targetX = null,
         double? targetY = null,
         bool? enabled = null,
+        long? hwnd = null,
+        double? relX = null,
         CancellationToken ct = default)
     {
         var payload = new Dictionary<string, object?>
@@ -142,6 +144,8 @@ public sealed class AvatarIpcClient
         if (targetX is not null) payload["target_x"] = targetX;
         if (targetY is not null) payload["target_y"] = targetY;
         if (enabled is not null) payload["enabled"] = enabled;
+        if (hwnd is not null) payload["hwnd"] = hwnd;
+        if (relX is not null) payload["rel_x"] = relX;
         return SendRawObjectAsync(payload, ct: ct);
     }
 

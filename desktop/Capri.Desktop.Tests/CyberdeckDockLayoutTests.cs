@@ -116,4 +116,23 @@ public class CyberdeckDockLayoutTests
         // Deck physical left must stay strictly inside secondary monitor [-1920 + 24, -24 - 1440]
         Assert.InRange(res.DeckLeft, -1920.0 + 24.0, -24.0 - res.DeckWidth);
     }
+
+    [Fact]
+    public void SetsCanPerchOnTop_WhenHeadroomAllows_AndFallsBackOnShortScreens()
+    {
+        var tallMonitor = new AvatarBoundsSnapshot(
+            X: 1500, Y: 560, Width: 300, Height: 420,
+            WorkLeft: 0, WorkTop: 0, WorkWidth: 1920, WorkHeight: 1032,
+            DpiScale: 1.0);
+        var tallRes = CyberdeckDockLayout.Compute(tallMonitor);
+        Assert.True(tallRes.CanPerchOnTop);
+        Assert.True(tallRes.DeckTop >= 115.0);
+
+        var shortMonitor = new AvatarBoundsSnapshot(
+            X: 1000, Y: 250, Width: 300, Height: 420,
+            WorkLeft: 0, WorkTop: 0, WorkWidth: 1366, WorkHeight: 680,
+            DpiScale: 1.0);
+        var shortRes = CyberdeckDockLayout.Compute(shortMonitor);
+        Assert.False(shortRes.CanPerchOnTop);
+    }
 }

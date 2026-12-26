@@ -16,7 +16,8 @@ public readonly record struct CyberdeckDockResult(
     CyberdeckDockSide Side,
     double ParkAvatarPhysicalX,
     double ParkAvatarPhysicalY,
-    bool ShouldParkAvatar);
+    bool ShouldParkAvatar,
+    bool CanPerchOnTop = false);
 
 /// <summary>
 /// Computes DPI-aware, monitor-clamped geometry for the Docked HUD Cyberdeck
@@ -88,8 +89,17 @@ public static class CyberdeckDockLayout
         double minDeckTop = wt + effMarginY;
         double maxDeckTop = Math.Max(minDeckTop, wb - effMarginY - deckH);
 
+        // Leave headroom above the deck when monitor height allows so Capri can perch cleanly on its top edge.
+        double preferredPerchTop = wt + 130.0;
+        double desiredRawTop = rawDeckTop;
+        if (desiredRawTop < preferredPerchTop && maxDeckTop >= preferredPerchTop)
+        {
+            desiredRawTop = preferredPerchTop;
+        }
+
         double deckLeftTargetDip = Math.Clamp(rawDeckLeft, minDeckLeft, maxDeckLeft);
-        double deckTopTargetDip = Math.Clamp(rawDeckTop, minDeckTop, maxDeckTop);
+        double deckTopTargetDip = Math.Clamp(desiredRawTop, minDeckTop, maxDeckTop);
+        bool canPerchOnTop = (deckTopTargetDip - wt) >= 115.0;
 
         // Convert deck physical coordinates into the window's current DPI space so WPF places it on the exact target monitor.
         double physDeckLeft = deckLeftTargetDip * targetDpi;
@@ -122,6 +132,7 @@ public static class CyberdeckDockLayout
             Side: side,
             ParkAvatarPhysicalX: Math.Round(parkLeftDip * targetDpi),
             ParkAvatarPhysicalY: Math.Round(parkTopDip * targetDpi),
-            ShouldParkAvatar: shouldPark);
+            ShouldParkAvatar: shouldPark,
+            CanPerchOnTop: canPerchOnTop);
     }
 }

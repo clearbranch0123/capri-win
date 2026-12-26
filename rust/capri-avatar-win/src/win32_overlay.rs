@@ -483,6 +483,79 @@ impl OverlayApp {
         }
     }
 
+    fn execute_perch_window(&mut self, hwnd: isize, rel_x: Option<f64>, respect_pin: bool) {
+        if hwnd == 0
+            || self.visual.power_saver_active
+            || (respect_pin && (self.physics.pinned || self.visual.peeking))
+        {
+            return;
+        }
+        // Already perched on this exact window -> keep her riding seamlessly without re-teleporting
+        if self.physics.perched
+            && self
+                .physics
+                .active_surface
+                .as_ref()
+                .map(|s| s.hwnd)
+                == Some(hwnd)
+        {
+            return;
+        }
+
+        let mons = if self.monitors.is_empty() {
+            enumerate_monitors()
+        } else {
+            self.monitors.clone()
+        };
+        let Some(shelf) = query_single_window_shelf(hwnd, &mons) else {
+            return;
+        };
+        let width = shelf.x_max - shelf.x_min;
+        if width < 180.0 {
+            return;
+        }
+        let target_area = work_area_for_point(shelf.x_min + width * 0.5, shelf.y);
+        // Require enough headroom above the window's top border so Capri's crown isn't clipped off-screen
+        if shelf.y < target_area.top + 115.0 || shelf.y > target_area.bottom() - 120.0 {
+            return;
+        }
+
+        self.clear_peek_if_active();
+        self.visual.follow_cursor = false;
+        let ratio = rel_x
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.58)
+            .clamp(0.15, 0.85);
+        let raw_x = shelf.x_min + width * ratio - (CANVAS_W as f64) * 0.5;
+        let tx = shelf.clamp_avatar_x(raw_x, CANVAS_W as f64);
+        let ty = self.physics.y_for_surface(&shelf, target_area);
+        self.work_area = target_area;
+        self.visual.start_teleport(
+            tx,
+            ty,
+            Some(shelf),
+            &mut self.physics,
+            &mut self.sprites,
+        );
+    }
+
+    fn execute_unperch(&mut self, hwnd: isize) {
+        if !self.physics.perched {
+            return;
+        }
+        let cur_hwnd = self
+            .physics
+            .active_surface
+            .as_ref()
+            .map(|s| s.hwnd)
+            .unwrap_or(0);
+        if hwnd != 0 && cur_hwnd != hwnd {
+            return;
+        }
+        let (hx, hy) = self.physics.home_position(self.work_area);
+        self.physics.glide_to(hx, hy);
+    }
+
     fn execute_peek(&mut self, desired: Option<bool>) {
         let target_peek = desired.unwrap_or(!self.visual.peeking);
         if target_peek == self.visual.peeking {
@@ -587,6 +660,16 @@ impl OverlayApp {
                 LocomotionRequest::TeleportWindow => {
                     self.execute_teleport_window();
                 }
+                LocomotionRequest::PerchWindow {
+                    hwnd,
+                    rel_x,
+                    respect_pin,
+                } => {
+                    self.execute_perch_window(hwnd, rel_x, respect_pin);
+                }
+                LocomotionRequest::Unperch { hwnd } => {
+                    self.execute_unperch(hwnd);
+                }
                 LocomotionRequest::Peek { enabled } => {
                     self.execute_peek(enabled);
                 }
@@ -661,6 +744,12 @@ impl OverlayApp {
                     .map(|s| s.hwnd)
                     .unwrap_or(0);
                 if cur_hwnd == hwnd && hwnd != 0 {
+                    if let Some(ref upd) = surface {
+                        self.work_area = work_area_for_point(
+                            (upd.x_min + upd.x_max) * 0.5,
+                            upd.y,
+                        );
+                    }
                     self.physics.sync_perched_single(surface, self.work_area, dt);
                 }
             }

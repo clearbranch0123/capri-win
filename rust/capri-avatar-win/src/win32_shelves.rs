@@ -45,9 +45,16 @@ const WS_EX_TOPMOST: u32 = 0x0000_0008;
 #[cfg(not(windows))]
 const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
 
+/// Returns true when the window title identifies Capri's main Cyberdeck window,
+/// which Capri treats as a real physical perch shelf she can sit on and ride with.
+pub fn is_cyberdeck_window(title: &str) -> bool {
+    title.trim().eq_ignore_ascii_case("capri cyberdeck")
+}
+
 /// Pure filter deciding whether a desktop window should be excluded as a perch shelf.
 /// Filters out transient overlays (`WS_EX_TOPMOST`, `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE`),
-/// system desktop shells, empty-title helper windows, and Capri's own host surfaces.
+/// system desktop shells, empty-title helper windows, and Capri's transient popup surfaces
+/// (while allowing the main `Capri Cyberdeck` window so Capri can perch on it).
 pub fn is_excluded_shelf_window(title: &str, class_name: &str, ex_style: u32) -> bool {
     if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) != 0 {
         return true;
@@ -74,11 +81,11 @@ pub fn is_excluded_shelf_window(title: &str, class_name: &str, ex_style: u32) ->
         "capri"
             | "capri avatar"
             | "capri companion"
-            | "capri cyberdeck"
             | "capri menu"
             | "capri settings"
             | "capri control dashboard"
             | "capri quick ask"
+            | "capri quick actions"
     )
 }
 
@@ -336,7 +343,7 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
 
     let mut pid: u32 = 0;
     GetWindowThreadProcessId(hwnd, &mut pid);
-    if pid == ctx.own_pid || (ctx.parent_pid != 0 && pid == ctx.parent_pid) {
+    if pid == ctx.own_pid {
         return 1;
     }
 
@@ -358,6 +365,10 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
 
     let cls = read_window_class(hwnd);
     let title = read_window_title(hwnd);
+    let is_cyberdeck = is_cyberdeck_window(&title);
+    if ctx.parent_pid != 0 && pid == ctx.parent_pid && !is_cyberdeck {
+        return 1;
+    }
     if is_excluded_shelf_window(&title, &cls, ex_style) {
         return 1;
     }
@@ -378,10 +389,17 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
         return 1;
     }
 
-    let x0 = rc.left as f64;
-    let y0 = rc.top as f64;
-    let x1 = rc.right as f64;
+    let mut x0 = rc.left as f64;
+    let mut y0 = rc.top as f64;
+    let mut x1 = rc.right as f64;
     let y1 = rc.bottom as f64;
+    if is_cyberdeck {
+        // Account for MainWindow's 6 DIP outer shadow margin so Capri sits flush on the neon top edge.
+        let pad = 6.0 * dpi_scale_for_point((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+        x0 += pad;
+        x1 -= pad;
+        y0 += pad;
+    }
     let w = x1 - x0;
     let h = y1 - y0;
     if w < 160.0 || h < 120.0 {
@@ -488,10 +506,17 @@ pub fn query_single_window_shelf(hwnd_raw: isize, monitors: &[MonitorWorkArea]) 
         if hr != 0 && GetWindowRect(hwnd, &mut rc) == 0 {
             return None;
         }
-        let x0 = rc.left as f64;
-        let y0 = rc.top as f64;
-        let x1 = rc.right as f64;
+        let mut x0 = rc.left as f64;
+        let mut y0 = rc.top as f64;
+        let mut x1 = rc.right as f64;
         let y1 = rc.bottom as f64;
+        let title = read_window_title(hwnd);
+        if is_cyberdeck_window(&title) {
+            let pad = 6.0 * dpi_scale_for_point((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+            x0 += pad;
+            x1 -= pad;
+            y0 += pad;
+        }
         if (x1 - x0) < 160.0 || (y1 - y0) < 120.0 {
             return None;
         }
@@ -548,8 +573,11 @@ mod tests {
     fn excludes_capri_surfaces_and_topmost_overlays_from_shelves() {
         assert!(is_excluded_shelf_window("Capri Companion", "HwndWrapper", 0));
         assert!(is_excluded_shelf_window("Capri Menu", "HwndWrapper", 0));
-        assert!(is_excluded_shelf_window("Capri Cyberdeck", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Capri Quick Ask", "HwndWrapper", 0));
+        assert!(is_excluded_shelf_window("Capri Quick Actions", "HwndWrapper", 0));
         assert!(is_excluded_shelf_window("Capri Settings", "HwndWrapper", 0));
+        assert!(!is_excluded_shelf_window("Capri Cyberdeck", "HwndWrapper", 0));
+        assert!(is_cyberdeck_window("Capri Cyberdeck"));
         assert!(is_excluded_shelf_window("Some Overlay", "CustomClass", WS_EX_TOPMOST));
         assert!(is_excluded_shelf_window("Tooltip", "CustomClass", WS_EX_TOOLWINDOW));
         assert!(is_excluded_shelf_window("Popup", "CustomClass", WS_EX_NOACTIVATE));

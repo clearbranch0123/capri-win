@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using Capri.Desktop.Core.Config;
 using Capri.Desktop.Core.Ipc;
+using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Native;
 using Capri.Desktop.Core.QuickActions;
@@ -189,6 +190,14 @@ public partial class App : System.Windows.Application
                 {
                     _activeSurface = CompanionUiSurface.Hidden;
                 }
+                if (_mainWindow is not null && _avatarClient is not null)
+                {
+                    var hwnd = _mainWindow.WindowHandle;
+                    if (hwnd != 0)
+                    {
+                        _ = _avatarClient.SendLocomotionAsync("unperch", hwnd: hwnd);
+                    }
+                }
                 if (_mainWindow is null || _quickAskWindow is null) return;
                 if (_quickAskWindow.IsVisible && !_quickAskWindow.IsPassiveMode) return;
                 var snap = _mainWindow.GetActiveSpeechSnapshot();
@@ -200,6 +209,23 @@ public partial class App : System.Windows.Application
                         display,
                         GetLastAvatarBounds(),
                         isFinal: !snap.IsStreaming);
+                }
+            });
+        };
+        _mainWindow.ExpandedStateChanged += expanded =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_mainWindow is null || _avatarClient is null) return;
+                var hwnd = _mainWindow.WindowHandle;
+                if (hwnd == 0) return;
+                if (expanded)
+                {
+                    _ = _avatarClient.SendLocomotionAsync("unperch", hwnd: hwnd);
+                }
+                else if (_mainWindow.IsVisible)
+                {
+                    PerchAvatarOnCyberdeckIfAllowed();
                 }
             });
         };
@@ -976,6 +1002,31 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void PerchAvatarOnCyberdeckIfAllowed(CyberdeckDockResult? dock = null)
+    {
+        if (_mainWindow is null || _avatarClient is null || _avatarPinned || _manualGameModeActive)
+        {
+            return;
+        }
+        if (!_mainWindow.IsVisible || _mainWindow.IsExpanded)
+        {
+            return;
+        }
+        var hwnd = _mainWindow.WindowHandle;
+        if (hwnd != 0 && (dock is null || dock.Value.CanPerchOnTop))
+        {
+            _ = _avatarClient.SendLocomotionAsync("perch_window", hwnd: hwnd, relX: 0.58, enabled: false);
+        }
+        else if (dock is { ShouldParkAvatar: true })
+        {
+            _ = _avatarClient.SendLocomotionAsync(
+                "come",
+                targetX: dock.Value.ParkAvatarPhysicalX,
+                targetY: dock.Value.ParkAvatarPhysicalY,
+                enabled: false);
+        }
+    }
+
     private void ShowMainWindow(CyberdeckSection section = CyberdeckSection.Chat)
     {
         if (_mainWindow is null) return;
@@ -996,15 +1047,7 @@ public partial class App : System.Windows.Application
                 dock = _mainWindow.DockNearAvatar(bounds);
             }
             _mainWindow.AnimateDeckEntrance();
-
-            if (dock is { ShouldParkAvatar: true } && !_avatarPinned && !_manualGameModeActive && _avatarClient is not null)
-            {
-                _ = _avatarClient.SendLocomotionAsync(
-                    "come",
-                    targetX: dock.Value.ParkAvatarPhysicalX,
-                    targetY: dock.Value.ParkAvatarPhysicalY,
-                    enabled: false);
-            }
+            PerchAvatarOnCyberdeckIfAllowed(dock);
         }
         if (_mainWindow.WindowState == WindowState.Minimized)
         {
