@@ -47,7 +47,7 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 - **Drag & drop Capri** — move her anywhere or perch her on any open window (`Shift + click` to pin); open Micro-HUD or tethered Cyberdeck moves cleanly with her.
 - **Right-click Capri** — compact quick menu (**Cyberdeck**, **Quick Actions**, **To Window / Home**, **Pin**, **Game Mode**, **Quit**).
 - **Tray icon** — left-click opens **Cyberdeck**; right-click opens full controls.
-- **Shortcuts** — `Esc` hides Cyberdeck/Quick Ask cleanly; `Ctrl+N` new chat; `Ctrl+K` search chats; `Ctrl+V` paste screenshot. Optional global hotkeys (`Ctrl+Alt+Space / C / S`) can be enabled in **Settings → Interface & Host**.
+- **Shortcuts** — `Esc` hides Micro-HUD / Cyberdeck cleanly; `Ctrl+N` new chat; `Ctrl+K` search chats; `Ctrl+V` paste screenshot. Optional global hotkeys (`Ctrl+Alt+Space / C / S`) can be enabled in **Settings → Interface & Host**.
 
 ---
 
@@ -76,7 +76,7 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 <br>
 
 Capri runs as 3 isolated native processes communicating over owner-only Windows Named Pipes (`v1`):
-- **`.NET 10 WPF` Host (`Capri.Desktop.exe`)** — Cyberdeck UI, Quick Ask, Quick Actions, tray & process supervision (`Win32JobObject`).
+- **`.NET 10 WPF` Host (`Capri.Desktop.exe`)** — 4-tab Micro-HUD, tethered Cyberdeck UI, tray & process supervision (`Win32JobObject`).
 - **Zero-Qt Python Brain (`capri-brain.exe`)** — LLM routing, SQLite chats/organizer, memory, emotions, voice & tools.
 - **Native Rust Win32 Avatar (`capri-avatar-win.exe`)** — 60 FPS layered 2D hologram, physics & window-shelf perching.
 

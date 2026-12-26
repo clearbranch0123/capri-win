@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -221,6 +222,10 @@ public partial class QuickAskWindow
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusOrganizerError"), isError: true);
+        }
         finally
         {
             _hudOrganizerBusy = false;
@@ -251,6 +256,10 @@ public partial class QuickAskWindow
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusOrganizerError"), isError: true);
+        }
         finally
         {
             _hudOrganizerBusy = false;
@@ -275,6 +284,10 @@ public partial class QuickAskWindow
             {
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
+        }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusOrganizerError"), isError: true);
         }
         finally
         {
@@ -317,6 +330,10 @@ public partial class QuickAskWindow
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusOrganizerError"), isError: true);
+        }
         finally
         {
             _hudOrganizerBusy = false;
@@ -341,6 +358,10 @@ public partial class QuickAskWindow
             {
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
+        }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusOrganizerError"), isError: true);
         }
         finally
         {
@@ -428,6 +449,10 @@ public partial class QuickAskWindow
             ShowInlinePanelFeedback(msg, isError: !ok);
             if (ok) RequestAvatarNudge();
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusBrainOffline"), isError: true);
+        }
         finally
         {
             _hudControlsBusy = false;
@@ -436,7 +461,13 @@ public partial class QuickAskWindow
 
     private async void OnHudFocusTimerClick(object sender, RoutedEventArgs e)
     {
-        if (_hudControlsBusy || FocusTimerRequested is null || sender is not System.Windows.Controls.Button { Tag: string raw } || !double.TryParse(raw, out double secs)) return;
+        if (_hudControlsBusy
+            || FocusTimerRequested is null
+            || sender is not System.Windows.Controls.Button { Tag: string raw }
+            || !double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double secs))
+        {
+            return;
+        }
         _hudControlsBusy = true;
         try
         {
@@ -446,6 +477,10 @@ public partial class QuickAskWindow
                 : UiStrings.T("Hub.StatusAvatarOffline"),
                 isError: !ok);
             if (ok) RequestAvatarNudge();
+        }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusAvatarOffline"), isError: true);
         }
         finally
         {
@@ -466,6 +501,10 @@ public partial class QuickAskWindow
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusBrainOffline"), isError: true);
+        }
         finally
         {
             _hudControlsBusy = false;
@@ -485,6 +524,10 @@ public partial class QuickAskWindow
             {
                 ShowInlinePanelFeedback(errMsg, isError: true);
             }
+        }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusBrainOffline"), isError: true);
         }
         finally
         {
@@ -509,6 +552,10 @@ public partial class QuickAskWindow
             bool ok = await TeleportWindowRequested.Invoke().ConfigureAwait(true);
             ShowInlinePanelFeedback(ok ? UiStrings.T("Hub.StatusTeleportSent") : UiStrings.T("Hub.StatusAvatarNoResponse"), isError: !ok);
         }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusAvatarNoResponse"), isError: true);
+        }
         finally
         {
             _hudControlsBusy = false;
@@ -523,6 +570,10 @@ public partial class QuickAskWindow
         {
             bool ok = await GoHomeRequested.Invoke().ConfigureAwait(true);
             ShowInlinePanelFeedback(ok ? UiStrings.T("Hub.StatusReturningHome") : UiStrings.T("Hub.StatusAvatarNoResponse"), isError: !ok);
+        }
+        catch
+        {
+            ShowInlinePanelFeedback(UiStrings.T("Hub.StatusAvatarNoResponse"), isError: true);
         }
         finally
         {

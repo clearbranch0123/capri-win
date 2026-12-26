@@ -808,6 +808,15 @@ public partial class App : System.Windows.Application
                     _trayService?.ShowBalloon("Capri", text, 4500);
                 }
             }
+            else if (_mainWindow is { IsVisible: true, WindowState: not WindowState.Minimized })
+            {
+                _mainWindow.SetHubStatus(text);
+                if (isAlert)
+                {
+                    _mainWindow.AppendSystemNotice(text);
+                    _trayService?.ShowBalloon("Capri", text, 4500);
+                }
+            }
             else
             {
                 _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs);

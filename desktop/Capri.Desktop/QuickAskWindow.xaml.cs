@@ -166,6 +166,7 @@ public partial class QuickAskWindow : Window
         HeaderActionsPanel.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         if (passive)
         {
+            ClearInlineToast();
             ChatTabPanel.Visibility = Visibility.Visible;
             TasksTabPanel.Visibility = Visibility.Collapsed;
             ActionsScroll.Visibility = Visibility.Collapsed;
