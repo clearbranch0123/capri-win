@@ -601,14 +601,29 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" IsItemsHost="True" Margin="0,0,0,8" />
-                            <Border Grid.Row="1"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="3">
+                            <controls:ChamferedBorder Grid.Row="0"
+                                                      HorizontalAlignment="Left"
+                                                      Background="#E60D0F19"
+                                                      BorderBrush="#252A40"
+                                                      BorderThickness="1"
+                                                      TopLeftCut="6"
+                                                      TopRightCut="0"
+                                                      BottomRightCut="6"
+                                                      BottomLeftCut="0"
+                                                      Padding="4,4,0,4"
+                                                      Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" IsItemsHost="True" />
+                            </controls:ChamferedBorder>
+                            <controls:ChamferedBorder Grid.Row="1"
+                                                      Background="{TemplateBinding Background}"
+                                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                                      BorderThickness="1"
+                                                      TopLeftCut="0"
+                                                      TopRightCut="10"
+                                                      BottomRightCut="0"
+                                                      BottomLeftCut="10">
                                 <ContentPresenter ContentSource="SelectedContent" />
-                            </Border>
+                            </controls:ChamferedBorder>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -621,21 +636,26 @@
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Padding" Value="14,6" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabBd"
-                                Background="#141726"
-                                BorderBrush="#262B42"
-                                BorderThickness="1"
-                                CornerRadius="3"
-                                Margin="0,0,6,0"
-                                UseLayoutRounding="True"
-                                SnapsToDevicePixels="True"
-                                ClipToBounds="True">
+                        <controls:ChamferedBorder x:Name="TabBd"
+                                                  Background="Transparent"
+                                                  BorderBrush="Transparent"
+                                                  BorderThickness="1"
+                                                  TopLeftCut="5"
+                                                  TopRightCut="0"
+                                                  BottomRightCut="5"
+                                                  BottomLeftCut="0"
+                                                  Margin="0,0,4,0"
+                                                  UseLayoutRounding="True"
+                                                  RenderTransformOrigin="0.5,0.5">
+                            <controls:ChamferedBorder.RenderTransform>
+                                <ScaleTransform x:Name="TabScale" ScaleX="1" ScaleY="1" />
+                            </controls:ChamferedBorder.RenderTransform>
                             <Grid>
                                 <ContentPresenter ContentSource="Header"
                                                   Margin="{TemplateBinding Padding}"
@@ -644,27 +664,70 @@
                                 <Border x:Name="ActiveLine"
                                         Height="2"
                                         VerticalAlignment="Bottom"
-                                        Background="#D9466E"
-                                        Visibility="Collapsed" />
+                                        Margin="6,0,10,1"
+                                        Visibility="Collapsed">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#7B68E8" Offset="0" />
+                                            <GradientStop Color="#D9466E" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
                             </Grid>
-                        </Border>
+                        </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBd" Property="Background" Value="#22D9466E" />
+                                <Setter TargetName="TabBd" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#30D9466E" Offset="0" />
+                                            <GradientStop Color="#207B68E8" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
                                 <Setter TargetName="TabBd" Property="BorderBrush" Value="#78D9466E" />
-                                <Setter Property="Foreground" Value="#F1F5F9" />
+                                <Setter Property="Foreground" Value="#F8FAFC" />
                                 <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabBd" Property="Background" Value="#1D2238" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#1C2136" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#3E4668" />
                                 <Setter Property="Foreground" Value="#F1F5F9" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="1.02" Duration="0:0:0.11">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="1.02" Duration="0:0:0.11">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.11" />
+                                            <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.11" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsSelected" Value="True" />
                                     <Condition Property="IsMouseOver" Value="True" />
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="TabBd" Property="Background" Value="#2AD9466E" />
+                                <Setter TargetName="TabBd" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#3CD9466E" Offset="0" />
+                                            <GradientStop Color="#287B68E8" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#99D9466E" />
                             </MultiTrigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="TabBd" Property="BorderBrush" Value="#88A5B4FC" />

@@ -725,13 +725,7 @@ public partial class App : System.Windows.Application
         {
             if (isAlert)
             {
-                try
-                {
-                    System.Media.SystemSounds.Asterisk.Play();
-                }
-                catch
-                {
-                }
+                HudChimePlayer.PlayReminderChime();
                 if (_mainWindow is not null)
                 {
                     _ = _mainWindow.RefreshHubPanelsAsync();
