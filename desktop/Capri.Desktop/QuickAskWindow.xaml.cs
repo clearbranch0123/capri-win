@@ -287,7 +287,7 @@ public partial class QuickAskWindow : Window
                 }
             }
         }
-        if (!_busy)
+        if (!_busy || (_syncedFeed.Count > 0 && !_syncedFeed[^1].IsUser))
         {
             _liveStreamBubble = null;
         }
@@ -374,8 +374,10 @@ public partial class QuickAskWindow : Window
             _dismissedActiveTurnWithoutId = false;
             _currentPassiveTurnId = null;
             _dismissedPassiveTurnId = null;
-            _hiddenForAvatarMotion = false;
-            _liveStreamBubble = null;
+            if (!_busy)
+            {
+                _liveStreamBubble = null;
+            }
             _syncedFeed.Clear();
             RebuildFeedItems();
             _showingDefaultPrompt = true;
@@ -412,6 +414,10 @@ public partial class QuickAskWindow : Window
         if (_voiceActive)
         {
             MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
+        }
+        if (_liveStreamBubble is not null)
+        {
+            _liveStreamBubble.RoleLabel = UiStrings.T("MicroHud.RoleCapri");
         }
         RebuildFeedItems();
     }
@@ -636,7 +642,7 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        if (IsVisible && !_passiveMode)
+        if ((IsVisible && !_passiveMode) || (_hiddenForAvatarMotion && _wasInteractiveBeforeMotion))
         {
             return;
         }
@@ -701,7 +707,7 @@ public partial class QuickAskWindow : Window
         if (Math.Abs(MaxHeight - maxH) > 1.0)
         {
             MaxHeight = maxH;
-            ReplyScroll.MaxHeight = Math.Max(110.0, maxH - 215.0);
+            ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0);
         }
 
         double bw = ActualWidth > 40.0 ? ActualWidth : Width;

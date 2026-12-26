@@ -337,18 +337,34 @@ async def move_file(source: str, destination: str, overwrite: bool = False) -> s
                 fd, bak_name = tempfile.mkstemp(prefix=".capri_bak_", suffix=".tmp", dir=str(final_dst.parent))
                 os.close(fd)
                 bak_path = Path(bak_name)
-                os.replace(str(final_dst), str(bak_path))
+                try:
+                    os.replace(str(final_dst), str(bak_path))
+                except Exception:
+                    try:
+                        bak_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise
                 try:
                     shutil.move(str(src), str(final_dst))
                 except Exception:
-                    if not final_dst.exists() and bak_path.exists():
+                    # Clean up any partial copy at final_dst before restoring the original target
+                    if final_dst.exists() or final_dst.is_symlink():
+                        try:
+                            if final_dst.is_dir() and not final_dst.is_symlink():
+                                shutil.rmtree(final_dst, ignore_errors=True)
+                            else:
+                                final_dst.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    if bak_path.exists():
                         try:
                             os.replace(str(bak_path), str(final_dst))
                         except OSError:
                             pass
                     raise
                 try:
-                    bak_path.unlink()
+                    bak_path.unlink(missing_ok=True)
                 except OSError:
                     pass
                 return final_dst

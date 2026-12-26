@@ -178,13 +178,50 @@ async def test_move_file_zip_archive_and_trash_file(tmp_path: Path, monkeypatch)
     assert "Успешно перемещено" in res_mv
     assert moved.exists() and not src.exists()
 
-    # Overwrite=True must replace atomically and preserve existing target if move fails
+    # Overwrite=True must replace atomically and preserve existing target if cross-drive copy fails partway
     src2 = tmp_path / "beta.txt"
     src2.write_text("new content", encoding="utf-8")
     res_ow = await move_file(str(src2), str(moved), overwrite=True)
     assert "Успешно перемещено" in res_ow
     assert moved.read_text(encoding="utf-8") == "new content"
     assert not src2.exists()
+
+    # Overwriting an existing directory must be rejected
+    dir_target = tmp_path / "keep_dir"
+    (dir_target / "gamma.txt").mkdir(parents=True)
+    src3 = tmp_path / "gamma.txt"
+    src3.write_text("gamma", encoding="utf-8")
+    res_dir_err = await move_file(str(src3), str(dir_target), overwrite=True)
+    assert "Нельзя перезаписать существующую папку" in res_dir_err
+    assert src3.exists()
+
+    # Simulate cross-drive EXDEV + partial write failure in shutil.move -> original target must be restored
+    import errno as _errno
+    import os as _os
+    import shutil as _shutil
+
+    src4 = tmp_path / "delta.txt"
+    src4.write_text("delta", encoding="utf-8")
+    real_replace = _os.replace
+    exdev_fired = {"done": False}
+
+    def _fake_replace(a, b):
+        if not exdev_fired["done"] and str(a) == str(src4) and str(b) == str(moved):
+            exdev_fired["done"] = True
+            raise OSError(_errno.EXDEV, "Cross-device link")
+        return real_replace(a, b)
+
+    def _failing_move(a, b):
+        Path(b).write_text("CORRUPT_PARTIAL", encoding="utf-8")
+        raise OSError("Simulated disk full")
+
+    with monkeypatch.context() as mp:
+        mp.setattr("capri.tools.fs.os.replace", _fake_replace)
+        mp.setattr(_shutil, "move", _failing_move)
+        res_fail = await move_file(str(src4), str(moved), overwrite=True)
+    assert "Ошибка перемещения" in res_fail
+    assert moved.read_text(encoding="utf-8") == "new content"
+    assert not list(moved.parent.glob(".capri_bak_*.tmp"))
 
     zip_dst = tmp_path / "bundle.zip"
     res_zip = await create_zip_archive(str(folder), str(zip_dst))

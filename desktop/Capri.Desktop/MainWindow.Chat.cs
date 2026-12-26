@@ -235,6 +235,7 @@ public partial class MainWindow
             {
                 ReplySpeechPreviewAvailable?.Invoke(_latestTurnId, errText, true);
             }
+            EmitActiveChatPreview();
             return false;
         }
         finally
@@ -352,6 +353,7 @@ public partial class MainWindow
                     FinalizeRunningToolCards(replyItem);
                     replyItem.Text = cancelledText;
                     StampTurnMetadataFromJson(ev.Data, userItem, replyItem);
+                    EmitActiveChatPreview();
                 });
                 break;
 
@@ -366,24 +368,49 @@ public partial class MainWindow
                 }
                 await Dispatcher.InvokeAsync(() => StampTurnMetadataFromJson(ev.Data, userItem, replyItem));
                 _isStreamingTurn = false;
+                string? resolvedFinalText = null;
                 if (ev.Data.TryGetProperty("text", out var doneText))
                 {
                     var finalText = doneText.GetString() ?? "";
                     if (!string.IsNullOrEmpty(finalText))
                     {
-                        sb.Clear();
-                        sb.Append(finalText);
-                        _latestTurnId = ev.RequestId;
-                        _latestTurnText = finalText;
-                        previewCallback?.Invoke(finalText);
-                        ReplySpeechPreviewAvailable?.Invoke(ev.RequestId, finalText, true);
-                        await Dispatcher.InvokeAsync(() =>
-                        {
-                            replyItem.Text = finalText;
-                            FeedScroll.ScrollToEnd();
-                            EmitActiveChatPreview();
-                        });
+                        resolvedFinalText = finalText;
                     }
+                }
+                if (!string.IsNullOrEmpty(resolvedFinalText))
+                {
+                    sb.Clear();
+                    sb.Append(resolvedFinalText);
+                    _latestTurnId = ev.RequestId;
+                    _latestTurnText = resolvedFinalText;
+                    previewCallback?.Invoke(resolvedFinalText);
+                    ReplySpeechPreviewAvailable?.Invoke(ev.RequestId, resolvedFinalText, true);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        replyItem.Text = resolvedFinalText;
+                        FeedScroll.ScrollToEnd();
+                        EmitActiveChatPreview();
+                    });
+                }
+                else
+                {
+                    var fallbackText = sb.ToString();
+                    if (!string.IsNullOrWhiteSpace(fallbackText))
+                    {
+                        _latestTurnId = ev.RequestId;
+                        _latestTurnText = fallbackText;
+                        previewCallback?.Invoke(fallbackText);
+                        ReplySpeechPreviewAvailable?.Invoke(ev.RequestId, fallbackText, true);
+                    }
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(fallbackText))
+                        {
+                            replyItem.Text = fallbackText;
+                        }
+                        FeedScroll.ScrollToEnd();
+                        EmitActiveChatPreview();
+                    });
                 }
                 break;
 

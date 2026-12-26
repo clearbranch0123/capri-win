@@ -79,5 +79,10 @@ public sealed class BubbleAnchorLayoutTests
         // Very short screen -> clamped to floor 260
         var tiny = new AvatarBoundsSnapshot(200, 100, 300, 420, 0, 0, 800, 380, "idle", false, DpiScale: 1.0);
         Assert.Equal(BubbleAnchorLayout.MinMicroHudMaxHeight, BubbleAnchorLayout.ComputeMaxHudHeight(tiny));
+
+        // Null, zero, and NaN WorkHeight fall back cleanly to preferred max height
+        Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(null));
+        Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(normal with { WorkHeight = 0 }));
+        Assert.Equal(440.0, BubbleAnchorLayout.ComputeMaxHudHeight(normal with { WorkHeight = double.NaN }));
     }
 }

@@ -45,7 +45,7 @@ public static class BubbleAnchorLayout
         double pref = double.IsFinite(preferredMaxHeight) && preferredMaxHeight >= MinMicroHudMaxHeight
             ? preferredMaxHeight
             : DefaultMicroHudMaxHeight;
-        if (bounds is null || bounds.WorkHeight <= 0)
+        if (bounds is null || !double.IsFinite(bounds.WorkHeight) || bounds.WorkHeight <= 0)
         {
             return pref;
         }
