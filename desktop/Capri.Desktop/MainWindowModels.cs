@@ -500,7 +500,12 @@ public sealed record CapabilityItemView(
     string Label,
     string StatusText,
     string Detail,
-    System.Windows.Media.Brush StatusBrush);
+    System.Windows.Media.Brush StatusBrush,
+    bool CanConfigure = false)
+{
+    public Visibility ActionVisibility => CanConfigure ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility StaticStatusVisibility => CanConfigure ? Visibility.Collapsed : Visibility.Visible;
+}
 
 public sealed record CapabilityCategoryView(
     string Id,

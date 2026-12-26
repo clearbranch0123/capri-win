@@ -253,12 +253,17 @@ public partial class MainWindow
                             "needs_setup" => setupBrush,
                             _ => offBrush,
                         };
+                        bool canConfigure = string.Equals(st, "needs_setup", StringComparison.OrdinalIgnoreCase);
+                        var statusText = canConfigure
+                            ? UiStrings.T("Cap.Status.setup_action")
+                            : UiStrings.T($"Cap.Status.{st}");
                         items.Add(new CapabilityItemView(
                             itemId,
                             UiStrings.T($"Cap.Item.{itemId}"),
-                            UiStrings.T($"Cap.Status.{st}"),
+                            statusText,
                             FormatLocalizedCapabilityDetail(itemId, st, rawDet, metaEl),
-                            brush));
+                            brush,
+                            canConfigure));
                     }
                 }
                 _capabilityCategories.Add(new CapabilityCategoryView(catId, catTitle, items));
@@ -413,6 +418,26 @@ public partial class MainWindow
         }
     }
 
+    private void OnHubCapabilityConfigureClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string itemId }) return;
+        if (string.Equals(itemId, "llm_core", StringComparison.OrdinalIgnoreCase))
+        {
+            SetupWizardRequested?.Invoke();
+            return;
+        }
+        SelectSection(CyberdeckSection.Settings);
+        if (SettingsTabControl is not null)
+        {
+            SettingsTabControl.SelectedIndex = itemId switch
+            {
+                "tts_voice" or "wake_word" => 1,
+                "vision_screen" => 2,
+                _ => 0,
+            };
+        }
+    }
+
     private static string FormatLocalizedCapabilityDetail(string itemId, string status, string rawDetail, JsonElement? meta)
     {
         static string MetaStr(JsonElement? m, string key, string fallback = "") =>
@@ -421,6 +446,10 @@ public partial class MainWindow
                 : fallback;
         static int MetaInt(JsonElement? m, string key) =>
             m is { } el && el.TryGetProperty(key, out var p) && p.TryGetInt32(out var v) ? v : 0;
+        static bool MetaBool(JsonElement? m, string key, bool fallback = false) =>
+            m is { } el && el.TryGetProperty(key, out var p)
+                ? (p.ValueKind == JsonValueKind.True || (p.ValueKind != JsonValueKind.False && fallback))
+                : fallback;
 
         switch (itemId)
         {
@@ -450,18 +479,29 @@ public partial class MainWindow
             case "event_watchers":
                 return UiStrings.F("Cap.Desc.event_watchers", MetaInt(meta, "count"));
             case "tts_voice":
-                return UiStrings.F("Cap.Desc.tts_voice", MetaStr(meta, "engine", rawDetail));
+                return status switch
+                {
+                    "disabled" => UiStrings.T("Cap.Desc.tts_voice_off"),
+                    "needs_setup" => UiStrings.T("Cap.Desc.tts_voice_setup"),
+                    _ => UiStrings.F("Cap.Desc.tts_voice_on", MetaStr(meta, "engine", rawDetail)),
+                };
             case "wake_word":
             {
-                bool voskReady = meta is { } el && el.TryGetProperty("vosk_ready", out var vp) && vp.ValueKind == JsonValueKind.True;
+                if (status == "disabled") return UiStrings.T("Cap.Desc.wake_word_off");
+                bool voskReady = MetaBool(meta, "vosk_ready");
                 return (status == "needs_setup" || !voskReady)
                     ? UiStrings.T("Cap.Desc.wake_word_missing")
                     : UiStrings.T("Cap.Desc.wake_word_ready");
             }
             case "speech_island":
                 return UiStrings.T("Cap.Desc.speech_island");
+            case "media_game_mode":
+                return MetaBool(meta, "game_mode", true)
+                    ? UiStrings.T("Cap.Desc.media_game_mode_on")
+                    : UiStrings.T("Cap.Desc.media_game_mode_off");
             case "llm_core":
             {
+                if (status == "needs_setup") return UiStrings.T("Cap.Desc.llm_core_setup");
                 var prov = MetaStr(meta, "provider");
                 var mdl = MetaStr(meta, "model");
                 return (!string.IsNullOrWhiteSpace(prov) && !string.IsNullOrWhiteSpace(mdl))
@@ -469,7 +509,12 @@ public partial class MainWindow
                     : rawDetail;
             }
             case "vision_screen":
-                return UiStrings.F("Cap.Desc.vision_screen", MetaStr(meta, "provider", rawDetail));
+                return status switch
+                {
+                    "disabled" => UiStrings.T("Cap.Desc.vision_screen_off"),
+                    "needs_setup" => UiStrings.T("Cap.Desc.vision_screen_setup"),
+                    _ => UiStrings.T("Cap.Desc.vision_screen_on"),
+                };
             case "memory_emotions":
             {
                 var moodKey = $"Cap.Mood.{MetaStr(meta, "mood", "playful").ToLowerInvariant()}";
@@ -478,12 +523,6 @@ public partial class MainWindow
             }
             case "web_search":
                 return UiStrings.T("Cap.Desc.web_search");
-            case "smtc_media":
-                return UiStrings.T("Cap.Desc.smtc_media");
-            case "avatar_2d":
-                return UiStrings.T("Cap.Desc.avatar_2d");
-            case "game_mode":
-                return UiStrings.T("Cap.Desc.game_mode");
             default:
                 return rawDetail;
         }

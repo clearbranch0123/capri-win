@@ -11,8 +11,8 @@
 - Supports BYOK cloud providers (**DeepSeek**, **Groq**, **Gemini**, **OpenRouter**, **OpenAI**, **SambaNova**, plus `local`) with instant **Verify Connection** (`onboarding.verify`, SSRF/DNS-hardened with strict stored-key isolation), live `RU / EN` switching, and automatic skip for already-configured users.
 
 ### 🧭 Capabilities Overview & Compact Organizer in Hub
-- **5-Category Capabilities Map** (*Desktop / Productivity / Communication / Intelligence / Entertainment*) showing live `READY` / `SETUP` / `OFF` status right inside **Hub** (no extra 5th tab).
-- **Compact Reminders & To-Do Panel** inside **Hub** backed by persistent SQLite storage (`%APPDATA%\Capri\organizer.db`) and strict ID-only RPC mutations (`organizer.snapshot`, `organizer.mutate`).
+- **Symmetric 2×2 Capabilities Map** (*PC & Files / Tasks & Documents / Voice & Presence / Intelligence & Web*) with plain-language descriptions and clickable `SETUP →` shortcuts right inside **Hub** (no extra 5th tab).
+- **Compact Reminders & Tasks Panel** inside **Hub** with human-friendly time & repeat presets, backed by persistent SQLite storage (`%APPDATA%\Capri\organizer.db`) and strict ID-only RPC mutations (`organizer.snapshot`, `organizer.mutate`).
 
 ### ⚡ Context-Aware `Quick Actions` HUD Palette
 - Separate from `Quick Ask`, detects your active external Windows 11 window (**Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop**) and offers 5 one-click actions tailored to what you're doing:

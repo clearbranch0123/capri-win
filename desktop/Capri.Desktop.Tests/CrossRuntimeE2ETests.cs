@@ -131,7 +131,7 @@ public sealed class CrossRuntimeE2ETests
                 // v0.6.0 Stage 2 RPCs end-to-end (Capabilities, Onboarding SSRF guard, Organizer CRUD)
                 var caps = await brain.GetCapabilitiesSnapshotAsync();
                 Assert.True(caps.Ok);
-                Assert.Equal(5, caps.Result.GetProperty("categories").GetArrayLength());
+                Assert.Equal(4, caps.Result.GetProperty("categories").GetArrayLength());
 
                 var blockedVerify = await brain.VerifyOnboardingAsync(
                     provider: "deepseek",

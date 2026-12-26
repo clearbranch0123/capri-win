@@ -258,11 +258,12 @@ async def test_v06_rpc_handlers_end_to_end(monkeypatch, tmp_path):
         await svc._handle_v06_rpc("c1", "r1b", "onboarding.probe", {}, send_fn)
         assert sent[-1]["result"]["has_api_key"] is True
 
-    # 2. capabilities.snapshot
+    # 2. capabilities.snapshot (symmetric 2x2: 4 categories x 4 items)
     handled = await svc._handle_v06_rpc("c1", "r2", "capabilities.snapshot", {}, send_fn)
     assert handled is True
     cats = sent[-1]["result"]["categories"]
-    assert [c["id"] for c in cats] == ["desktop", "productivity", "communication", "intelligence", "entertainment"]
+    assert [c["id"] for c in cats] == ["desktop", "productivity", "companion", "intelligence"]
+    assert all(len(c["items"]) == 4 for c in cats)
 
     # 3. organizer.mutate (add_note -> toggle_todo w/o done -> add_reminder -> strict ID cancel -> watcher cancel)
     await svc._handle_v06_rpc("c1", "r3", "organizer.mutate", {"action": "add_note", "title": "Buy coffee", "kind": "todo"}, send_fn)

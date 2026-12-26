@@ -1175,7 +1175,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Capabilities Overview (5 Categories) -->
+                        <!-- Capabilities Overview (Symmetric 2x2 Grid) -->
                         <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,14">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Str.Hub.CapabilitiesTitle}" FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
@@ -1198,7 +1198,7 @@
                                                     <ItemsControl ItemsSource="{Binding Items}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <Grid Margin="0,0,0,6">
+                                                                <Grid Margin="0,0,0,7">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
                                                                         <ColumnDefinition Width="Auto" />
@@ -1207,7 +1207,28 @@
                                                                         <TextBlock Text="{Binding Label}" FontSize="12" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
                                                                         <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="#7C8AA6" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                                                                     </StackPanel>
-                                                                    <TextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="1"
+                                                                               Text="{Binding StatusText}"
+                                                                               Foreground="{Binding StatusBrush}"
+                                                                               FontSize="10"
+                                                                               FontWeight="Bold"
+                                                                               VerticalAlignment="Center"
+                                                                               Visibility="{Binding StaticStatusVisibility}" />
+                                                                    <Button Grid.Column="1"
+                                                                            Content="{Binding StatusText}"
+                                                                            Tag="{Binding Id}"
+                                                                            Height="22"
+                                                                            Padding="7,0"
+                                                                            FontSize="10"
+                                                                            FontWeight="Bold"
+                                                                            Foreground="#F59E0B"
+                                                                            BorderBrush="#88F59E0B"
+                                                                            Background="#1A241A08"
+                                                                            ToolTip="{DynamicResource Str.Cap.SetupActionTip}"
+                                                                            Style="{StaticResource CapriGhostButton}"
+                                                                            VerticalAlignment="Center"
+                                                                            Visibility="{Binding ActionVisibility}"
+                                                                            Click="OnHubCapabilityConfigureClick" />
                                                                 </Grid>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
@@ -1415,7 +1436,7 @@
                                    Foreground="#64748B" FontSize="12.5" />
                     </StackPanel>
 
-                    <TabControl Grid.Row="1">
+                    <TabControl x:Name="SettingsTabControl" Grid.Row="1">
                         <TabItem Header="{DynamicResource Str.Settings.TabLlm}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">

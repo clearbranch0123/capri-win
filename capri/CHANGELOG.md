@@ -6,7 +6,7 @@
 
 - **Codebase modularization:** split `MainWindow.xaml.cs` into partial files and `capri/brain/service.py` into 5 Zero-Qt mixins.
 - **Everyday Windows 11 utilities:** SQLite reminders/alarms & To-Do (`organizer.py`), policy-gated clipboard, Recycle Bin–verified `trash_file` + `move_file`/`create_zip_archive`, Core Audio output switching, WMI brightness, sleep/shutdown timers, ranked `.lnk` discovery, background event watchers, and `.pdf`/`.docx`/`.xlsx` document readers.
-- **30-Second Onboarding Wizard & Control Hub:** 1-click Ollama/LM Studio auto-detect, SSRF-hardened `onboarding.verify`, 5-category Capabilities Overview, and compact Hub Organizer UI.
+- **30-Second Onboarding Wizard & Control Hub:** 1-click Ollama/LM Studio auto-detect, SSRF-hardened `onboarding.verify`, symmetric 2×2 Capabilities Overview with clickable `SETUP →` shortcuts, and compact Hub Organizer UI.
 - **Context-Aware `Quick Actions` Palette:** separate HUD palette tailored to the active foreground window (Code/Terminal, Browser, Documents, Game/Media, Desktop).
 
 ## v0.5.3 (Living Conflict Emotion Engine & Sharp Capricorn Persona)

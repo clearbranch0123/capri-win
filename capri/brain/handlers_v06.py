@@ -434,7 +434,7 @@ class DailyCompanionHandlersMixin:
 
         watcher_count = len(event_watchers.list_all())
         desktop_status = "disabled" if policy_mode == "safe" else "ready"
-        game_mode_status = "ready" if bool(getattr(cfg.ui, "game_mode_enabled", True)) else "disabled"
+        game_mode_enabled = bool(getattr(cfg.ui, "game_mode_enabled", True))
         agent_obj = getattr(self, "agent", None)
         emotions_obj = getattr(agent_obj, "emotions", None) if agent_obj is not None else None
         mood_str = str(getattr(emotions_obj, "mood", "playful") or "playful")
@@ -445,8 +445,8 @@ class DailyCompanionHandlersMixin:
                 "items": [
                     {"id": "window_app_control", "status": desktop_status, "detail": f"policy={policy_mode}", "meta": {"policy": policy_mode}},
                     {"id": "files_recycle_zip", "status": desktop_status, "detail": "Recycle Bin & ZIP", "meta": {"policy": policy_mode}},
-                    {"id": "audio_brightness_power", "status": desktop_status, "detail": "Core Audio / WMI", "meta": {"policy": policy_mode}},
-                    {"id": "clipboard", "status": desktop_status, "detail": "Win32 CF_UNICODETEXT", "meta": {"policy": policy_mode}},
+                    {"id": "audio_brightness_power", "status": desktop_status, "detail": "Audio / Brightness / Power", "meta": {"policy": policy_mode}},
+                    {"id": "clipboard", "status": desktop_status, "detail": "Clipboard", "meta": {"policy": policy_mode}},
                 ],
             },
             {
@@ -454,16 +454,17 @@ class DailyCompanionHandlersMixin:
                 "items": [
                     {"id": "reminders_alarms", "status": "ready", "detail": f"{rem_count} active", "meta": {"count": rem_count}},
                     {"id": "notes_todo", "status": "ready", "detail": f"{todo_count} open", "meta": {"count": todo_count}},
-                    {"id": "doc_readers", "status": "ready", "detail": ".pdf / .docx / .xlsx", "meta": {}},
+                    {"id": "doc_readers", "status": "ready", "detail": "PDF / Word / Excel", "meta": {}},
                     {"id": "event_watchers", "status": "ready", "detail": f"{watcher_count} active", "meta": {"count": watcher_count}},
                 ],
             },
             {
-                "id": "communication",
+                "id": "companion",
                 "items": [
                     {"id": "tts_voice", "status": tts_status, "detail": tts_engine, "meta": {"engine": tts_engine}},
-                    {"id": "wake_word", "status": wake_status, "detail": "Vosk offline", "meta": {"vosk_ready": vosk_ready}},
-                    {"id": "speech_island", "status": "ready", "detail": "Quick Ask & HUD", "meta": {}},
+                    {"id": "wake_word", "status": wake_status, "detail": "Offline wake-word", "meta": {"vosk_ready": vosk_ready}},
+                    {"id": "speech_island", "status": "ready", "detail": "Quick Ask & Quick Actions", "meta": {}},
+                    {"id": "media_game_mode", "status": "ready", "detail": "Media & Game Mode", "meta": {"game_mode": game_mode_enabled}},
                 ],
             },
             {
@@ -472,15 +473,7 @@ class DailyCompanionHandlersMixin:
                     {"id": "llm_core", "status": "ready" if llm_ready else "needs_setup", "detail": f"{llm_prov} / {cfg.llm.model}", "meta": {"provider": llm_prov, "model": str(cfg.llm.model or "")}},
                     {"id": "vision_screen", "status": vision_status, "detail": vision_prov, "meta": {"provider": vision_prov}},
                     {"id": "memory_emotions", "status": "ready", "detail": f"mood={mood_str}", "meta": {"mood": mood_str}},
-                    {"id": "web_search", "status": "ready", "detail": "DuckDuckGo & isolated browser", "meta": {}},
-                ],
-            },
-            {
-                "id": "entertainment",
-                "items": [
-                    {"id": "smtc_media", "status": "ready", "detail": "SMTC & Music Vibe", "meta": {}},
-                    {"id": "avatar_2d", "status": "ready", "detail": "Rust Win32 60 FPS", "meta": {}},
-                    {"id": "game_mode", "status": game_mode_status, "detail": "Auto Power Saver", "meta": {}},
+                    {"id": "web_search", "status": "ready", "detail": "Web search & browser", "meta": {}},
                 ],
             },
         ]

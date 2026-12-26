@@ -4,7 +4,7 @@
 
 ## v0.6.0 (Daily Companion & 30-Second Onboarding)
 
-A major usability and daily-productivity release modularizing the Python Brain & WPF host, adding a 30-second First-Run Onboarding Wizard, introducing everyday Windows 11 companion tools (reminders, To-Do, clipboard, safe Recycle Bin file sorting, audio/brightness/power controls, background watchers, and `.pdf`/`.docx`/`.xlsx` readers), adding a 5-category Capabilities Overview & compact Organizer inside **Hub**, and shipping a separate context-aware **Quick Actions** HUD palette.
+A major usability and daily-productivity release modularizing the Python Brain & WPF host, adding a 30-second First-Run Onboarding Wizard, introducing everyday Windows 11 companion tools (reminders, To-Do, clipboard, safe Recycle Bin file sorting, audio/brightness/power controls, background watchers, and `.pdf`/`.docx`/`.xlsx` readers), adding a symmetric 2×2 Capabilities Overview & compact Organizer inside **Hub**, and shipping a separate context-aware **Quick Actions** HUD palette.
 
 ### Stage 0 — Codebase Modularization
 - Split `desktop/Capri.Desktop/MainWindow.xaml.cs` into `MainWindowModels.cs` + 6 focused partial files (`Chat`, `Sessions`, `Voice`, `Settings`, `Hub`, `Memory`).
@@ -20,7 +20,7 @@ A major usability and daily-productivity release modularizing the Python Brain &
 ### Stage 2 — 30-Second Onboarding Wizard, Capabilities & Hub Organizer
 - **Brain RPCs (`capri/brain/handlers_v06.py`, `brain_ipc.v1`):** added `onboarding.probe`, `onboarding.verify` (SSRF/DNS-hardened with strict stored-secret isolation and zero secret echo), `capabilities.snapshot`, `organizer.snapshot`, and `organizer.mutate` (strict ID-only mutations and real To-Do inversion).
 - **First-Run Wizard (`OnboardingWizardWindow`):** Capri HUD wizard with live RU/EN toggle, 1-click Ollama/LM Studio detection, BYOK cloud provider presets synced 1:1 with `PROVIDER_DEFAULTS`, live connection verification, busy/close guards, and smart auto-skip for already-configured users.
-- **Control Hub Panels (`MainWindow.Hub.cs`):** 5-category Capabilities Overview (`desktop`, `productivity`, `communication`, `intelligence`, `entertainment`), compact Reminders & To-Do UI, and one-click Setup Wizard launcher.
+- **Control Hub Panels (`MainWindow.Hub.cs`):** symmetric 2×2 Capabilities Overview (*PC & Files*, *Tasks & Documents*, *Voice & Presence*, *Intelligence & Web*) with clickable `SETUP →` links, compact Reminders & Tasks UI with human time/repeat presets, and one-click Setup Wizard launcher.
 
 ### Stage 3 — Context-Aware `Quick Actions` HUD Palette
 - **Foreground Window Classifier (`QuickActionModels.cs`, `ForegroundWindowNative.cs`):** classifies the active external Windows 11 window into **Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop** without losing focus when clicking Capri's avatar or tray.
