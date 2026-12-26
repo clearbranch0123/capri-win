@@ -101,11 +101,12 @@ def parse_reminder_due_time(when: str, *, now: Optional[float] = None) -> Option
         except (ValueError, OSError, OverflowError):
             return None
 
-    # 2. Pure numeric seconds fallback (e.g. "300")
+    # 2. Bare positive integer -> minutes (e.g. "12" = in 12 minutes; use "30s" for seconds)
     if re.fullmatch(r"\d+", low):
-        secs = int(low)
-        if secs > 0:
-            return ts_now + secs
+        mins = int(low)
+        if 1 <= mins <= 525_600:
+            return ts_now + (mins * 60)
+        return None
 
     # 3. Relative durations (e.g. "1h30m", "через 15 минут", "in 2 hours 10 min")
     rel_matches = re.findall(

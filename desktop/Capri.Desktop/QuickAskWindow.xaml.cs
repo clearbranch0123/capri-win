@@ -87,6 +87,7 @@ public partial class QuickAskWindow : Window
     }
 
     public bool IsPassiveMode => _passiveMode;
+    public bool IsBusy => _busy;
 
     private void UpdateStopButtonsVisibility()
     {

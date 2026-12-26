@@ -306,7 +306,12 @@
 
                 <!-- Cyberpunk HUD Header -->
                 <Grid Grid.Row="0" Margin="0,0,0,9">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                         <TextBlock Text="CAPRI"
                                    Foreground="#F8FAFC"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
@@ -326,13 +331,26 @@
                                    FontFamily="Cascadia Mono, Consolas"
                                    FontSize="10.5"
                                    VerticalAlignment="Center"
-                                   MaxWidth="125"
+                                   MaxWidth="112"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <StackPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="ActionsButton" Content="{DynamicResource Str.QA.BtnShort}" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnQuickActionsClick" />
+                            <Button x:Name="ActionsButton"
+                                    Width="26"
+                                    Height="24"
+                                    Padding="0"
+                                    Margin="0,0,4,0"
+                                    ToolTip="{DynamicResource Str.Title.QuickActions}"
+                                    Style="{StaticResource HudChipButton}"
+                                    Click="OnQuickActionsClick">
+                                <Path Width="10"
+                                      Height="12"
+                                      Stretch="Uniform"
+                                      Data="M 6.5 0.5 L 1.2 7.2 H 5.6 L 4.4 12.5 L 10.8 5.4 H 6.2 Z"
+                                      Fill="#00F5A0" />
+                            </Button>
                             <Button x:Name="SnipButton" Content="Snip" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnSnipClick" />
                             <Button x:Name="MicButton" Content="Mic" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnMicClick" />
                             <Button Content="Deck" Height="24" Margin="0,0,5,0" Style="{StaticResource HudChipButton}" Click="OnOpenDeckClick" />

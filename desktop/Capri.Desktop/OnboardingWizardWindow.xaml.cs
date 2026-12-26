@@ -82,12 +82,32 @@ public partial class OnboardingWizardWindow : Window
         }
     }
 
+    private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && !_busy)
+        {
+            e.Handled = true;
+            OnSkipClick(sender, new RoutedEventArgs());
+        }
+    }
+
+    private void OnApiKeyChanged(object sender, RoutedEventArgs e)
+    {
+        if (ApiKeyPlaceholder is not null)
+        {
+            ApiKeyPlaceholder.Visibility = string.IsNullOrEmpty(ApiKeyBox.Password)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
     private void SetBusy(bool busy)
     {
         _busy = busy;
         VerifyBtn.IsEnabled = !busy;
         FinishBtn.IsEnabled = !busy;
         SkipBtn.IsEnabled = !busy;
+        CloseWizardBtn.IsEnabled = !busy;
         RescanBtn.IsEnabled = !busy;
         UseOllamaBtn.IsEnabled = !busy;
         UseLmStudioBtn.IsEnabled = !busy;

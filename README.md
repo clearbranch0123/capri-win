@@ -97,7 +97,7 @@ Get-FileHash .\Capri-Win-v0.6.0-sc-Setup.exe -Algorithm SHA256
 ## ⌨️ Controls, Hotkeys & Commands
 
 - **Desktop Avatar:**
-  - **LMB tap** — open/close the floating HUD speech bubble (`Quick Ask` with `Actions`, `Snip`, `Mic`, and `Deck` buttons)
+  - **LMB tap** — open/close the floating HUD speech bubble (`Quick Ask` with `⚡` Quick Actions, `Snip`, `Mic`, and `Deck` buttons)
   - **LMB drag & throw** — move, catch mid-air, or perch Capri onto open window titlebars
   - **Shift + LMB release (or Shift + click)** — pin/unpin Capri in place
   - **RMB** — compact reserve HUD quick menu (**Cyberdeck**, **To Window / Home**, **Quick Actions**, **Pin Here**, **Game Mode**, **Quit**)

@@ -800,6 +800,19 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void NotifyQuickActionFeedback(string text, AvatarBoundsSnapshot? bounds)
+    {
+        _mainWindow?.SetHubStatus(text);
+        if (_quickAskWindow is { IsBusy: false })
+        {
+            _quickAskWindow.ShowPassiveMessage(text, bounds, 5200);
+        }
+        else
+        {
+            _trayService?.ShowBalloon(UiStrings.T("Title.QuickActions"), text, 3200);
+        }
+    }
+
     private async Task ExecuteQuickActionAsync(QuickActionItem action, ForegroundContextSnapshot ctx)
     {
         var bounds = GetLastAvatarBounds();
@@ -815,6 +828,11 @@ public partial class App : System.Windows.Application
         switch (action.ActionKind)
         {
             case QuickActionKind.PromptWithContext:
+                if (_quickAskWindow is { IsBusy: true })
+                {
+                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds);
+                    return;
+                }
                 if (_quickAskWindow is not null && !string.IsNullOrWhiteSpace(action.PromptTemplate))
                 {
                     PrepareQuickAskSurface();
@@ -824,11 +842,16 @@ public partial class App : System.Windows.Application
 
             case QuickActionKind.PromptWithClipboard:
             {
+                if (_quickAskWindow is { IsBusy: true })
+                {
+                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds);
+                    return;
+                }
                 var clip = TryReadClipboardText();
                 var prompt = QuickActionCatalog.BuildClipboardPrompt(action.PromptTemplate, clip);
                 if (string.IsNullOrWhiteSpace(prompt))
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("QA.EmptyClipboard"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.EmptyClipboard"), bounds);
                     return;
                 }
                 if (_quickAskWindow is not null)
@@ -841,6 +864,11 @@ public partial class App : System.Windows.Application
 
             case QuickActionKind.SnipAndPrompt:
             {
+                if (_quickAskWindow is { IsBusy: true })
+                {
+                    NotifyQuickActionFeedback(UiStrings.T("QA.BusyNotice"), bounds);
+                    return;
+                }
                 var snip = new RegionCaptureWindow();
                 if (snip.ShowDialog() == true && !string.IsNullOrEmpty(snip.CapturedFilePath) && _quickAskWindow is not null)
                 {
@@ -857,12 +885,12 @@ public partial class App : System.Windows.Application
                 var title = QuickActionCatalog.BuildTodoTitleFromClipboard(clip);
                 if (string.IsNullOrWhiteSpace(title))
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("QA.EmptyClipboard"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.EmptyClipboard"), bounds);
                     return;
                 }
                 if (_brainClient is not { IsConnected: true })
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("Hub.StatusBrainOffline"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds);
                     return;
                 }
                 var resp = await _brainClient.MutateOrganizerAsync(new Dictionary<string, object?>
@@ -873,7 +901,7 @@ public partial class App : System.Windows.Application
                 }).ConfigureAwait(true);
                 if (resp.Ok)
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.F("QA.TodoSaved", title), bounds, 5500);
+                    NotifyQuickActionFeedback(UiStrings.F("QA.TodoSaved", title), bounds);
                     if (_mainWindow is not null)
                     {
                         _ = _mainWindow.RefreshHubPanelsAsync();
@@ -881,7 +909,7 @@ public partial class App : System.Windows.Application
                 }
                 else
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("QA.ActionFailed"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.ActionFailed"), bounds);
                 }
                 break;
             }
@@ -890,10 +918,9 @@ public partial class App : System.Windows.Application
             {
                 bool ok = _avatarClient is not null
                     && await _avatarClient.SendFocusTimerAsync("start", seconds: 25 * 60).ConfigureAwait(true);
-                _quickAskWindow?.ShowPassiveMessage(
+                NotifyQuickActionFeedback(
                     ok ? UiStrings.T("QA.FocusStarted") : UiStrings.T("Hub.StatusAvatarOffline"),
-                    bounds,
-                    5000);
+                    bounds);
                 break;
             }
 
@@ -901,7 +928,7 @@ public partial class App : System.Windows.Application
             {
                 if (_brainClient is not { IsConnected: true })
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("Hub.StatusBrainOffline"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("Hub.StatusBrainOffline"), bounds);
                     return;
                 }
                 var title = QuickActionCatalog.BuildReminderTitle(ctx);
@@ -913,7 +940,7 @@ public partial class App : System.Windows.Application
                 }).ConfigureAwait(true);
                 if (resp.Ok)
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.F("QA.ReminderSaved", title), bounds, 5500);
+                    NotifyQuickActionFeedback(UiStrings.F("QA.ReminderSaved", title), bounds);
                     if (_mainWindow is not null)
                     {
                         _ = _mainWindow.RefreshHubPanelsAsync();
@@ -921,7 +948,7 @@ public partial class App : System.Windows.Application
                 }
                 else
                 {
-                    _quickAskWindow?.ShowPassiveMessage(UiStrings.T("QA.ActionFailed"), bounds, 5000);
+                    NotifyQuickActionFeedback(UiStrings.T("QA.ActionFailed"), bounds);
                 }
                 break;
             }

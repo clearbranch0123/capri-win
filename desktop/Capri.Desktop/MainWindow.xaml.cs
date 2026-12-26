@@ -296,6 +296,7 @@ public partial class MainWindow : Window
         }
         UpdateWakeAndVoskUi();
         HubStatusText.Text = UiStrings.T("Hub.StatusReady");
+        RefreshHubCustomUnitHint();
         MemTurnsText.Text = UiStrings.F("Memory.Interactions", _lastMemoryTurns);
         MemCountText.Text = FormatFactCount(_memoryEntries.Count);
         if (string.IsNullOrWhiteSpace(_lastRelationshipLabel))

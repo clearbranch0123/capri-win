@@ -30,7 +30,8 @@ def test_parse_reminder_due_time_variants():
     assert parse_reminder_due_time("15m", now=base) == pytest.approx(base + 900.0)
     assert parse_reminder_due_time("1h30m", now=base) == pytest.approx(base + 5400.0)
     assert parse_reminder_due_time("через 20 минут", now=base) == pytest.approx(base + 1200.0)
-    assert parse_reminder_due_time("300", now=base) == pytest.approx(base + 300.0)
+    assert parse_reminder_due_time("12", now=base) == pytest.approx(base + 720.0)
+    assert parse_reminder_due_time("300s", now=base) == pytest.approx(base + 300.0)
     iso = parse_reminder_due_time("2026-12-26 09:30", now=base)
     assert iso is not None and iso > base
     clock = parse_reminder_due_time("23:59", now=base)

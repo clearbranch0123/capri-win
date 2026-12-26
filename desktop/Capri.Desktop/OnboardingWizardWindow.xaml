@@ -4,13 +4,15 @@
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="Capri Setup"
         Width="620"
-        Height="520"
+        SizeToContent="Height"
+        MaxHeight="640"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
         Topmost="True"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         Closing="OnWindowClosing">
 
     <Window.Resources>
@@ -20,12 +22,32 @@
         </LinearGradientBrush>
     </Window.Resources>
 
-    <Grid Margin="10">
-        <controls:ChamferedBorder Background="#0B0F1A"
+    <Grid Margin="12">
+        <controls:ChamferedBorder TopLeftCut="12"
+                                  TopRightCut="16"
+                                  BottomRightCut="6"
+                                  BottomLeftCut="16"
+                                  HasTopNotch="True"
                                   BorderBrush="{StaticResource WizardBorderBrush}"
-                                  BorderThickness="1.5"
-                                  CornerCut="16"
+                                  BorderThickness="1.3"
+                                  OffsetDepth="4.5"
                                   Padding="24,20">
+            <controls:ChamferedBorder.OffsetBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#CC8B5CF6" Offset="0" />
+                    <GradientStop Color="#EEFF2A6D" Offset="1" />
+                </LinearGradientBrush>
+            </controls:ChamferedBorder.OffsetBrush>
+            <controls:ChamferedBorder.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FA0B0C18" Offset="0" />
+                    <GradientStop Color="#F7111326" Offset="1" />
+                </LinearGradientBrush>
+            </controls:ChamferedBorder.Background>
+            <controls:ChamferedBorder.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.72" Color="#000000" />
+            </controls:ChamferedBorder.Effect>
+
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -35,43 +57,57 @@
 
                 <!-- Header -->
                 <Grid Grid.Row="0" Margin="0,0,0,16" MouseLeftButtonDown="OnDragAreaMouseDown">
-                    <StackPanel>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <Ellipse Width="8" Height="8" Fill="#00F5A0" Margin="0,0,8,0" VerticalAlignment="Center" />
                             <TextBlock x:Name="TitleText"
                                        Text="{DynamicResource Str.Wizard.Title}"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       FontSize="18"
+                                       FontSize="17.5"
                                        FontWeight="Bold"
                                        Foreground="#F8FAFC" />
                         </StackPanel>
                         <TextBlock x:Name="SubtitleText"
                                    Text="{DynamicResource Str.Wizard.Subtitle}"
                                    FontSize="12"
+                                   TextWrapping="Wrap"
                                    Foreground="#94A3B8" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                        <Button x:Name="LangRuBtn" Content="RU" Width="40" Height="28" Margin="0,0,6,0"
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <Button x:Name="LangRuBtn" Content="RU" Width="42" Height="28" Padding="0" Margin="0,0,6,0"
                                 Style="{StaticResource CapriGhostButton}" Click="OnLangClick" Tag="ru" />
-                        <Button x:Name="LangEnBtn" Content="EN" Width="40" Height="28"
+                        <Button x:Name="LangEnBtn" Content="EN" Width="42" Height="28" Padding="0" Margin="0,0,8,0"
                                 Style="{StaticResource CapriGhostButton}" Click="OnLangClick" Tag="en" />
+                        <Button x:Name="CloseWizardBtn" Content="×" Width="28" Height="28" Padding="0" FontSize="14"
+                                Style="{StaticResource CapriGhostButton}" Click="OnSkipClick" />
                     </StackPanel>
                 </Grid>
 
                 <!-- Main Content -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0">
                     <StackPanel>
                         <!-- Local Auto-Detect Card -->
                         <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid Margin="0,0,0,8">
-                                    <TextBlock Text="{DynamicResource Str.Wizard.LocalTitle}"
-                                               FontSize="10.5" FontWeight="Bold" Foreground="#00F5A0" VerticalAlignment="Center" />
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="{DynamicResource Str.Wizard.LocalTitle}"
+                                               FontSize="10.5" FontWeight="Bold" Foreground="#00F5A0"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <Button x:Name="RescanBtn"
+                                            Grid.Column="1"
                                             Content="{DynamicResource Str.Wizard.Rescan}"
-                                            HorizontalAlignment="Right"
-                                            Height="26" Padding="10,0"
+                                            Height="28" Padding="12,0"
                                             Style="{StaticResource CapriGhostButton}"
                                             Click="OnRescanClick" />
                                 </Grid>
@@ -88,7 +124,7 @@
                         </Border>
 
                         <!-- Provider & Credentials Card -->
-                        <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,12">
+                        <Border Style="{StaticResource CapriSurfaceCard}" Margin="0,0,0,4">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Str.Wizard.ProviderSection}"
                                            FontSize="10.5" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,10" />
@@ -100,7 +136,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="{DynamicResource Str.Wizard.ProviderLabel}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                        <TextBlock Text="{DynamicResource Str.Wizard.ProviderLabel}" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
                                         <ComboBox x:Name="ProviderCombo" Height="34" SelectionChanged="OnProviderChanged">
                                             <ComboBoxItem Content="deepseek" />
                                             <ComboBoxItem Content="groq" />
@@ -114,40 +150,57 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="{DynamicResource Str.Wizard.ModelLabel}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                        <TextBlock Text="{DynamicResource Str.Wizard.ModelLabel}" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
                                         <TextBox x:Name="ModelBox" Height="34" Style="{StaticResource CapriDarkTextBox}" />
                                     </StackPanel>
                                 </Grid>
 
-                                <StackPanel x:Name="ApiKeyPanel" Margin="0,0,0,10">
-                                    <TextBlock x:Name="ApiKeyLabel" Text="{DynamicResource Str.Wizard.ApiKeyLabel}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
-                                    <PasswordBox x:Name="ApiKeyBox" Height="34" Style="{StaticResource CapriDarkPasswordBox}" />
+                                <StackPanel x:Name="ApiKeyPanel" Margin="0,0,0,12">
+                                    <TextBlock x:Name="ApiKeyLabel" Text="{DynamicResource Str.Wizard.ApiKeyLabel}" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                    <Grid>
+                                        <PasswordBox x:Name="ApiKeyBox"
+                                                     Height="34"
+                                                     Style="{StaticResource CapriDarkPasswordBox}"
+                                                     PasswordChanged="OnApiKeyChanged" />
+                                        <TextBlock x:Name="ApiKeyPlaceholder"
+                                                   Text="{DynamicResource Str.Wizard.ApiKeyPlaceholder}"
+                                                   Foreground="#52607A"
+                                                   FontSize="12.5"
+                                                   Margin="12,0,10,0"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
                                 </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <Grid Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
                                     <Button x:Name="VerifyBtn"
+                                            Grid.Column="0"
                                             Content="{DynamicResource Str.Wizard.VerifyBtn}"
-                                            Height="32" Padding="14,0" Margin="0,0,10,0"
+                                            Height="34" Padding="14,0" Margin="0,0,12,0"
                                             Style="{StaticResource CapriGhostButton}"
                                             Click="OnVerifyClick" />
                                     <TextBlock x:Name="VerifyStatusText"
+                                               Grid.Column="1"
                                                VerticalAlignment="Center"
                                                FontSize="12"
                                                Foreground="#94A3B8"
-                                               TextWrapping="Wrap"
-                                               MaxWidth="360" />
-                                </StackPanel>
+                                               TextWrapping="Wrap" />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- Footer Actions -->
-                <Grid Grid.Row="2" Margin="0,12,0,0">
+                <Grid Grid.Row="2" Margin="0,14,0,0">
                     <Button x:Name="SkipBtn"
                             Content="{DynamicResource Str.Wizard.SkipBtn}"
                             HorizontalAlignment="Left"
-                            Height="36" Padding="14,0"
+                            Height="36" Padding="16,0"
                             Style="{StaticResource CapriGhostButton}"
                             Click="OnSkipClick" />
                     <Button x:Name="FinishBtn"

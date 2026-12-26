@@ -159,7 +159,7 @@
                             <Button Style="{StaticResource QaRowButton}" Tag="{Binding}" Click="OnActionClick">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="52" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0"

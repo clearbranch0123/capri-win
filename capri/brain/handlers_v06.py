@@ -443,44 +443,44 @@ class DailyCompanionHandlersMixin:
             {
                 "id": "desktop",
                 "items": [
-                    {"id": "window_app_control", "status": desktop_status, "detail": f"policy={policy_mode}"},
-                    {"id": "files_recycle_zip", "status": desktop_status, "detail": "Recycle Bin & ZIP"},
-                    {"id": "audio_brightness_power", "status": desktop_status, "detail": "Core Audio / WMI"},
-                    {"id": "clipboard", "status": desktop_status, "detail": "Win32 CF_UNICODETEXT"},
+                    {"id": "window_app_control", "status": desktop_status, "detail": f"policy={policy_mode}", "meta": {"policy": policy_mode}},
+                    {"id": "files_recycle_zip", "status": desktop_status, "detail": "Recycle Bin & ZIP", "meta": {"policy": policy_mode}},
+                    {"id": "audio_brightness_power", "status": desktop_status, "detail": "Core Audio / WMI", "meta": {"policy": policy_mode}},
+                    {"id": "clipboard", "status": desktop_status, "detail": "Win32 CF_UNICODETEXT", "meta": {"policy": policy_mode}},
                 ],
             },
             {
                 "id": "productivity",
                 "items": [
-                    {"id": "reminders_alarms", "status": "ready", "detail": f"{rem_count} active"},
-                    {"id": "notes_todo", "status": "ready", "detail": f"{todo_count} open"},
-                    {"id": "doc_readers", "status": "ready", "detail": ".pdf / .docx / .xlsx"},
-                    {"id": "event_watchers", "status": "ready", "detail": f"{watcher_count} active"},
+                    {"id": "reminders_alarms", "status": "ready", "detail": f"{rem_count} active", "meta": {"count": rem_count}},
+                    {"id": "notes_todo", "status": "ready", "detail": f"{todo_count} open", "meta": {"count": todo_count}},
+                    {"id": "doc_readers", "status": "ready", "detail": ".pdf / .docx / .xlsx", "meta": {}},
+                    {"id": "event_watchers", "status": "ready", "detail": f"{watcher_count} active", "meta": {"count": watcher_count}},
                 ],
             },
             {
                 "id": "communication",
                 "items": [
-                    {"id": "tts_voice", "status": tts_status, "detail": tts_engine},
-                    {"id": "wake_word", "status": wake_status, "detail": "Vosk offline"},
-                    {"id": "speech_island", "status": "ready", "detail": "Quick Ask & HUD"},
+                    {"id": "tts_voice", "status": tts_status, "detail": tts_engine, "meta": {"engine": tts_engine}},
+                    {"id": "wake_word", "status": wake_status, "detail": "Vosk offline", "meta": {"vosk_ready": vosk_ready}},
+                    {"id": "speech_island", "status": "ready", "detail": "Quick Ask & HUD", "meta": {}},
                 ],
             },
             {
                 "id": "intelligence",
                 "items": [
-                    {"id": "llm_core", "status": "ready" if llm_ready else "needs_setup", "detail": f"{llm_prov} / {cfg.llm.model}"},
-                    {"id": "vision_screen", "status": vision_status, "detail": vision_prov},
-                    {"id": "memory_emotions", "status": "ready", "detail": f"mood={mood_str}"},
-                    {"id": "web_search", "status": "ready", "detail": "DuckDuckGo & isolated browser"},
+                    {"id": "llm_core", "status": "ready" if llm_ready else "needs_setup", "detail": f"{llm_prov} / {cfg.llm.model}", "meta": {"provider": llm_prov, "model": str(cfg.llm.model or "")}},
+                    {"id": "vision_screen", "status": vision_status, "detail": vision_prov, "meta": {"provider": vision_prov}},
+                    {"id": "memory_emotions", "status": "ready", "detail": f"mood={mood_str}", "meta": {"mood": mood_str}},
+                    {"id": "web_search", "status": "ready", "detail": "DuckDuckGo & isolated browser", "meta": {}},
                 ],
             },
             {
                 "id": "entertainment",
                 "items": [
-                    {"id": "smtc_media", "status": "ready", "detail": "SMTC & Music Vibe"},
-                    {"id": "avatar_2d", "status": "ready", "detail": "Rust Win32 60 FPS"},
-                    {"id": "game_mode", "status": game_mode_status, "detail": "Auto Power Saver"},
+                    {"id": "smtc_media", "status": "ready", "detail": "SMTC & Music Vibe", "meta": {}},
+                    {"id": "avatar_2d", "status": "ready", "detail": "Rust Win32 60 FPS", "meta": {}},
+                    {"id": "game_mode", "status": game_mode_status, "detail": "Auto Power Saver", "meta": {}},
                 ],
             },
         ]

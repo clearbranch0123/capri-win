@@ -243,7 +243,10 @@ public partial class MainWindow
                     {
                         var itemId = it.TryGetProperty("id", out var iid) ? iid.GetString() ?? "" : "";
                         var st = it.TryGetProperty("status", out var sp) ? sp.GetString() ?? "disabled" : "disabled";
-                        var det = it.TryGetProperty("detail", out var dp) ? dp.GetString() ?? "" : "";
+                        var rawDet = it.TryGetProperty("detail", out var dp) ? dp.GetString() ?? "" : "";
+                        JsonElement? metaEl = it.TryGetProperty("meta", out var mp) && mp.ValueKind == JsonValueKind.Object
+                            ? mp
+                            : null;
                         var brush = st switch
                         {
                             "ready" => readyBrush,
@@ -254,7 +257,7 @@ public partial class MainWindow
                             itemId,
                             UiStrings.T($"Cap.Item.{itemId}"),
                             UiStrings.T($"Cap.Status.{st}"),
-                            det,
+                            FormatLocalizedCapabilityDetail(itemId, st, rawDet, metaEl),
                             brush));
                     }
                 }
@@ -298,13 +301,7 @@ public partial class MainWindow
                     var title = r.TryGetProperty("title", out var tp) ? tp.GetString() ?? "" : "";
                     double dueSec = r.TryGetProperty("due_at", out var duep) && duep.TryGetDouble(out var dVal) ? dVal : 0;
                     var rec = r.TryGetProperty("recurrence", out var rp) ? rp.GetString() ?? "none" : "none";
-                    var dueStr = dueSec > 0
-                        ? DateTimeOffset.FromUnixTimeSeconds((long)dueSec).ToLocalTime().ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)
-                        : "";
-                    if (!string.Equals(rec, "none", StringComparison.OrdinalIgnoreCase))
-                    {
-                        dueStr = $"{dueStr} · {rec}";
-                    }
+                    var dueStr = FormatLocalizedReminderDue(dueSec, rec);
                     if (!string.IsNullOrWhiteSpace(id))
                     {
                         _hubReminders.Add(new ReminderItemView(id, title, dueStr, rec));
@@ -416,11 +413,224 @@ public partial class MainWindow
         }
     }
 
+    private static string FormatLocalizedCapabilityDetail(string itemId, string status, string rawDetail, JsonElement? meta)
+    {
+        static string MetaStr(JsonElement? m, string key, string fallback = "") =>
+            m is { } el && el.TryGetProperty(key, out var p) && p.ValueKind == JsonValueKind.String
+                ? p.GetString() ?? fallback
+                : fallback;
+        static int MetaInt(JsonElement? m, string key) =>
+            m is { } el && el.TryGetProperty(key, out var p) && p.TryGetInt32(out var v) ? v : 0;
+
+        switch (itemId)
+        {
+            case "window_app_control":
+            {
+                var pol = MetaStr(meta, "policy", "ask").ToLowerInvariant();
+                var polLabel = pol switch
+                {
+                    "safe" => UiStrings.T("Cap.Policy.safe"),
+                    "trusted" => UiStrings.T("Cap.Policy.trusted"),
+                    _ => UiStrings.T("Cap.Policy.ask"),
+                };
+                return UiStrings.F("Cap.Desc.window_app_control", polLabel);
+            }
+            case "files_recycle_zip":
+                return UiStrings.T("Cap.Desc.files_recycle_zip");
+            case "audio_brightness_power":
+                return UiStrings.T("Cap.Desc.audio_brightness_power");
+            case "clipboard":
+                return UiStrings.T("Cap.Desc.clipboard");
+            case "reminders_alarms":
+                return UiStrings.F("Cap.Desc.reminders_alarms", MetaInt(meta, "count"));
+            case "notes_todo":
+                return UiStrings.F("Cap.Desc.notes_todo", MetaInt(meta, "count"));
+            case "doc_readers":
+                return UiStrings.T("Cap.Desc.doc_readers");
+            case "event_watchers":
+                return UiStrings.F("Cap.Desc.event_watchers", MetaInt(meta, "count"));
+            case "tts_voice":
+                return UiStrings.F("Cap.Desc.tts_voice", MetaStr(meta, "engine", rawDetail));
+            case "wake_word":
+            {
+                bool voskReady = meta is { } el && el.TryGetProperty("vosk_ready", out var vp) && vp.ValueKind == JsonValueKind.True;
+                return (status == "needs_setup" || !voskReady)
+                    ? UiStrings.T("Cap.Desc.wake_word_missing")
+                    : UiStrings.T("Cap.Desc.wake_word_ready");
+            }
+            case "speech_island":
+                return UiStrings.T("Cap.Desc.speech_island");
+            case "llm_core":
+            {
+                var prov = MetaStr(meta, "provider");
+                var mdl = MetaStr(meta, "model");
+                return (!string.IsNullOrWhiteSpace(prov) && !string.IsNullOrWhiteSpace(mdl))
+                    ? UiStrings.F("Cap.Desc.llm_core", prov, mdl)
+                    : rawDetail;
+            }
+            case "vision_screen":
+                return UiStrings.F("Cap.Desc.vision_screen", MetaStr(meta, "provider", rawDetail));
+            case "memory_emotions":
+            {
+                var moodKey = $"Cap.Mood.{MetaStr(meta, "mood", "playful").ToLowerInvariant()}";
+                var moodLabel = UiStrings.AllEntries.ContainsKey(moodKey) ? UiStrings.T(moodKey) : MetaStr(meta, "mood", "playful");
+                return UiStrings.F("Cap.Desc.memory_emotions", moodLabel);
+            }
+            case "web_search":
+                return UiStrings.T("Cap.Desc.web_search");
+            case "smtc_media":
+                return UiStrings.T("Cap.Desc.smtc_media");
+            case "avatar_2d":
+                return UiStrings.T("Cap.Desc.avatar_2d");
+            case "game_mode":
+                return UiStrings.T("Cap.Desc.game_mode");
+            default:
+                return rawDetail;
+        }
+    }
+
+    private static string FormatLocalizedReminderDue(double dueUnixSeconds, string recurrence)
+    {
+        string duePart = string.Empty;
+        if (dueUnixSeconds > 0)
+        {
+            var localDt = DateTimeOffset.FromUnixTimeSeconds((long)dueUnixSeconds).ToLocalTime();
+            var today = DateTimeOffset.Now.Date;
+            var hm = localDt.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (localDt.Date == today)
+            {
+                duePart = UiStrings.F("Hub.RemDueToday", hm);
+            }
+            else if (localDt.Date == today.AddDays(1))
+            {
+                duePart = UiStrings.F("Hub.RemDueTomorrow", hm);
+            }
+            else
+            {
+                duePart = UiStrings.F("Hub.RemDueDate", localDt.ToString("dd.MM", CultureInfo.InvariantCulture), hm);
+            }
+        }
+        var recNorm = (recurrence ?? "none").Trim().ToLowerInvariant();
+        string recLabel = recNorm switch
+        {
+            "daily" => UiStrings.T("Hub.RemRecDaily"),
+            "weekly" => UiStrings.T("Hub.RemRecWeekly"),
+            _ => string.Empty,
+        };
+        return string.IsNullOrEmpty(recLabel) ? duePart : $"{duePart} · {recLabel}";
+    }
+
+    private void OnHubTodoInputTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (HubTodoPlaceholder is not null)
+        {
+            HubTodoPlaceholder.Visibility = string.IsNullOrEmpty(HubTodoInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void OnHubTodoInputKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            OnHubAddTodoClick(sender, new RoutedEventArgs());
+        }
+    }
+
+    private void OnHubRemTitleInputTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (HubRemTitlePlaceholder is not null)
+        {
+            HubRemTitlePlaceholder.Visibility = string.IsNullOrEmpty(HubRemTitleInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void OnHubRemInputKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            OnHubAddReminderClick(sender, new RoutedEventArgs());
+        }
+    }
+
+    private void OnHubRemPresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HubRemCustomRow is null) return;
+        bool isCustom = HubRemPresetCombo.SelectedItem is ComboBoxItem { Tag: "custom" };
+        HubRemCustomRow.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshHubCustomUnitHint()
+    {
+        if (HubRemCustomHintText is null || HubRemCustomUnitCombo is null) return;
+        var unit = (HubRemCustomUnitCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "m";
+        HubRemCustomHintText.Text = unit switch
+        {
+            "h" => UiStrings.T("Hub.RemCustomHintHour"),
+            "clock" => UiStrings.T("Hub.RemCustomHintClock"),
+            _ => UiStrings.T("Hub.RemCustomHintMin"),
+        };
+    }
+
+    private void OnHubRemCustomUnitChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HubRemCustomHintText is null || HubRemCustomInput is null) return;
+        RefreshHubCustomUnitHint();
+        var unit = (HubRemCustomUnitCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "m";
+        switch (unit)
+        {
+            case "h":
+                if (HubRemCustomInput.Text is "20" or "18:30") HubRemCustomInput.Text = "2";
+                break;
+            case "clock":
+                if (HubRemCustomInput.Text is "20" or "2") HubRemCustomInput.Text = "18:30";
+                break;
+            default:
+                if (HubRemCustomInput.Text is "2" or "18:30") HubRemCustomInput.Text = "20";
+                break;
+        }
+    }
+
+    private string? ResolveHubReminderWhenExpression()
+    {
+        var presetTag = (HubRemPresetCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "15m";
+        if (!string.Equals(presetTag, "custom", StringComparison.OrdinalIgnoreCase))
+        {
+            return presetTag;
+        }
+
+        var raw = (HubRemCustomInput.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 40)
+        {
+            return null;
+        }
+
+        // If user typed HH:MM clock time directly (regardless of dropdown unit), pass it cleanly
+        if (System.Text.RegularExpressions.Regex.IsMatch(raw, @"^\d{1,2}:\d{2}$"))
+        {
+            return raw;
+        }
+
+        var unit = (HubRemCustomUnitCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "m";
+        if (unit == "clock")
+        {
+            return null;
+        }
+        if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int num) && num > 0)
+        {
+            return unit == "h" ? $"{num}h" : $"{num}m";
+        }
+        // Fallback: allow natural expressions like "1h30m" or "tomorrow 10:00"
+        return raw;
+    }
+
     private async void OnHubAddReminderClick(object sender, RoutedEventArgs e)
     {
         if (_organizerMutationInFlight || !_brain.IsConnected) return;
         var title = (HubRemTitleInput.Text ?? "").Trim();
-        var when = (HubRemWhenInput.Text ?? "15m").Trim();
+        var when = ResolveHubReminderWhenExpression();
+        var recurrence = (HubRemRepeatCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "none";
         if (string.IsNullOrWhiteSpace(title) || title.Length > 240 || string.IsNullOrWhiteSpace(when) || when.Length > 80)
         {
             HubStatusText.Text = UiStrings.T("Hub.StatusReminderInvalid");
@@ -434,6 +644,7 @@ public partial class MainWindow
                 ["action"] = "add_reminder",
                 ["title"] = title,
                 ["when"] = when,
+                ["recurrence"] = recurrence,
             }).ConfigureAwait(true);
             if (!resp.Ok)
             {

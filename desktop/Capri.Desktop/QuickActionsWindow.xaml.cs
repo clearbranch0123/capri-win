@@ -41,6 +41,7 @@ public partial class QuickActionsWindow : Window
 
     private readonly DispatcherTimer _outsideClickTimer;
     private ForegroundContextSnapshot _currentContext = new(ForegroundContextKind.General, string.Empty, string.Empty);
+    private AvatarBoundsSnapshot? _lastAnchorBounds;
     private bool _closing;
     private long _openedAtTicks;
 
@@ -57,6 +58,7 @@ public partial class QuickActionsWindow : Window
     public void ShowForContext(ForegroundContextSnapshot context, AvatarBoundsSnapshot? bounds)
     {
         _currentContext = context;
+        _lastAnchorBounds = bounds;
         _closing = false;
         _openedAtTicks = Environment.TickCount64;
         BindContext(context);
@@ -103,6 +105,15 @@ public partial class QuickActionsWindow : Window
         PaletteSlideTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease });
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (IsVisible && !_closing)
+        {
+            PositionNearAnchor(_lastAnchorBounds);
+        }
+    }
+
     private void PositionNearAnchor(AvatarBoundsSnapshot? bounds)
     {
         double w = ActualWidth > 60 ? ActualWidth : Width;
@@ -111,10 +122,8 @@ public partial class QuickActionsWindow : Window
         if (bounds is not null && bounds.WorkWidth > 100 && bounds.WorkHeight > 100)
         {
             var dpi = VisualTreeHelper.GetDpi(this);
-            double sx = dpi.DpiScaleX is >= 0.5 and <= 5.0 ? dpi.DpiScaleX : (bounds.DpiScale ?? 1.0);
-            double sy = dpi.DpiScaleY is >= 0.5 and <= 5.0 ? dpi.DpiScaleY : (bounds.DpiScale ?? 1.0);
-            if (sx <= 0) sx = 1.0;
-            if (sy <= 0) sy = 1.0;
+            double sx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            double sy = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
 
             double waLeft = bounds.WorkLeft / sx;
             double waTop = bounds.WorkTop / sy;
