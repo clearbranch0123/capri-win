@@ -182,8 +182,14 @@ async def test_move_file_zip_archive_and_trash_file(tmp_path: Path, monkeypatch)
     res_zip = await create_zip_archive(str(folder), str(zip_dst))
     assert "ZIP-архив создан" in res_zip
     assert zip_dst.exists()
+    orig_zip_bytes = zip_dst.read_bytes()
     with zipfile.ZipFile(zip_dst, "r") as zf:
         assert any("alpha.txt" in n for n in zf.namelist())
+
+    # Existing archive must never be truncated, overwritten, or deleted on retry
+    res_dup = await create_zip_archive(str(folder), str(zip_dst))
+    assert "уже существует" in res_dup.lower()
+    assert zip_dst.read_bytes() == orig_zip_bytes
 
     # Verify trash_file routes strictly through _send_to_recycle_bin_win32 (never permanent delete)
     trashed: list[Path] = []

@@ -358,6 +358,8 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         return "Отклонено политикой безопасности: запрещено сохранять архив в системную/чувствительную папку."
     if dst.suffix.lower() != ".zip":
         dst = dst.with_suffix(".zip")
+    if dst.exists():
+        return f"Архив уже существует: {dst}. Укажи другое имя файла, чтобы не перезаписать существующий архив."
 
     resolved_sources: list[Path] = []
     for raw_s in raw_sources:
@@ -373,11 +375,19 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
         resolved_sources.append(sp)
 
     def _build_zip() -> tuple[int, int]:
+        import tempfile
+
         dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            raise FileExistsError(f"Архив уже существует: {dst}")
+
+        fd, tmp_name = tempfile.mkstemp(prefix=".capri_zip_", suffix=".tmp", dir=str(dst.parent))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
         file_count = 0
         total_bytes = 0
         try:
-            with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 for sp in resolved_sources:
                     if _is_reparse_or_symlink(sp) or _is_appexec_link(sp):
                         continue
@@ -395,7 +405,7 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
                                 if _is_reparse_or_symlink(full) or _is_appexec_link(full):
                                     continue
                                 resolved_full = full.resolve()
-                                if resolved_full == dst.resolve() or _is_protected_mutating_path(resolved_full):
+                                if resolved_full in (dst.resolve(), tmp_path.resolve()) or _is_protected_mutating_path(resolved_full):
                                     continue
                                 file_count += 1
                                 total_bytes += full.stat().st_size
@@ -403,10 +413,13 @@ async def create_zip_archive(source_paths: str, archive_path: str) -> str:
                                     raise ValueError("Превышен лимит размера/количества файлов для ZIP-архива.")
                                 rel = Path(sp.name) / full.relative_to(sp)
                                 zf.write(full, arcname=str(rel))
-        except Exception:
             if dst.exists():
+                raise FileExistsError(f"Архив уже существует: {dst}")
+            os.rename(tmp_path, dst)
+        except Exception:
+            if tmp_path.exists():
                 try:
-                    dst.unlink()
+                    tmp_path.unlink()
                 except OSError:
                     pass
             raise
