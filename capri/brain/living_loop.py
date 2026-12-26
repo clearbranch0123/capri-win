@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import os
 import random
 import time
 from collections import deque
@@ -350,8 +351,15 @@ class LivingCompanionController:
                 self._organizer_store = cached_store
 
             due_items = await asyncio.to_thread(cached_store.pop_due_reminders, now=ts)
+            ui_lang = str(getattr(getattr(self._service.config, "ui", None), "language", "ru") or "ru").strip().lower()
+            is_en_ui = ui_lang.startswith("en")
+            tts_allowed = (
+                bool(getattr(getattr(self._service.config, "voice", None), "tts_enabled", False))
+                and os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+                and str(getattr(getattr(self._service.config, "companion", None), "mode", "normal") or "normal").strip().lower() != "quiet"
+            )
             for rem in due_items:
-                msg_text = f"⏰ Напоминание: {rem.title}"
+                msg_text = f"⏰ Reminder: {rem.title}" if is_en_ui else f"⏰ Напоминание: {rem.title}"
                 self._service.broadcast_event(
                     "companion.proactive",
                     {
@@ -362,6 +370,19 @@ class LivingCompanionController:
                         "auto_hide_ms": 14000,
                     },
                 )
+                if tts_allowed:
+                    agent_obj = getattr(self._service, "agent", None)
+                    tts_obj = getattr(agent_obj, "tts", None)
+                    if tts_obj is not None and not (agent_obj is not None and agent_obj.is_speaking()):
+                        spoken = f"Reminder: {rem.title}" if is_en_ui else f"Напоминание: {rem.title}"
+
+                        async def _speak_rem(phrase: str = spoken, engine: Any = tts_obj) -> None:
+                            try:
+                                await asyncio.wait_for(engine.speak(phrase), timeout=25.0)
+                            except Exception:
+                                pass
+
+                        asyncio.create_task(_speak_rem())
         except Exception as exc:
             logger.debug("Organizer reminder poll failed: %s", exc)
 

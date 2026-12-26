@@ -715,7 +715,30 @@ public partial class App : System.Windows.Application
         {
             autoHideMs = Math.Clamp(ms, 2000, 30_000);
         }
-        Dispatcher.InvokeAsync(() => _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs));
+        var kind = ev.Data.TryGetProperty("kind", out var kindProp) && kindProp.ValueKind == JsonValueKind.String
+            ? kindProp.GetString()
+            : null;
+        bool isAlert = string.Equals(kind, "reminder", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(kind, "watcher", StringComparison.OrdinalIgnoreCase);
+
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (isAlert)
+            {
+                try
+                {
+                    System.Media.SystemSounds.Asterisk.Play();
+                }
+                catch
+                {
+                }
+                if (_mainWindow is not null)
+                {
+                    _ = _mainWindow.RefreshHubPanelsAsync();
+                }
+            }
+            _quickAskWindow?.ShowPassiveMessage(text, GetLastAvatarBounds(), autoHideMs);
+        });
     }
 
     private async Task ForwardCompanionEventAsync(
