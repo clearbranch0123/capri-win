@@ -338,8 +338,8 @@ class AgentEvent:
 
 
 _GROQ_CORE_TOOLS = (
-    "add_todo",
-    "list_todos",
+    "add_note",
+    "list_notes",
     "add_reminder",
     "web_search",
     "fetch_web_page",
@@ -349,21 +349,21 @@ _GROQ_CORE_TOOLS = (
     "set_volume",
     "media_control",
     "remember",
-    "get_system_info",
-    "run_command",
+    "get_system_status",
+    "run_bash",
 )
 
 _GROQ_CONTEXT_TOOL_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("файл", "папк", "диск", "zip", "архив", "корзин", "pdf", "docx", "xlsx", "file", "folder", "archive", "trash", "doc"),
-     ("list_dir", "read_file", "write_file", "create_zip_archive", "move_to_recycle_bin", "read_document")),
+     ("list_directory", "read_file", "write_file", "create_zip_archive", "trash_file", "read_document", "find_files")),
     (("экран", "скрин", "картин", "фото", "изображ", "screen", "screenshot", "image", "vision"),
-     ("analyze_screen", "take_screenshot")),
-    (("яркост", "сон", "таймер", "наушник", "аудио", "звук", "brightness", "sleep", "audio", "headphone"),
-     ("set_brightness", "schedule_sleep", "switch_audio_output")),
+     ("look_at_screen", "read_screen", "take_screenshot")),
+    (("яркост", "сон", "таймер", "наушник", "аудио", "звук", "brightness", "sleep", "timer", "audio", "headphone"),
+     ("set_brightness", "schedule_pc_power", "set_audio_output", "list_audio_outputs", "set_timer")),
     (("окн", "буфер", "скопир", "встав", "процесс", "window", "clipboard", "process"),
-     ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard")),
-    (("памят", "забуд", "контекст", "напомн", "задач", "memory", "forget", "remind", "todo", "task"),
-     ("list_memories", "forget_memory", "complete_todo", "list_reminders", "get_work_context")),
+     ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard", "kill_process")),
+    (("памят", "забуд", "контекст", "напомн", "задач", "заметк", "memory", "forget", "remind", "todo", "task", "note"),
+     ("recall_memory", "forget_memory", "complete_todo", "list_reminders", "get_work_context")),
 )
 
 
@@ -389,19 +389,22 @@ def _compact_tool_schema(schema: dict) -> dict:
 
 
 def _select_tools_for_groq(tools_schema: list[dict], user_message: str) -> list[dict]:
-    """Keep Groq requests safely under 6000-7000 ITPM by sending compact core + intent-matched tools."""
+    """Keep Groq/local requests compact by prioritizing intent-matched tools first, then filling from core up to 16."""
     by_name = {
         str((s.get("function") or {}).get("name") or ""): s
         for s in tools_schema
         if isinstance(s, dict)
     }
-    chosen: list[str] = [n for n in _GROQ_CORE_TOOLS if n in by_name]
+    chosen: list[str] = []
     low = (user_message or "").lower()
     for keywords, names in _GROQ_CONTEXT_TOOL_HINTS:
         if any(kw in low for kw in keywords):
             for n in names:
                 if n in by_name and n not in chosen:
                     chosen.append(n)
+    for n in _GROQ_CORE_TOOLS:
+        if n in by_name and n not in chosen:
+            chosen.append(n)
     # Hard cap at 16 compact tools (~1.2k-1.6k tokens) so prompt + tools always fit free-tier ITPM
     return [_compact_tool_schema(by_name[n]) for n in chosen[:16]]
 

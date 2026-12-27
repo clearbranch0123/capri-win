@@ -10,12 +10,26 @@ import pytest
 import capri.tools  # noqa: F401 — ensure tool schemas are registered
 from capri.brain.handlers_config import ConfigHandlersMixin
 from capri.core import config as cfg_mod
-from capri.core.agent import CapriAgent, _is_tool_loop, _select_tools_for_groq
+from capri.core.agent import (
+    CapriAgent,
+    _GROQ_CONTEXT_TOOL_HINTS,
+    _GROQ_CORE_TOOLS,
+    _is_tool_loop,
+    _select_tools_for_groq,
+)
 from capri.tools.registry import registry
 
 
 def test_select_tools_for_groq_core_intent_hints_and_compactness():
     all_schemas = registry.get_schemas()
+    real_names = {s["function"]["name"] for s in all_schemas}
+
+    # Every single tool name referenced in core or intent hints MUST exist in the real registry
+    missing_core = [n for n in _GROQ_CORE_TOOLS if n not in real_names]
+    missing_hints = [n for _, names in _GROQ_CONTEXT_TOOL_HINTS for n in names if n not in real_names]
+    assert not missing_core, f"Unknown tools in _GROQ_CORE_TOOLS: {missing_core}"
+    assert not missing_hints, f"Unknown tools in _GROQ_CONTEXT_TOOL_HINTS: {missing_hints}"
+
     chat_tools = _select_tools_for_groq(all_schemas, "Привет, Капри!")
     chat_names = {t["function"]["name"] for t in chat_tools}
 
@@ -23,6 +37,7 @@ def test_select_tools_for_groq_core_intent_hints_and_compactness():
     assert "open_app" in chat_names
     assert "close_app" in chat_names
     assert "web_search" in chat_names
+    assert "run_bash" in chat_names
 
     # Parameter descriptions should be stripped for token compactness
     for t in chat_tools:
@@ -31,11 +46,12 @@ def test_select_tools_for_groq_core_intent_hints_and_compactness():
             if isinstance(pval, dict):
                 assert "description" not in pval
 
-    # Intent hints dynamically pull in specialized file/archive tools
-    file_tools = _select_tools_for_groq(all_schemas, "Сделай zip архив этой папки")
+    # Intent-matched tools are prioritized BEFORE core tools so all file tools survive the [:16] cap
+    file_tools = _select_tools_for_groq(all_schemas, "Сделай zip архив этой папки и удали лишний файл в корзину")
     file_names = {t["function"]["name"] for t in file_tools}
     assert len(file_tools) <= 16
-    assert "create_zip_archive" in file_names or "list_dir" in file_names
+    for expected in ("list_directory", "read_file", "write_file", "create_zip_archive", "trash_file", "read_document"):
+        assert expected in file_names
 
 
 def test_tool_loop_breaker_allows_distinct_args_and_stops_duplicates_or_triple_spam():
