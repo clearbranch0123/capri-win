@@ -363,7 +363,7 @@ _GROQ_CONTEXT_TOOL_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = 
     (("окн", "буфер", "скопир", "встав", "процесс", "window", "clipboard", "process"),
      ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard", "kill_process")),
     (("памят", "забуд", "контекст", "напомн", "задач", "заметк", "memory", "forget", "remind", "todo", "task", "note"),
-     ("recall_memory", "forget_memory", "complete_todo", "list_reminders", "get_work_context")),
+     ("recall_memory", "forget_memory", "complete_todo", "delete_note", "list_reminders", "cancel_reminder", "get_work_context")),
 )
 
 
