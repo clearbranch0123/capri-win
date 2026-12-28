@@ -16,6 +16,7 @@ from capri.core.agent import (
     _GROQ_CORE_TOOLS,
     _is_tool_loop,
     _select_tools_for_groq,
+    _trim_messages_for_retry,
 )
 from capri.tools.registry import registry
 
@@ -52,6 +53,29 @@ def test_select_tools_for_groq_core_intent_hints_and_compactness():
     assert len(file_tools) <= 16
     for expected in ("list_directory", "read_file", "write_file", "create_zip_archive", "trash_file", "read_document"):
         assert expected in file_names
+
+    avatar_tools = {t["function"]["name"] for t in _select_tools_for_groq(all_schemas, "Потанцуй и сядь на окно")}
+    assert "capri_locomotion" in avatar_tools
+    assert "capri_self_control" in avatar_tools
+
+    weather_tools = {t["function"]["name"] for t in _select_tools_for_groq(all_schemas, "Какая погода сегодня?")}
+    assert "get_weather" in weather_tools
+
+
+def test_trim_messages_for_retry_never_leaves_orphaned_tool_message():
+    msgs = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "old q"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "function": {"name": "web_search"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "result"},
+        {"role": "assistant", "content": "old answer"},
+        {"role": "user", "content": "new q"},
+    ]
+    trimmed = _trim_messages_for_retry(msgs, keep_tail=3)
+    # Without safe trimming, msgs[-3:] would start with role="tool" (causing HTTP 400).
+    assert trimmed[0]["role"] == "system"
+    assert trimmed[1]["role"] == "user"
+    assert all(m["role"] != "tool" for m in trimmed)
 
 
 def test_tool_loop_breaker_allows_distinct_args_and_stops_duplicates_or_triple_spam():
@@ -120,7 +144,7 @@ def test_sequential_413_fallback_strips_tools_then_trims_history(tmp_path, monke
     assert len(calls) == 3
     assert calls[0]["has_tools"] is True and calls[0]["msg_count"] > 5
     assert calls[1]["has_tools"] is False and calls[1]["msg_count"] > 5
-    assert calls[2]["has_tools"] is False and calls[2]["msg_count"] == 5  # system + last 4
+    assert calls[2]["has_tools"] is False and 2 <= calls[2]["msg_count"] <= 5  # system + safe user-anchored tail
     assert any(ev.type == "done" and "Короткий ответ" in str(ev.data or "") for ev in events)
 
 

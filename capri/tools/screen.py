@@ -153,8 +153,9 @@ async def analyze_image_file(
                         snippet = redact_sensitive_text(resp.text[:160], extra_secrets=(gemini_key,))
                         last_vision_error = f"{model_name}: HTTP {resp.status_code}"
                         logger.warning(f"Gemini Vision API ({model_name}) status {resp.status_code}: {snippet}")
-                        # Do not burn retries on invalid request, invalid API key, or quota exhaustion (400/401/403/429)
-                        if resp.status_code in (400, 401, 403, 429):
+                        # Do not burn retries on invalid request or invalid/forbidden API key (400/401/403).
+                        # On 429 (per-model RPM/RPD quota), allow falling through to the next model in the chain.
+                        if resp.status_code in (400, 401, 403):
                             break
                 except Exception as e:
                     err_clean = redact_sensitive_text(str(e), extra_secrets=(gemini_key,))

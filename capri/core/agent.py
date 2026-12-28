@@ -364,6 +364,10 @@ _GROQ_CONTEXT_TOOL_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = 
      ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard", "kill_process")),
     (("памят", "забуд", "контекст", "напомн", "задач", "заметк", "memory", "forget", "remind", "todo", "task", "note"),
      ("recall_memory", "forget_memory", "complete_todo", "delete_note", "list_reminders", "cancel_reminder", "get_work_context")),
+    (("танц", "потанц", "сядь", "прыг", "присяд", "поза", "позу", "аватар", "спи", "поспи", "отдохн", "баз", "dance", "sit", "perch", "pose", "avatar", "sleep", "home"),
+     ("capri_locomotion", "capri_self_control")),
+    (("погод", "температур", "дожд", "снег", "прогноз", "weather", "forecast", "rain"),
+     ("get_weather",)),
 )
 
 
@@ -443,6 +447,26 @@ def _is_tool_loop(turn_tools: list[dict]) -> bool:
         if n1 and n1 == n2 == n3:
             return True
     return False
+
+
+def _trim_messages_for_retry(msgs: list[dict], keep_tail: int = 4) -> list[dict]:
+    """Keep system message + safe tail starting on a user turn (never an orphaned role='tool' message)."""
+    if not msgs:
+        return []
+    has_sys = msgs[0].get("role") == "system"
+    prefix = [msgs[0]] if has_sys else []
+    body = msgs[1:] if has_sys else list(msgs)
+    tail = body[-keep_tail:] if len(body) > keep_tail else list(body)
+    # Advance past orphaned tool/assistant-tool-call entries so OpenAI-compatible APIs never return 400
+    while tail and tail[0].get("role") != "user":
+        tail.pop(0)
+    if not tail:
+        # Fallback to the latest user message if the last `keep_tail` entries had none
+        for m in reversed(body):
+            if m.get("role") == "user":
+                tail = [m]
+                break
+    return prefix + tail
 
 
 class CapriAgent:
@@ -1018,18 +1042,12 @@ class CapriAgent:
                             response = await client.chat.completions.create(**request_kwargs)
                         except Exception as second_exc:
                             if _is_size_limit_err(str(second_exc).lower()) and len(request_kwargs.get("messages") or []) > 5:
-                                msgs = list(request_kwargs["messages"])
-                                request_kwargs["messages"] = (
-                                    [msgs[0]] if msgs and msgs[0].get("role") == "system" else []
-                                ) + msgs[-4:]
+                                request_kwargs["messages"] = _trim_messages_for_retry(list(request_kwargs["messages"]), keep_tail=4)
                                 response = await client.chat.completions.create(**request_kwargs)
                             else:
                                 raise
                     elif _is_size_limit_err(err_low) and len(request_kwargs.get("messages") or []) > 5:
-                        msgs = list(request_kwargs["messages"])
-                        request_kwargs["messages"] = (
-                            [msgs[0]] if msgs and msgs[0].get("role") == "system" else []
-                        ) + msgs[-4:]
+                        request_kwargs["messages"] = _trim_messages_for_retry(list(request_kwargs["messages"]), keep_tail=4)
                         response = await client.chat.completions.create(**request_kwargs)
                     else:
                         raise
