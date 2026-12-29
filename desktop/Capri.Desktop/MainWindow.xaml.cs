@@ -251,11 +251,11 @@ public partial class MainWindow : Window
 
     public void AnimateDeckEntrance()
     {
-        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
-        var fade = new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
-        var slide = new System.Windows.Media.Animation.DoubleAnimation(10.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
-        DeckHull.BeginAnimation(OpacityProperty, fade);
-        DeckSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        // Keep layered WPF window crisp with zero DWM stale-frame flicker on Show().
+        DeckHull.BeginAnimation(OpacityProperty, null);
+        DeckHull.Opacity = 1.0;
+        DeckSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        DeckSlideTransform.Y = 0.0;
     }
 
     public void HideToCompanion(bool notifyHidden = true)

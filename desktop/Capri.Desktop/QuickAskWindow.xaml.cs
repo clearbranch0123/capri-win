@@ -750,11 +750,11 @@ public partial class QuickAskWindow : Window
 
     private void AnimateBubbleEntrance()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
-        var slide = new DoubleAnimation(6.0, 0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
-        BubbleCard.BeginAnimation(OpacityProperty, fade);
-        BubbleSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        // Keep layered WPF window crisp with zero DWM stale-frame flicker on Show().
+        BubbleCard.BeginAnimation(OpacityProperty, null);
+        BubbleCard.Opacity = 1.0;
+        BubbleSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        BubbleSlideTransform.Y = 0.0;
     }
 
     public void HideBubble(bool userDismissed = false)
