@@ -138,7 +138,7 @@ public partial class App : System.Windows.Application
         _avatarMenuWindow.GameModeToggled += SetManualGameMode;
         _avatarMenuWindow.QuitClicked += () => _ = QuitHostAsync();
 
-        _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Hub);
+        _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(null);
         _quickAskWindow.OpenDeckSectionRequested += section => ShowMainWindow(section);
         _quickAskWindow.NewChatRequested += () => _mainWindow.StartNewSessionFromHudAsync();
         _quickAskWindow.ListSessionsRequested += () => _mainWindow.GetHudSessionsListAsync();
@@ -235,7 +235,7 @@ public partial class App : System.Windows.Application
         _desktopServer.Start();
 
         _trayService = new TrayService();
-        _trayService.OpenCyberdeckRequested += () => Dispatcher.Invoke(() => ShowMainWindow(CyberdeckSection.Chat));
+        _trayService.OpenCyberdeckRequested += () => Dispatcher.Invoke(() => ShowMainWindow(null));
         _trayService.ToggleCyberdeckRequested += () => Dispatcher.Invoke(ToggleMainWindow);
         _trayService.QuickAskRequested += () => Dispatcher.Invoke(() => OpenQuickAskSurface());
         _trayService.DashboardRequested += () => Dispatcher.Invoke(OpenDashboard);
@@ -528,7 +528,7 @@ public partial class App : System.Windows.Application
 
     private sealed class AppHostActions(App owner) : IDesktopHostActions
     {
-        public void ShowMainWindow() => owner.Dispatcher.Invoke(() => owner.ShowMainWindow(CyberdeckSection.Chat));
+        public void ShowMainWindow() => owner.Dispatcher.Invoke(() => owner.ShowMainWindow(null));
         public void HideMainWindow() => owner.Dispatcher.Invoke(() =>
         {
             owner._mainWindow?.HideToCompanion(notifyHidden: true);
@@ -854,14 +854,17 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ShowMainWindow(CyberdeckSection section = CyberdeckSection.Hub)
+    private void ShowMainWindow(CyberdeckSection? section = null)
     {
         if (_mainWindow is null) return;
         _avatarMenuWindow?.Dismiss();
         _quickAskWindow?.HideBubble(userDismissed: false);
 
         bool wasVisible = _mainWindow.IsVisible;
-        _mainWindow.SelectSection(section, reloadIfSettings: false);
+        if (section.HasValue)
+        {
+            _mainWindow.SelectSection(section.Value, reloadIfSettings: false);
+        }
         if (!wasVisible)
         {
             var bounds = GetLastAvatarBounds();
@@ -903,7 +906,7 @@ public partial class App : System.Windows.Application
         }
         else
         {
-            ShowMainWindow(CyberdeckSection.Chat);
+            ShowMainWindow(null);
         }
     }
 
