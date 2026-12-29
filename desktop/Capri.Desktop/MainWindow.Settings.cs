@@ -64,7 +64,7 @@ public partial class MainWindow
 
     private void OnSettingsFieldDirty(object sender, RoutedEventArgs e)
     {
-        if (_applyingSettingsUi || _loadingSettings || _savingSettings || !IsLoaded) return;
+        if (_applyingSettingsUi || _loadingSettings || _savingSettings || !IsLoaded || SettingsStatusText is null) return;
         SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
     }
 
@@ -94,20 +94,29 @@ public partial class MainWindow
     {
         if (_applyingSettingsUi || LlmTempBox is null) return;
         LlmTempBox.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
-        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        if (IsLoaded && SettingsStatusText is not null)
+        {
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        }
     }
 
     private void OnLlmMaxTokensSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_applyingSettingsUi || LlmMaxTokensBox is null) return;
         LlmMaxTokensBox.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture);
-        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        if (IsLoaded && SettingsStatusText is not null)
+        {
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        }
     }
 
     private void OnLlmProviderSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_applyingSettingsUi || !IsLoaded) return;
-        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        if (SettingsStatusText is not null)
+        {
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        }
         var provider = ReadComboValue(LlmProviderCombo, string.Empty);
         if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, "custom", StringComparison.OrdinalIgnoreCase))
         {
