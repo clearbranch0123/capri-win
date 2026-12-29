@@ -1170,39 +1170,38 @@ impl AvatarRenderer {
         } else if is_perched_pose {
             if active_slot == "perch_music" {
                 // Smooth floating-point beat bob (zero discrete frame stepping)
-                ((t * 5.2).sin().abs() as f32) * -3.0
+                ((t * 5.2).sin().abs() as f32) * -2.2
             } else {
                 0.0
             }
         } else if active_slot == "sleep" {
-            (t * 1.35).sin() as f32 * 2.8
+            (t * 1.35).sin() as f32 * 2.4
         } else {
-            // Dual-harmonic organic breathing levitation (100% continuous, zero % TAU snap)
-            (t * 2.4).sin() as f32 * 4.2 + (t * 1.05).sin() as f32 * 1.1
+            // Subtle calm breathing levitation (steady grounded stance, zero drunken sway)
+            (t * 1.8).sin() as f32 * 1.5
         };
 
         let (idle_sway_x, breath_sx, breath_sy, idle_sway_tilt) =
             if visual.reduced_motion || phys_active || visual.is_teleporting() || !calm_breathing_slot {
                 (0.0f32, 1.0f32, 1.0f32, 0.0f32)
             } else if is_perched_pose {
-                let b = (t * 1.9).sin() as f32;
+                let b = (t * 1.8).sin() as f32;
                 let tilt = if active_slot == "perch_music" {
-                    (t * 2.6).sin() as f32 * 1.55
+                    (t * 2.6).sin() as f32 * 1.15
                 } else {
-                    (t * 0.95).sin() as f32 * 0.70
+                    (t * 0.95).sin() as f32 * 0.35
                 };
-                (0.0, 1.0 - b * 0.007, 1.0 + b * 0.010, tilt)
+                (0.0, 1.0 - b * 0.005, 1.0 + b * 0.007, tilt)
             } else if active_slot == "sleep" {
                 let b = (t * 1.35).sin() as f32;
-                (0.0, 1.0 - b * 0.008, 1.0 + b * 0.012, b * 0.85)
+                (0.0, 1.0 - b * 0.006, 1.0 + b * 0.009, b * 0.50)
             } else {
-                let b = (t * 2.1).sin() as f32;
-                let sw = (t * 1.15).sin() as f32;
+                let b = (t * 1.8).sin() as f32;
                 (
-                    sw * 2.0,
-                    1.0 - b * 0.010,
-                    1.0 + b * 0.014,
-                    (t * 1.15 + 0.55).sin() as f32 * 1.35,
+                    0.0,
+                    1.0 - b * 0.006,
+                    1.0 + b * 0.009,
+                    (t * 0.95).sin() as f32 * 0.30,
                 )
             };
 
@@ -1315,8 +1314,7 @@ impl AvatarRenderer {
             let perch_baked_blink = matches!(resolved_slot, "perch" | "perch_music")
                 && (44..=47).contains(&(base_frame_idx % 60));
             let idle_blink = resolved_slot == "idle" && visual.blink_active;
-            let drag_glitch_pop = resolved_slot == "drag" && matches!(base_frame_idx % 16, 0 | 8);
-            if !perch_baked_blink && !idle_blink && !drag_glitch_pop {
+            if !perch_baked_blink && !idle_blink {
                 draw_live_visor_eyes(
                     pixmap,
                     sprite_ts,
