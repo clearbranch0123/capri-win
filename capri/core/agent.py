@@ -880,68 +880,89 @@ class CapriAgent:
 
         # Zero-LLM Fast Commands: execute obvious desktop/media/window/avatar commands
         # locally in ~10ms without spending tokens or requiring an API key.
+        # If an app/window lookup misses and an LLM is configured, fall through seamlessly
+        # to the LLM so it can infer typos or uncommon process names (e.g. "торрент" -> qbittorrent).
         from .fast_commands import match_fast_command
 
         fast_cmd = match_fast_command(user_message) if isinstance(user_message, str) else None
         if fast_cmd is not None:
             args_json = json.dumps(fast_cmd.args, ensure_ascii=False)
-            self.history.append({"role": "user", "content": user_message})
-            turn_start_idx = len(self.history) - 1
-            turn_tools: List[dict] = [{"name": fast_cmd.tool_name, "args": args_json}]
-
-            yield AgentEvent(
-                "tool_call",
-                f"Выполняю {fast_cmd.tool_name}({args_json})",
-                {"name": fast_cmd.tool_name, "args": args_json},
-            )
             tool_result = await registry.execute(
                 fast_cmd.tool_name,
                 args_json,
                 policy_engine=self.policy_engine,
             )
-            turn_tools[0]["result"] = tool_result
-            yield AgentEvent(
-                "tool_result",
-                tool_result,
-                {"name": fast_cmd.tool_name, "result": tool_result},
-            )
-
-            is_en_fast = _looks_english_message(user_message)
             res_text = (tool_result or "").strip()
             res_low = res_text.lower()
-            is_err_or_deny = any(
-                tok in res_low
-                for tok in ("ошибка", "не удалось", "не найден", "запрещ", "отклон", "недоступ", "error", "denied", "blocked", "not found")
+            has_llm = bool(self.config.llm.api_key) or is_local_llm_endpoint(
+                self.config.llm.provider,
+                self.config.llm.base_url,
             )
-            if is_err_or_deny or (fast_cmd.prefer_tool_output and res_text and not is_en_fast):
-                final_response_text = res_text or (fast_cmd.reply_en if is_en_fast else fast_cmd.reply_ru)
-            else:
-                final_response_text = (fast_cmd.reply_en if is_en_fast else fast_cmd.reply_ru) or res_text
-
-            self.history.append({"role": "assistant", "content": final_response_text})
-            yield AgentEvent("delta", final_response_text)
-
-            saved_user_text = display_user_text if display_user_text is not None else user_message
-            try:
-                self.session_manager.add_turn(
-                    session_id=self.current_session_id,
-                    user_text=saved_user_text,
-                    assistant_text=final_response_text,
-                    thought="[FAST] Zero-LLM local command",
-                    tools=turn_tools,
-                    model_messages=self.history[turn_start_idx:],
-                    status="completed",
+            is_not_found_miss = (
+                fast_cmd.tool_name in ("open_app", "close_app", "focus_window")
+                and any(
+                    tok in res_low
+                    for tok in ("не удается найти", "не удалось найти", "не найден", "not found", "не удалось завершить")
                 )
-            except Exception as ex:
-                logger.error(f"Failed to persist fast-command turn: {ex}")
+            )
+            if is_not_found_miss and has_llm:
+                logger.info("Fast command %s missed (%s); falling back to LLM", fast_cmd.tool_name, res_text[:80])
+            else:
+                self.history.append({"role": "user", "content": user_message})
+                turn_start_idx = len(self.history) - 1
+                turn_tools: List[dict] = [{"name": fast_cmd.tool_name, "args": args_json, "result": tool_result}]
 
-            yield AgentEvent("done", final_response_text)
-            if speak and self.config.voice.tts_enabled and final_response_text and not self._abort_requested:
+                yield AgentEvent(
+                    "tool_call",
+                    f"Выполняю {fast_cmd.tool_name}({args_json})",
+                    {"name": fast_cmd.tool_name, "args": args_json},
+                )
+                yield AgentEvent(
+                    "tool_result",
+                    tool_result,
+                    {"name": fast_cmd.tool_name, "result": tool_result},
+                )
+
+                is_en_fast = _looks_english_message(user_message)
+                is_err_or_deny = any(
+                    tok in res_low
+                    for tok in ("ошибка", "не удалось", "не найден", "запрещ", "отклон", "недоступ", "error", "denied", "blocked", "not found")
+                )
+                if is_err_or_deny or (fast_cmd.prefer_tool_output and res_text and not is_en_fast):
+                    final_response_text = res_text or (fast_cmd.reply_en if is_en_fast else fast_cmd.reply_ru)
+                else:
+                    final_response_text = (fast_cmd.reply_en if is_en_fast else fast_cmd.reply_ru) or res_text
+
+                self.history.append({"role": "assistant", "content": final_response_text})
+                yield AgentEvent("delta", final_response_text)
+
+                saved_user_text = display_user_text if display_user_text is not None else user_message
                 try:
-                    await asyncio.wait_for(self.tts.speak(final_response_text), timeout=25.0)
-                except Exception as e:
-                    logger.error(f"Fast-command TTS error: {e}")
-            return
+                    self.session_manager.add_turn(
+                        session_id=self.current_session_id,
+                        user_text=saved_user_text,
+                        assistant_text=final_response_text,
+                        thought="[FAST] Zero-LLM local command",
+                        tools=turn_tools,
+                        model_messages=self.history[turn_start_idx:],
+                        status="completed",
+                    )
+                except Exception as ex:
+                    logger.error(f"Failed to persist fast-command turn: {ex}")
+
+                yield AgentEvent("done", final_response_text)
+                if speak and self.config.voice.tts_enabled and final_response_text and not self._abort_requested:
+                    async def _speak_fast() -> None:
+                        try:
+                            await asyncio.wait_for(self.tts.speak(final_response_text), timeout=25.0)
+                        except Exception as e:
+                            logger.error(f"Fast-command TTS error: {e}")
+
+                    if await_tts:
+                        await _speak_fast()
+                    else:
+                        self._bg_tts_task = asyncio.create_task(_speak_fast(), name="capri-bg-tts-fast")
+                return
 
         if not self.config.llm.api_key and not is_local_llm_endpoint(
             self.config.llm.provider,

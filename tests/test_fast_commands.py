@@ -140,3 +140,37 @@ async def test_kill_process_decodes_oem_stderr_cleanly():
     assert "\ufffd" not in res
     assert ".." not in res
 
+
+@pytest.mark.asyncio
+async def test_fast_command_miss_falls_back_to_llm_when_configured(monkeypatch, tmp_path):
+    from capri.core.config import AppConfig
+    from capri.core.agent import CapriAgent
+    from capri.tools.registry import registry
+
+    cfg = AppConfig()
+    cfg.llm.provider = "deepseek"
+    cfg.llm.api_key = "sk-test-key"
+    cfg.voice.tts_enabled = False
+    cfg.data_dir = tmp_path
+
+    agent = CapriAgent(cfg)
+
+    async def fake_execute(name: str, args_json: str, policy_engine=None):
+        return 'Не удалось завершить \'торрент\': Ошибка: Не удается найти процесс "торрент.exe".'
+
+    llm_reached = False
+
+    def fake_get_client():
+        nonlocal llm_reached
+        llm_reached = True
+        raise RuntimeError("stop-after-fallback-verified")
+
+    monkeypatch.setattr(registry, "execute", fake_execute)
+    monkeypatch.setattr(agent, "_get_client", fake_get_client)
+
+    events = []
+    async for ev in agent.chat("Закрой торрент", speak=False, stream=True):
+        events.append(ev)
+
+    assert llm_reached is True
+
