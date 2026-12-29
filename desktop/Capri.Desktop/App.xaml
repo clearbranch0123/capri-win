@@ -683,11 +683,11 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="14,6" />
             <Setter Property="Margin" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <controls:ChamferedBorder x:Name="TabBd"
+                                                  Cursor="Hand"
                                                   Background="Transparent"
                                                   BorderBrush="Transparent"
                                                   BorderThickness="1"
@@ -721,7 +721,7 @@
                                 <Setter Property="Foreground" Value="#00E5FF" />
                                 <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger SourceName="TabBd" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TabBd" Property="Background" Value="#1E1738" />
                                 <Setter TargetName="TabBd" Property="BorderBrush" Value="#4A3B78" />
                                 <Setter Property="Foreground" Value="#F4F2FC" />
@@ -749,7 +749,7 @@
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsSelected" Value="True" />
-                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition SourceName="TabBd" Property="IsMouseOver" Value="True" />
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="TabBd" Property="Background" Value="#0E4259" />
                                 <Setter TargetName="TabBd" Property="BorderBrush" Value="#8800E5FF" />
