@@ -130,6 +130,47 @@ public partial class MainWindow
         }
     }
 
+    private static string? ReadSavedProviderKeyFromEnv(string provider)
+    {
+        var envKey = provider.Trim().ToLowerInvariant() switch
+        {
+            "deepseek" => "DEEPSEEK_API_KEY",
+            "groq" => "GROQ_API_KEY",
+            "gemini" => "GEMINI_API_KEY",
+            "openrouter" => "OPENROUTER_API_KEY",
+            "openai" => "OPENAI_API_KEY",
+            "sambanova" => "SAMBANOVA_API_KEY",
+            "ollama" => "OLLAMA_API_KEY",
+            "lmstudio" => "LMSTUDIO_API_KEY",
+            _ => "CAPRI_API_KEY",
+        };
+        try
+        {
+            var cfgDir = Environment.GetEnvironmentVariable("CAPRI_CONFIG_DIR");
+            if (string.IsNullOrWhiteSpace(cfgDir))
+            {
+                cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri");
+            }
+            var envFile = Path.Combine(cfgDir, ".env");
+            if (!File.Exists(envFile)) return null;
+            foreach (var raw in File.ReadLines(envFile))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                if (string.Equals(line[..eq].Trim(), envKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return line[(eq + 1)..].Trim().Trim('"', '\'');
+                }
+            }
+        }
+        catch
+        {
+        }
+        return null;
+    }
+
     private async void OnRefreshModelsClick(object sender, RoutedEventArgs e)
     {
         var baseUrl = (LlmBaseUrlBox.Text ?? string.Empty).Trim().TrimEnd('/');
@@ -141,13 +182,19 @@ public partial class MainWindow
         try
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-            var typedKey = LlmApiKeyBox.Password.Trim();
-            if (!string.IsNullOrWhiteSpace(typedKey))
+            var provider = ReadComboValue(LlmProviderCombo, string.Empty);
+            var apiKey = LlmApiKeyBox.Password.Trim();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                apiKey = ReadSavedProviderKeyFromEnv(provider) ?? string.Empty;
+            }
+            if (!string.IsNullOrWhiteSpace(apiKey))
             {
                 http.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", typedKey);
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
             }
             var modelsUrl = baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                || baseUrl.EndsWith("/openai", StringComparison.OrdinalIgnoreCase)
                 ? $"{baseUrl}/models"
                 : $"{baseUrl}/v1/models";
             using var resp = await http.GetAsync(modelsUrl).ConfigureAwait(true);
