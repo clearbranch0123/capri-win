@@ -1,8 +1,8 @@
-# ⚡ CAPRI-WIN // AI Companion for Windows 11 (v0.7.2)
+# ⚡ CAPRI-WIN // AI Companion for Windows 11 (v0.8.0)
 
 🇬🇧 **English** · 🇷🇺 **[Русский](README.ru.md)** · 🐧 **[Linux Edition](https://github.com/clearbranch0123/capri)**
 
-[![Version](https://img.shields.io/badge/version-v0.7.2-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.7.2)
+[![Version](https://img.shields.io/badge/version-v0.8.0-e12d53.svg?style=for-the-badge)](https://github.com/clearbranch0123/capri-win/releases/tag/v0.8.0)
 [![CI](https://img.shields.io/github/actions/workflow/status/clearbranch0123/capri-win/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/clearbranch0123/capri-win/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/Tests-166%20Py%20%7C%2047%20C%23%20%7C%2018%20Rust-4dd4a8.svg?style=for-the-badge)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
@@ -19,7 +19,7 @@
 
 ## ✨ What Capri Can Do
 
-- **🎨 Avatar-First 3-Tab Micro-HUD & Tethered Cyberdeck (`v0.7.2`):** Capri is the centerpiece of your desktop — click her to open a sleek 3-tab **Micro-HUD** (**Chat · Tasks · Controls**) docked right beside her with a directional projection tail, inline screenshot thumbnails, and 1-click **`Micro ↔ Full`** expansion into a tethered **Cyberdeck** that follows her across windows and monitors.
+- **🎨 Stitch Terminal UI & Avatar-First Micro-HUD (`v0.8.0`):** Capri is the centerpiece of your desktop — click her to open a sleek 3-tab **Micro-HUD** (**Chat · Tasks · Controls**) docked right beside her with inline screenshot thumbnails and hover message actions, or expand into the 4-tab **Cyberdeck Terminal** (**Tasks · Hub · Memory · Settings**) with built-in **In-App Updates**, **Profile Backup & Restore**, and **Zero-LLM Fast Commands**.
 - **🚀 30-Second Setup (Local or Cloud):** Auto-detects **Ollama** and **LM Studio** in one click, or connects your own API key with a live connection check. Full **English & Russian** UI.
 - **✅ Everyday Tasks & Reminders:** Persistent To-Do list and one-shot/recurring reminders right inside Micro-HUD and Cyberdeck, complete with a custom holographic chime & voice readout.
 - **🛠️ Helpful Windows 11 Tools & Document Reader:** Organize files, create ZIP archives, safely move items to the Recycle Bin, attach or read `.pdf` / `.docx` / `.xlsx` files directly in chat, switch audio outputs, adjust brightness, set sleep timers, and search the web — all with clear permission controls (`SAFE` / `ASK` / `TRUSTED`).
@@ -32,12 +32,12 @@
 
 Download the latest release from **[GitHub Releases](https://github.com/clearbranch0123/capri-win/releases/latest)**:
 
-1. **Recommended (All-in-One):** Download **`Capri-Win-v0.7.2-sc-Setup.exe`** (includes `.NET 10`, installs per-user, **no admin rights required**).
-   - *Lightweight option:* **`Capri-Win-v0.7.2-fd-Setup.exe`** (smaller, if you already have `.NET 10 Desktop Runtime`). Portable `.zip` builds are also available.
+1. **Recommended (All-in-One):** Download **`Capri-Win-v0.8.0-sc-Setup.exe`** (includes `.NET 10`, installs per-user, **no admin rights required**).
+   - *Lightweight option:* **`Capri-Win-v0.8.0-fd-Setup.exe`** (smaller, if you already have `.NET 10 Desktop Runtime`). Portable `.zip` builds are also available.
 2. **Run Capri** — on first launch, the **Quick Setup Wizard** finds local **Ollama / LM Studio** models automatically or lets you paste a cloud API key.
 3. **Click Capri on your desktop** to open her 3-tab **Micro-HUD**, or click **Deck** (or the tray icon) to expand her tethered **Cyberdeck**.
 
-> **SmartScreen note:** `v0.7.2` is currently unsigned, so Windows SmartScreen may show *"Unknown publisher"* (*More info → Run anyway*). You can verify the file against `SHA256SUMS-v0.7.2.txt` using `Get-FileHash .\Capri-Win-v0.7.2-sc-Setup.exe -Algorithm SHA256`. Upgrading from `v0.7.x` / `v0.6.x` / `v0.5.x` keeps all your chats, memory, and keys intact.
+> **SmartScreen note:** `v0.8.0` is currently unsigned, so Windows SmartScreen may show *"Unknown publisher"* (*More info → Run anyway*). You can verify the file against `SHA256SUMS-v0.8.0.txt` using `Get-FileHash .\Capri-Win-v0.8.0-sc-Setup.exe -Algorithm SHA256`. Upgrading from `v0.7.x` / `v0.6.x` / `v0.5.x` keeps all your chats, memory, and keys intact.
 
 ---
 

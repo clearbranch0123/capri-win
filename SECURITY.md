@@ -6,12 +6,13 @@ Security fixes are applied to the active `capri-win` Windows 11 release line on 
 
 | Version | Supported |
 | ------- | --------- |
-| `0.7.x` | Yes |
-| `0.6.x` | Legacy (upgrade to `0.7.x`) |
-| `0.5.x` | Legacy (upgrade to `0.7.x`) |
-| `0.4.x` | Legacy (upgrade to `0.7.x`) |
-| `0.3.x` | Legacy (upgrade to `0.7.x`) |
-| `0.2.x` | Legacy (upgrade to `0.7.x`) |
+| `0.8.x` | Yes |
+| `0.7.x` | Legacy (upgrade to `0.8.x`) |
+| `0.6.x` | Legacy (upgrade to `0.8.x`) |
+| `0.5.x` | Legacy (upgrade to `0.8.x`) |
+| `0.4.x` | Legacy (upgrade to `0.8.x`) |
+| `0.3.x` | Legacy (upgrade to `0.8.x`) |
+| `0.2.x` | Legacy (upgrade to `0.8.x`) |
 
 ## Reporting a Vulnerability (Private Disclosure)
 
@@ -57,5 +58,5 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 - Official Windows release artifacts (`Capri.Desktop.exe`, `capri-brain.exe`, `capri-avatar-win.exe`, `Capri-Win-*-Setup.exe`, and `Capri-Win-*-Portable.zip`) are built via `.github/workflows/release.yml` (running `packaging/windows/build_v03_release.ps1 -LockedSync`) from commits that pass the automated test suite (`.github/workflows/ci.yml`).
 - Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and manage code-signing configuration.
-- Current release artifacts (`v0.7.2`) are **unsigned** builds distributed with SHA-256 checksum verification (`SHA256SUMS-v0.7.2.txt`). Trusted CA code signing via GitHub Actions is planned for future releases once a commercial/OSS CA certificate is available.
+- Current release artifacts (`v0.8.0`) are **unsigned** builds distributed with SHA-256 integrity verification (`SHA256SUMS-v0.8.0.txt`, checked automatically by the in-app updater; note that SHA-256 verifies file integrity against the GitHub Release manifest and is not a CA code signature). Trusted CA code signing via GitHub Actions is planned for future releases once a commercial/OSS CA certificate is available.
 - **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.
