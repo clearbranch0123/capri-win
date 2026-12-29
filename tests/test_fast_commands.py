@@ -99,3 +99,34 @@ async def test_agent_executes_fast_command_without_api_key_or_llm(monkeypatch, t
     done_ev = [e for e in events if e.type == "done"][-1]
     assert "паузу" in str(done_ev.data).lower()
 
+
+@pytest.mark.asyncio
+async def test_close_app_resolves_russian_alias_before_kill_process(monkeypatch):
+    from capri.tools import desktop, shell
+
+    captured: list[str] = []
+
+    async def fake_list_windows():
+        return []
+
+    async def fake_kill(target: str) -> str:
+        captured.append(target)
+        return f"Процесс '{target}' успешно завершён."
+
+    monkeypatch.setattr(desktop.desktop_backend, "async_list_windows", fake_list_windows)
+    monkeypatch.setattr(shell, "kill_process", fake_kill)
+
+    res = await desktop.close_app("стим")
+    assert captured == ["steam"]
+    assert "steam" in res.lower()
+
+
+@pytest.mark.asyncio
+async def test_kill_process_decodes_oem_stderr_cleanly():
+    from capri.tools.shell import kill_process
+
+    res = await kill_process("definitely_not_running_capri_test_xyz")
+    assert "definitely_not_running_capri_test_xyz" in res
+    assert "\ufffd" not in res
+    assert ".." not in res
+

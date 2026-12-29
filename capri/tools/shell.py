@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -244,7 +245,19 @@ async def kill_process(target: str) -> str:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=6.0)
         if proc.returncode == 0:
             return f"Процесс '{target_clean}' успешно завершён."
-        err = (stderr or stdout).decode("utf-8", errors="replace").strip()
+        raw_err = stderr or stdout
+        err = ""
+        if raw_err:
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    oem_cp = f"cp{ctypes.windll.kernel32.GetOEMCP()}"
+                    err = raw_err.decode(oem_cp, errors="replace").strip()
+                except Exception:
+                    err = raw_err.decode("cp866", errors="replace").strip()
+            else:
+                err = raw_err.decode("utf-8", errors="replace").strip()
+        err = err.rstrip(".")
         return f"Не удалось завершить '{target_clean}': {err or 'процесс не найден'}."
     except Exception as e:
         return f"Ошибка при завершении процесса '{target_clean}': {e}"

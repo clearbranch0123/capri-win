@@ -235,10 +235,11 @@ async def open_app(app_name: str) -> str:
 @tool(description="Закрыть приложение или процесс Windows (chrome, spotify, telegram, discord). Сначала пробует мягко закрыть окно (WM_CLOSE).")
 async def close_app(target: str) -> str:
     cleaned = (target or "").strip().lower()
+    resolved_alias = APP_ALIASES.get(cleaned, target)
+    kill_target = Path(str(resolved_alias).split()[0]).name if str(resolved_alias).strip() else target
     if cleaned and desktop_backend.is_available:
         try:
-            resolved_alias = APP_ALIASES.get(cleaned, cleaned)
-            target_stem = Path(resolved_alias.split()[0]).stem.lower()
+            target_stem = Path(str(resolved_alias).split()[0]).stem.lower()
             windows = await desktop_backend.async_list_windows()
             closed_titles: list[str] = []
             for w in windows:
@@ -253,7 +254,7 @@ async def close_app(target: str) -> str:
         except Exception:
             pass
     from .shell import kill_process
-    return await kill_process(target)
+    return await kill_process(kill_target)
 
 
 @tool(description="Открыть URL-ссылку в браузере Windows по умолчанию.")
