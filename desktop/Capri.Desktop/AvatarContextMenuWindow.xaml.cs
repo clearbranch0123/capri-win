@@ -64,11 +64,10 @@ public partial class AvatarContextMenuWindow : Window
         StateBadgeBorder.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
 
-        // Keep invisible until final clamped position is measured to prevent 1-frame flash/jump.
-        MenuRoot.BeginAnimation(OpacityProperty, null);
-        MenuRoot.Opacity = 0.0;
-        RootSlide.BeginAnimation(TranslateTransform.YProperty, null);
-        RootSlide.Y = 6.0;
+        // Keep layered window alpha at 0 until layout and final clamped coordinates are ready
+        // so Windows DWM never flashes a stale bitmap frame on Show().
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0.0;
 
         double dpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
         PositionClamped(menu, avatarBounds, dpi);
@@ -76,24 +75,20 @@ public partial class AvatarContextMenuWindow : Window
         UpdateLayout();
         var winDpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         PositionClamped(menu, avatarBounds, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi);
-        PlayEntranceAnimation();
         Activate();
         Mouse.Synchronize();
         _outsideClickTimer.Start();
-    }
 
-    private void PlayEntranceAnimation()
-    {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var dur = TimeSpan.FromMilliseconds(145);
-
-        MenuRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur)
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
-            EasingFunction = ease,
-        });
-        RootSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6.0, 0.0, dur)
-        {
-            EasingFunction = ease,
+            if (_closing || !IsVisible)
+            {
+                return;
+            }
+            BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(115))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
         });
     }
 
@@ -200,10 +195,8 @@ public partial class AvatarContextMenuWindow : Window
         _closing = true;
         Keyboard.ClearFocus();
         Mouse.Capture(null);
-        MenuRoot.BeginAnimation(OpacityProperty, null);
-        MenuRoot.Opacity = 0.0;
-        RootSlide.BeginAnimation(TranslateTransform.YProperty, null);
-        RootSlide.Y = 6.0;
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0.0;
         Hide();
     }
 

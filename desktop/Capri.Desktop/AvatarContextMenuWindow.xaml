@@ -11,6 +11,7 @@
         Topmost="True"
         ShowInTaskbar="False"
         WindowStartupLocation="Manual"
+        Opacity="0"
         Deactivated="OnWindowDeactivated"
         PreviewKeyDown="OnWindowPreviewKeyDown">
     <Window.Resources>
@@ -222,10 +223,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="MenuRoot" Margin="10" Opacity="0">
-        <Grid.RenderTransform>
-            <TranslateTransform x:Name="RootSlide" Y="6" />
-        </Grid.RenderTransform>
+    <Grid x:Name="MenuRoot" Margin="10">
 
         <controls:ChamferedBorder TopLeftCut="8"
                                   TopRightCut="12"
