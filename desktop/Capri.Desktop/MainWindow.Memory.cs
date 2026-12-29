@@ -220,5 +220,90 @@ public partial class MainWindow
         }
     }
 
+    private async void OnExportBackupClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = UiStrings.T("Memory.BackupExportBtn"),
+            Filter = "Capri Profile Backup (*.capri-backup.zip)|*.capri-backup.zip|ZIP Archive (*.zip)|*.zip",
+            FileName = $"capri_profile_{DateTime.Now:yyyyMMdd_HHmmss}.capri-backup.zip",
+            DefaultExt = ".zip",
+        };
+        if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FileName))
+        {
+            return;
+        }
+
+        bool includeSecrets = BackupIncludeSecretsCheck.IsChecked == true;
+        ExportBackupButton.IsEnabled = false;
+        try
+        {
+            var resp = await _brain.ExportProfileBackupAsync(dlg.FileName, includeSecrets).ConfigureAwait(true);
+            var savedPath = resp.Result.TryGetProperty("archive_path", out var p) && p.ValueKind == JsonValueKind.String
+                ? (p.GetString() ?? dlg.FileName)
+                : dlg.FileName;
+            MemoryStatusText.Text = UiStrings.F("Memory.BackupExportOk", Path.GetFileName(savedPath));
+            TermFooterStatusText.Text = MemoryStatusText.Text;
+        }
+        catch (Exception ex)
+        {
+            MemoryStatusText.Text = UiStrings.F("Memory.BackupExportErr", ex.Message);
+        }
+        finally
+        {
+            ExportBackupButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnImportBackupClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = UiStrings.T("Memory.BackupImportTitle"),
+            Filter = "Capri Profile Backup (*.capri-backup.zip;*.zip)|*.capri-backup.zip;*.zip",
+            CheckFileExists = true,
+        };
+        if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FileName))
+        {
+            return;
+        }
+
+        var confirm = System.Windows.MessageBox.Show(
+            this,
+            UiStrings.T("Memory.BackupImportPrompt"),
+            UiStrings.T("Memory.BackupImportTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        bool restoreSecrets = BackupIncludeSecretsCheck.IsChecked == true;
+        ImportBackupButton.IsEnabled = false;
+        try
+        {
+            var resp = await _brain.ImportProfileBackupAsync(dlg.FileName, restoreSecrets).ConfigureAwait(true);
+            int count = resp.Result.TryGetProperty("restored_files", out var rf) && rf.ValueKind == JsonValueKind.Array
+                ? rf.GetArrayLength()
+                : 0;
+            _activeSessionId = null;
+            _messages.Clear();
+            await LoadMemorySnapshotAsync().ConfigureAwait(true);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+            await SafeLoadSettingsAsync().ConfigureAwait(true);
+            MemoryStatusText.Text = UiStrings.F("Memory.BackupImportOk", count);
+            TermFooterStatusText.Text = MemoryStatusText.Text;
+        }
+        catch (Exception ex)
+        {
+            MemoryStatusText.Text = UiStrings.F("Memory.BackupImportErr", ex.Message);
+        }
+        finally
+        {
+            ImportBackupButton.IsEnabled = true;
+        }
+    }
+
     // =========================================================================
 }

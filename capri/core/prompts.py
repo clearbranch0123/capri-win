@@ -212,8 +212,13 @@ def get_system_prompt(config: AppConfig, language_override: Optional[str] = None
     raw_lang = language_override or getattr(getattr(config, "ui", None), "language", "ru") or "ru"
     lang = raw_lang.strip().lower()
 
+    from datetime import datetime
+
+    now = datetime.now()
+    date_iso = now.strftime("%Y-%m-%d")
     if lang == "en":
         en_name = "Capri" if companion_name.lower() in ("капри", "capri") else companion_name
+        date_line = f"Current local date: {date_iso} ({now.strftime('%A')}). Use this date when searching the web or answering time-sensitive questions."
         if companion_mode == "focus":
             mode_line = f"MODE [FOCUS]: {user_name} is working. Keep replies crisp, direct, and low-noise."
         elif companion_mode == "playful":
@@ -226,6 +231,7 @@ def get_system_prompt(config: AppConfig, language_override: Optional[str] = None
         parts = [
             EN_IDENTITY_TEMPLATE.format(companion_name=en_name, user_name=user_name, runtime_env=runtime_env),
             mode_line,
+            date_line,
             EN_VOICE_TEMPLATE,
             EN_EXAMPLES,
             EN_EMBODIMENT_AND_TOOLS,
@@ -234,6 +240,8 @@ def get_system_prompt(config: AppConfig, language_override: Optional[str] = None
         ]
         return "\n\n".join(parts)
 
+    ru_weekdays = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+    date_line = f"Текущая локальная дата: {date_iso} ({ru_weekdays[now.weekday()]}). Опирайся на эту дату в веб-поиске и ответах про актуальные события."
     if companion_mode == "focus":
         mode_line = f"РЕЖИМ [FOCUS]: {user_name} работает. Отвечай чётко, компактно и по делу, без лишней болтовни."
     elif companion_mode == "playful":
@@ -246,6 +254,7 @@ def get_system_prompt(config: AppConfig, language_override: Optional[str] = None
     parts = [
         RU_IDENTITY_TEMPLATE.format(companion_name=companion_name, user_name=user_name, runtime_env=runtime_env),
         mode_line,
+        date_line,
         RU_GENDER_AND_VOICE_TEMPLATE,
         RU_EXAMPLES,
         RU_EMBODIMENT_AND_TOOLS,

@@ -130,6 +130,64 @@ public partial class MainWindow
         }
     }
 
+    private async void OnRefreshModelsClick(object sender, RoutedEventArgs e)
+    {
+        var baseUrl = (LlmBaseUrlBox.Text ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl, UriKind.Absolute, out _))
+        {
+            return;
+        }
+        RefreshModelsBtn.IsEnabled = false;
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            var typedKey = LlmApiKeyBox.Password.Trim();
+            if (!string.IsNullOrWhiteSpace(typedKey))
+            {
+                http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", typedKey);
+            }
+            var modelsUrl = baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                ? $"{baseUrl}/models"
+                : $"{baseUrl}/v1/models";
+            using var resp = await http.GetAsync(modelsUrl).ConfigureAwait(true);
+            resp.EnsureSuccessStatusCode();
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var doc = JsonDocument.Parse(json);
+            var ids = new List<string>();
+            if (doc.RootElement.TryGetProperty("data", out var dataArr) && dataArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in dataArr.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var idP) && idP.ValueKind == JsonValueKind.String)
+                    {
+                        var id = (idP.GetString() ?? string.Empty).Trim();
+                        if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                    }
+                }
+            }
+            if (ids.Count > 0)
+            {
+                var current = LlmModelBox.Text;
+                LlmModelBox.Items.Clear();
+                foreach (var id in ids.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    LlmModelBox.Items.Add(id);
+                }
+                LlmModelBox.Text = !string.IsNullOrWhiteSpace(current) ? current : ids[0];
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshed", ids.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshErr", ex.Message);
+        }
+        finally
+        {
+            RefreshModelsBtn.IsEnabled = true;
+        }
+    }
+
     private async Task SafeLoadSettingsAsync()
     {
         try

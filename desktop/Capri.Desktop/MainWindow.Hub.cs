@@ -16,6 +16,7 @@ using Capri.Desktop.Core.Ipc;
 using Capri.Desktop.Core.Layout;
 using Capri.Desktop.Core.Localization;
 using Capri.Desktop.Core.Supervision;
+using Capri.Desktop.Core.Updates;
 using Capri.Desktop.Native;
 
 namespace Capri.Desktop;
@@ -854,6 +855,121 @@ public partial class MainWindow
         finally
         {
             _organizerMutationInFlight = false;
+        }
+    }
+
+    private UpdateCheckResult? _lastUpdateCheck;
+
+    private static string GetCurrentAppVersion()
+    {
+        var ver = typeof(MainWindow).Assembly.GetName().Version;
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.8.0";
+    }
+
+    private async void OnHubCheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        HubCheckUpdateBtn.IsEnabled = false;
+        HubInstallUpdateBtn.Visibility = Visibility.Collapsed;
+        HubUpdateStatusText.Text = UiStrings.T("Hub.UpdateChecking");
+        try
+        {
+            var curVer = GetCurrentAppVersion();
+            var res = await CapriUpdater.CheckForUpdatesAsync(curVer, AppContext.BaseDirectory).ConfigureAwait(true);
+            _lastUpdateCheck = res;
+            if (res.UpdateAvailable)
+            {
+                HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateAvailable", res.LatestVersion, curVer);
+                HubInstallUpdateBtn.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateUpToDate", $"v{curVer}");
+            }
+        }
+        catch (Exception ex)
+        {
+            HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateErr", ex.Message);
+        }
+        finally
+        {
+            HubCheckUpdateBtn.IsEnabled = true;
+        }
+    }
+
+    private async void OnHubInstallUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_lastUpdateCheck is null || !_lastUpdateCheck.UpdateAvailable) return;
+        var check = _lastUpdateCheck;
+
+        if (check.Flavor == CapriInstallFlavor.DevSource || check.MatchedAsset is null)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = check.ReleaseUrl,
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateErr", ex.Message);
+            }
+            return;
+        }
+
+        HubInstallUpdateBtn.IsEnabled = false;
+        HubCheckUpdateBtn.IsEnabled = false;
+        HubUpdateProgress.Visibility = Visibility.Visible;
+        HubUpdateProgress.Value = 0;
+
+        try
+        {
+            // Automatic safety backup before installing an update
+            if (_brain.IsConnected)
+            {
+                try { await _brain.ExportProfileBackupAsync(includeSecrets: false).ConfigureAwait(true); } catch { }
+            }
+
+            var updatesDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Capri", "updates", check.LatestVersion);
+            var prog = new Progress<int>(pct =>
+            {
+                HubUpdateProgress.Value = pct;
+                HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateDownloading", pct);
+            });
+
+            var verifiedFile = await CapriUpdater.DownloadAndVerifyAssetAsync(check, updatesDir, prog).ConfigureAwait(true);
+            if (check.Flavor is CapriInstallFlavor.InstallerSelfContained or CapriInstallFlavor.InstallerFrameworkDependent)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = verifiedFile,
+                    Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS",
+                    UseShellExecute = true,
+                });
+            }
+            else
+            {
+                HubUpdateStatusText.Text = UiStrings.T("Hub.UpdateVerifiedPortable");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{verifiedFile}\"",
+                    UseShellExecute = true,
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateErr", ex.Message);
+        }
+        finally
+        {
+            HubUpdateProgress.Visibility = Visibility.Collapsed;
+            HubInstallUpdateBtn.IsEnabled = true;
+            HubCheckUpdateBtn.IsEnabled = true;
         }
     }
 

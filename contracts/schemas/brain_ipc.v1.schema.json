@@ -68,7 +68,9 @@
             "organizer.snapshot",
             "organizer.mutate",
             "diagnostics.doctor",
-            "diagnostics.bugreport"
+            "diagnostics.bugreport",
+            "profile.export",
+            "profile.import"
           ]
         },
         "params": { "type": "object" },

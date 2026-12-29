@@ -212,4 +212,89 @@ class MemoryHandlersMixin:
                 )
             )
             return True
+
+        if method == "profile.export":
+            from pathlib import Path
+            from ..core.backup import export_profile_backup
+
+            raw_out = str(params.get("output_path") or "").strip()
+            include_secrets = bool(params.get("include_secrets", False))
+            out_path = Path(raw_out) if raw_out else None
+            try:
+                res = export_profile_backup(
+                    output_path=out_path,
+                    profile_dir=self._cfg_dir,
+                    include_secrets=include_secrets,
+                )
+            except Exception as exc:
+                send_fn(make_error(request_id, "backup_error", f"Failed to export profile backup: {exc}"))
+                return True
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "archive_path": str(res.archive_path),
+                        "included_files": list(res.included_files),
+                        "includes_secrets": bool(res.includes_secrets),
+                        "schema_version": int(res.schema_version),
+                    },
+                )
+            )
+            return True
+
+        if method == "profile.import":
+            from pathlib import Path
+            from ..core.backup import restore_profile_backup
+            from ..core.config import load_config
+
+            archive_path = Path(str(params["archive_path"]).strip())
+            restore_secrets = bool(params.get("restore_secrets", False))
+            try:
+                res = restore_profile_backup(
+                    archive_path=archive_path,
+                    profile_dir=self._cfg_dir,
+                    create_pre_restore_snapshot=True,
+                    restore_secrets=restore_secrets,
+                )
+            except ValueError as exc:
+                send_fn(make_error(request_id, "invalid_backup", str(exc)))
+                return True
+            except Exception as exc:
+                send_fn(make_error(request_id, "restore_error", f"Failed to restore profile backup: {exc}"))
+                return True
+
+            # Hot-reload in-memory state from restored files so UI reflects them immediately
+            try:
+                self.config = load_config(self._cfg_dir / "config.yaml")
+                if hasattr(self.agent, "update_config"):
+                    self.agent.update_config(self.config)
+                mem = getattr(self.agent, "memory_store", None)
+                if mem is not None and hasattr(mem, "load"):
+                    mem.load()
+                emo = getattr(self.agent, "emotions", None)
+                if emo is not None and hasattr(emo, "load"):
+                    emo.load()
+                ctx = getattr(self.agent, "context_store", None)
+                if ctx is not None and hasattr(ctx, "load"):
+                    ctx.load()
+                org = getattr(self.agent, "organizer", None)
+                if org is not None and hasattr(org, "load"):
+                    org.load()
+                self.agent.current_session_id = ""
+                self.agent.clear_history()
+            except Exception as exc:
+                logger.warning("Partial hot-reload warning after profile.import: %s", exc)
+
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "restored_files": list(res.restored_files),
+                        "pre_restore_snapshot": str(res.pre_restore_snapshot) if res.pre_restore_snapshot else "",
+                        "restored_secrets": bool(res.restored_secrets),
+                        "schema_version": int(res.schema_version),
+                    },
+                )
+            )
+            return True
         return False

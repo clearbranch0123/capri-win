@@ -54,6 +54,8 @@ VALID_BRAIN_METHODS: frozenset[str] = frozenset(
         "organizer.mutate",
         "diagnostics.doctor",
         "diagnostics.bugreport",
+        "profile.export",
+        "profile.import",
     }
 )
 
@@ -301,6 +303,29 @@ def _validate_method_params(method: str, params: dict[str, Any], has_params: boo
             return "command.run requires non-empty string 'params.command'"
         if "session_id" in params and not _is_nonempty_str(params["session_id"]):
             return "command.run 'params.session_id' must be non-empty string"
+        return None
+
+    if method == "profile.export":
+        if has_params:
+            extra = set(params.keys()) - {"output_path", "include_secrets"}
+            if extra:
+                return f"Unexpected params for profile.export: {sorted(extra)}"
+            if "output_path" in params and not isinstance(params["output_path"], str):
+                return "profile.export 'params.output_path' must be string"
+            if "include_secrets" in params and not isinstance(params["include_secrets"], bool):
+                return "profile.export 'params.include_secrets' must be boolean"
+        return None
+
+    if method == "profile.import":
+        if not has_params:
+            return "profile.import requires params"
+        extra = set(params.keys()) - {"archive_path", "restore_secrets"}
+        if extra:
+            return f"Unexpected params for profile.import: {sorted(extra)}"
+        if not _is_nonempty_str(params.get("archive_path")):
+            return "profile.import requires non-empty string 'params.archive_path'"
+        if "restore_secrets" in params and not isinstance(params["restore_secrets"], bool):
+            return "profile.import 'params.restore_secrets' must be boolean"
         return None
 
     if method == "companion.event":

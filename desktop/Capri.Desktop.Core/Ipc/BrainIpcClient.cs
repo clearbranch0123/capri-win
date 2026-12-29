@@ -596,6 +596,25 @@ public sealed class BrainIpcClient : IAsyncDisposable
     public Task<BrainResponse> ResetCompanionAsync(string scope, CancellationToken ct = default) =>
         CallAsync("companion.reset", new { scope }, ct: ct);
 
+    public Task<BrainResponse> ExportProfileBackupAsync(
+        string? outputPath = null,
+        bool includeSecrets = false,
+        CancellationToken ct = default)
+    {
+        var p = new Dictionary<string, object?> { ["include_secrets"] = includeSecrets };
+        if (!string.IsNullOrWhiteSpace(outputPath))
+        {
+            p["output_path"] = outputPath;
+        }
+        return CallAsync("profile.export", p, timeoutMs: 30000, ct: ct);
+    }
+
+    public Task<BrainResponse> ImportProfileBackupAsync(
+        string archivePath,
+        bool restoreSecrets = false,
+        CancellationToken ct = default) =>
+        CallAsync("profile.import", new { archive_path = archivePath, restore_secrets = restoreSecrets }, timeoutMs: 30000, ct: ct);
+
     public Task<BrainResponse> SendCompanionEventAsync(
         string eventType,
         string? interaction = null,

@@ -35,9 +35,11 @@ PROFILE_JSON_FILES: tuple[str, ...] = (
     "emotion.json",
     "context.json",
     "initiative.json",
+    "organizer.json",
+    "desktop_v03.json",
 )
 ALLOWED_ARCHIVE_FILES: frozenset[str] = frozenset(
-    {"manifest.json", "sessions.db", "config.yaml", *PROFILE_JSON_FILES}
+    {"manifest.json", "sessions.db", "config.yaml", ".env", *PROFILE_JSON_FILES}
 )
 
 
@@ -46,6 +48,7 @@ class BackupResult:
     archive_path: Path
     included_files: list[str]
     schema_version: int = BACKUP_SCHEMA_VERSION
+    includes_secrets: bool = False
 
 
 @dataclass
@@ -53,6 +56,7 @@ class RestoreResult:
     restored_files: list[str]
     pre_restore_snapshot: Optional[Path]
     schema_version: int
+    restored_secrets: bool = False
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -79,8 +83,13 @@ def export_profile_backup(
     output_path: Optional[Path] = None,
     profile_dir: Optional[Path] = None,
     config_file: Optional[Path] = None,
+    include_secrets: bool = False,
 ) -> BackupResult:
-    """Export a versioned, secret-free Capri profile archive (.capri-backup.zip)."""
+    """Export a versioned Capri profile archive (.capri-backup.zip).
+
+    By default (`include_secrets=False`), `.env` is NEVER included and `config.yaml` is scrubbed.
+    Only when `include_secrets=True` is `.env` explicitly opted into the archive.
+    """
     src_dir = profile_dir or USER_CONFIG_DIR
     src_dir.mkdir(parents=True, exist_ok=True)
 
@@ -125,6 +134,14 @@ def export_profile_backup(
             )
             staged["config.yaml"] = staged_cfg
 
+        # 3b. Opt-in .env secrets (strictly disabled by default)
+        included_env = False
+        if include_secrets:
+            env_src = src_dir / ".env"
+            if env_src.exists() and env_src.is_file():
+                staged[".env"] = env_src
+                included_env = True
+
         # 4. Write zip with manifest.json & SHA-256 digests
         with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for arcname, file_path in sorted(staged.items()):
@@ -137,17 +154,24 @@ def export_profile_backup(
                 "schema_version": BACKUP_SCHEMA_VERSION,
                 "capri_version": __version__,
                 "created_at": time.time(),
+                "includes_secrets": included_env,
                 "files": files_checksums,
             }
             zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
 
-    return BackupResult(archive_path=output_path, included_files=included, schema_version=BACKUP_SCHEMA_VERSION)
+    return BackupResult(
+        archive_path=output_path,
+        included_files=included,
+        schema_version=BACKUP_SCHEMA_VERSION,
+        includes_secrets=included_env,
+    )
 
 
 def restore_profile_backup(
     archive_path: Path,
     profile_dir: Optional[Path] = None,
     create_pre_restore_snapshot: bool = True,
+    restore_secrets: bool = False,
 ) -> RestoreResult:
     """
     Validate and restore a versioned Capri profile backup archive.
@@ -197,6 +221,7 @@ def restore_profile_backup(
 
             # Extract & verify SHA-256 + content validity before touching target_dir
             extracted: dict[str, Path] = {}
+            restored_secrets = False
             for fname, expected_hash in expected_files.items():
                 if fname not in ALLOWED_ARCHIVE_FILES or fname == "manifest.json":
                     raise ValueError(f"Недопустимая запись в manifest.json: {fname}")
@@ -206,6 +231,9 @@ def restore_profile_backup(
                 actual_hash = _sha256_bytes(raw_bytes)
                 if actual_hash != expected_hash:
                     raise ValueError(f"Нарушена контрольная сумма SHA-256 для '{fname}'.")
+                if fname == ".env" and not restore_secrets:
+                    # Skip secrets unless user explicitly opted into restoring .env
+                    continue
 
                 staged_file = tmp_dir / fname
                 if fname == "config.yaml":
@@ -218,6 +246,8 @@ def restore_profile_backup(
                     )
                 else:
                     staged_file.write_bytes(raw_bytes)
+                    if fname == ".env":
+                        restored_secrets = True
 
                 if fname == "sessions.db" and not _verify_sqlite_integrity(staged_file):
                     raise ValueError("Файл sessions.db в архиве не прошёл SQLite PRAGMA integrity_check.")
@@ -252,4 +282,9 @@ def restore_profile_backup(
             shutil.copy2(staged_file, dst)
             restored.append(fname)
 
-    return RestoreResult(restored_files=restored, pre_restore_snapshot=pre_snap, schema_version=schema_v)
+    return RestoreResult(
+        restored_files=restored,
+        pre_restore_snapshot=pre_snap,
+        schema_version=schema_v,
+        restored_secrets=restored_secrets,
+    )

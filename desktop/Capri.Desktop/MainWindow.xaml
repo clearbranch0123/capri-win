@@ -1142,6 +1142,23 @@
                                             </UniformGrid>
                                         </StackPanel>
                                     </Border>
+
+                                    <!-- In-App Updater Card -->
+                                    <Border Style="{StaticResource CapriTerminalCard}" Padding="11,9" Margin="0,9,0,0">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="HubInstallUpdateBtn" Content="{DynamicResource Str.Hub.UpdateInstallBtn}" Visibility="Collapsed" Height="28" Padding="10,0" Margin="0,0,6,0" FontSize="11" Style="{StaticResource CapriCyanPrimaryButton}" Click="OnHubInstallUpdateClick" />
+                                                    <Button x:Name="HubCheckUpdateBtn" Content="{DynamicResource Str.Hub.UpdateCheckBtn}" Height="28" Padding="10,0" FontSize="11" Style="{StaticResource CapriGhostButton}" Click="OnHubCheckUpdateClick" />
+                                                </StackPanel>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{DynamicResource Str.Hub.UpdateHeader}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#ABA2CC" />
+                                                    <TextBlock x:Name="HubUpdateStatusText" Text="GitHub Releases" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <ProgressBar x:Name="HubUpdateProgress" Visibility="Collapsed" Minimum="0" Maximum="100" Height="4" Margin="0,7,0,0" Background="#141B2D" Foreground="#00E5FF" BorderThickness="0" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -1376,6 +1393,18 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Profile Backup & Restore Card -->
+                        <Border Style="{StaticResource CapriTerminalCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Memory.BackupHeader}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#ABA2CC" Margin="0,0,0,8" />
+                                <UniformGrid Columns="2" Margin="0,0,0,8">
+                                    <Button x:Name="ExportBackupButton" Content="{DynamicResource Str.Memory.BackupExportBtn}" Height="32" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnExportBackupClick" />
+                                    <Button x:Name="ImportBackupButton" Content="{DynamicResource Str.Memory.BackupImportBtn}" Height="32" Style="{StaticResource CapriGhostButton}" Click="OnImportBackupClick" />
+                                </UniformGrid>
+                                <CheckBox x:Name="BackupIncludeSecretsCheck" Content="{DynamicResource Str.Memory.BackupIncludeSecrets}" IsChecked="False" Style="{StaticResource CapriTogglePillCheckBox}" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- Collapsible Reset Zone (collapsed by default so Memory facts stay front-and-center) -->
                         <Border Style="{StaticResource CapriTerminalCard}" BorderBrush="#44D80F4C" Padding="10,8" Margin="0,0,0,10">
                             <StackPanel>
@@ -1460,7 +1489,20 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="{DynamicResource Str.Settings.Model}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                            <ComboBox x:Name="LlmModelBox" Height="30" IsEditable="True" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="LlmModelBox" Grid.Column="0" Height="30" IsEditable="True" />
+                                                <Button x:Name="RefreshModelsBtn"
+                                                        Grid.Column="1"
+                                                        Content="↻"
+                                                        ToolTip="{DynamicResource Str.Settings.RefreshModelsTip}"
+                                                        Width="30" Height="30" Padding="0" Margin="5,0,0,0"
+                                                        Style="{StaticResource CapriGhostButton}"
+                                                        Click="OnRefreshModelsClick" />
+                                            </Grid>
                                         </StackPanel>
                                     </Grid>
 
