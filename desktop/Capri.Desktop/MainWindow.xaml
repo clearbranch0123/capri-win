@@ -856,7 +856,7 @@
                 <!-- SECTION 1B: TASKS & REMINDERS (5TH RAIL TAB)              -->
                 <!-- ========================================================= -->
                 <ScrollViewer x:Name="TasksSectionView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0">
-                    <StackPanel MaxWidth="820" Margin="26,20,26,24">
+                    <StackPanel MaxWidth="820" Margin="16,8,16,12">
                         <Grid Margin="0,0,0,16">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -925,13 +925,11 @@
 
                                 <Border Height="1" Background="#252A40" Margin="0,14,0,14" />
 
-                                <!-- Block 2: Reminders with Human-Friendly Presets & Custom Picker -->
+                                <!-- Block 2: Reminders with Human-Friendly Presets & Custom Picker (2-row vertical terminal layout) -->
                                 <TextBlock Text="{DynamicResource Str.Hub.RemindersHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#9099B2" Margin="0,0,0,8" />
-                                <Grid Margin="0,0,0,10">
+                                <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="144" />
-                                        <ColumnDefinition Width="132" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Grid Grid.Column="0" Margin="0,0,8,0">
@@ -948,7 +946,21 @@
                                                    VerticalAlignment="Center"
                                                    IsHitTestVisible="False" />
                                     </Grid>
-                                    <ComboBox x:Name="HubRemPresetCombo" Grid.Column="1" Height="34" Margin="0,0,8,0" SelectionChanged="OnHubRemPresetChanged">
+                                    <Button Grid.Column="1"
+                                            Content="{DynamicResource Str.Hub.AddBtn}"
+                                            MinWidth="96"
+                                            Height="34"
+                                            Padding="14,0"
+                                            Style="{StaticResource CapriCrimsonActionButton}"
+                                            Click="OnHubAddReminderClick" />
+                                </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="HubRemPresetCombo" Grid.Column="0" Height="32" SelectionChanged="OnHubRemPresetChanged">
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemPreset.5m}" Tag="5m" />
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemPreset.15m}" Tag="15m" IsSelected="True" />
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemPreset.30m}" Tag="30m" />
@@ -957,18 +969,11 @@
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemPreset.Tom9}" Tag="tomorrow 09:00" />
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemPreset.Custom}" Tag="custom" />
                                     </ComboBox>
-                                    <ComboBox x:Name="HubRemRepeatCombo" Grid.Column="2" Height="34" Margin="0,0,8,0">
+                                    <ComboBox x:Name="HubRemRepeatCombo" Grid.Column="2" Height="32">
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemRepeat.None}" Tag="none" IsSelected="True" />
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemRepeat.Daily}" Tag="daily" />
                                         <ComboBoxItem Content="{DynamicResource Str.Hub.RemRepeat.Weekly}" Tag="weekly" />
                                     </ComboBox>
-                                    <Button Grid.Column="3"
-                                            Content="{DynamicResource Str.Hub.AddBtn}"
-                                            MinWidth="96"
-                                            Height="34"
-                                            Padding="14,0"
-                                            Style="{StaticResource CapriPrimaryButton}"
-                                            Click="OnHubAddReminderClick" />
                                 </Grid>
 
                                 <!-- Collapsible Custom Time Row -->
@@ -1220,7 +1225,7 @@
                 <!-- SECTION 3: MEMORY, EMOTIONS & RESET                        -->
                 <!-- ========================================================= -->
                 <ScrollViewer x:Name="MemorySectionView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0">
-                    <StackPanel MaxWidth="820" Margin="26,20,26,26">
+                    <StackPanel MaxWidth="820" Margin="16,8,16,12">
                         <Grid Margin="0,0,0,16">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -1254,8 +1259,8 @@
                                         <TextBlock x:Name="MemTrustValueText" Text="25" HorizontalAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
                                     </Grid>
                                     <TextBlock x:Name="MemStageText" Text="{DynamicResource Str.Memory.DefaultStage}" FontSize="12" Foreground="#CBD5E1" Margin="0,4,0,6" TextTrimming="CharacterEllipsis" />
-                                    <Border Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
-                                        <Border x:Name="MemTrustBar" HorizontalAlignment="Left" Width="120" Background="#4ADEB0" CornerRadius="3" />
+                                    <Border x:Name="MemTrustTrack" Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
+                                        <Border x:Name="MemTrustBar" HorizontalAlignment="Left" Width="80" Background="#00F59B" CornerRadius="3" />
                                     </Border>
                                 </StackPanel>
                             </Border>
@@ -1266,8 +1271,8 @@
                                         <TextBlock x:Name="MemIrritationValueText" Text="0 / 100" HorizontalAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
                                     </Grid>
                                     <TextBlock Text="{DynamicResource Str.Memory.IrritationHint}" FontSize="11.5" Foreground="#64748B" Margin="0,4,0,6" />
-                                    <Border Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
-                                        <Border x:Name="MemIrritationBar" HorizontalAlignment="Left" Width="4" Background="#D9466E" CornerRadius="3" />
+                                    <Border x:Name="MemIrritationTrack" Background="#151C2E" Height="6" CornerRadius="3" ClipToBounds="True">
+                                        <Border x:Name="MemIrritationBar" HorizontalAlignment="Left" Width="4" Background="#D80F4C" CornerRadius="3" />
                                     </Border>
                                 </StackPanel>
                             </Border>
@@ -1367,15 +1372,15 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Reset Zone -->
-                        <Border Style="{StaticResource CapriSurfaceCard}" BorderBrush="#44D9466E" Margin="0,0,0,10">
+                        <!-- Reset Zone (2x2 grid for vertical 580px Terminal) -->
+                        <Border Style="{StaticResource CapriTerminalCard}" BorderBrush="#55D80F4C" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Str.Memory.ResetHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" Margin="0,0,0,10" />
-                                <UniformGrid Columns="4">
-                                    <Button Content="{DynamicResource Str.Memory.ResetEmotionsBtn}" Tag="emotions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetMemoryBtn}" Tag="memory" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetSessionsBtn}" Tag="sessions" Height="36" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetFullBtn}" Tag="full" Height="36" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
+                                <TextBlock Text="{DynamicResource Str.Memory.ResetHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" Margin="0,0,0,8" />
+                                <UniformGrid Columns="2">
+                                    <Button Content="{DynamicResource Str.Memory.ResetEmotionsBtn}" Tag="emotions" Height="34" Margin="0,0,6,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetMemoryBtn}" Tag="memory" Height="34" Margin="0,0,0,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetSessionsBtn}" Tag="sessions" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetFullBtn}" Tag="full" Height="34" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>

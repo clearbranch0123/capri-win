@@ -378,7 +378,7 @@ mod tests {
             ("blink_glitch", 4),
             ("mouth", 5),
             ("glitch", 10),
-            ("dance", 16),
+            ("drag", 16),
             ("sleep", 16),
             ("wake", 13),
             ("perch", 60),

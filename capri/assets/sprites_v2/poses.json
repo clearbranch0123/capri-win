@@ -35,12 +35,6 @@
     "cell_w": 240,
     "fps": 20.0
   },
-  "dance": {
-    "file": "dance.png",
-    "frames": 16,
-    "cell_w": 240,
-    "fps": 15.0
-  },
   "sleep": {
     "file": "sleep.png",
     "frames": 16,

@@ -44,12 +44,14 @@ public partial class MainWindow
                 MemTurnsText.Text = UiStrings.F("Memory.Interactions", turns);
                 MemTrustValueText.Text = trust.ToString(CultureInfo.InvariantCulture);
                 MemStageText.Text = string.IsNullOrWhiteSpace(label) ? UiStrings.T("Memory.DefaultStage") : label;
-                double trustFrac = Math.Clamp((trust + 100.0) / 200.0, 0.02, 1.0);
-                MemTrustBar.Width = Math.Round(trustFrac * 210.0);
+                double trustTrackW = MemTrustTrack?.ActualWidth > 20.0 ? MemTrustTrack.ActualWidth : 124.0;
+                double trustFrac = Math.Clamp((trust + 100.0) / 200.0, 0.03, 1.0);
+                MemTrustBar.Width = Math.Round(trustFrac * trustTrackW);
 
                 MemIrritationValueText.Text = $"{irr} / 100";
-                double irrFrac = Math.Clamp(irr / 100.0, 0.02, 1.0);
-                MemIrritationBar.Width = Math.Round(irrFrac * 210.0);
+                double irrTrackW = MemIrritationTrack?.ActualWidth > 20.0 ? MemIrritationTrack.ActualWidth : 124.0;
+                double irrFrac = Math.Clamp(irr / 100.0, 0.03, 1.0);
+                MemIrritationBar.Width = Math.Round(irrFrac * irrTrackW);
             }
 
             _memoryEntries.Clear();

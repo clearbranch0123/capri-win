@@ -98,6 +98,7 @@ public partial class MainWindow : Window
     public event Action<IReadOnlyList<MicroHudFeedEntry>>? ActiveChatFeedSynced;
     public event Action? CyberdeckHiddenOrMinimized;
     public event Action<MicroHudTab>? CollapseToMicroHudRequested;
+    public event Action<string[]>? FilesDroppedToHudRequested;
     public event Action? StreamingTurnEnded;
     public event Action? SetupWizardRequested;
 
@@ -339,9 +340,9 @@ public partial class MainWindow : Window
         }
     }
 
-    public IReadOnlyList<MicroHudFeedEntry> GetRecentChatFeed(int maxCount = 6)
+    public IReadOnlyList<MicroHudFeedEntry> GetRecentChatFeed(int maxCount = 60)
     {
-        int cap = Math.Clamp(maxCount, 1, 20);
+        int cap = Math.Clamp(maxCount, 1, 200);
         var filtered = _messages
             .Where(m => (string.Equals(m.Role, "You", StringComparison.Ordinal)
                       || string.Equals(m.Role, "Capri", StringComparison.Ordinal))
@@ -596,18 +597,31 @@ public partial class MainWindow : Window
         }
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
-            if (e.Key == Key.N)
+            if (e.Key is Key.D1 or Key.NumPad1)
             {
                 e.Handled = true;
-                SelectSection(CyberdeckSection.Chat);
-                _ = CreateNewSessionAsync();
+                SelectSection(CyberdeckSection.Tasks);
             }
-            else if (e.Key == Key.K)
+            else if (e.Key is Key.D2 or Key.NumPad2)
             {
                 e.Handled = true;
-                SelectSection(CyberdeckSection.Chat);
-                SessionSearchBox.Focus();
-                SessionSearchBox.SelectAll();
+                SelectSection(CyberdeckSection.Hub);
+            }
+            else if (e.Key is Key.D3 or Key.NumPad3)
+            {
+                e.Handled = true;
+                SelectSection(CyberdeckSection.Memory);
+            }
+            else if (e.Key is Key.D4 or Key.NumPad4)
+            {
+                e.Handled = true;
+                SelectSection(CyberdeckSection.Settings);
+            }
+            else if (e.Key == Key.N)
+            {
+                e.Handled = true;
+                _ = CreateNewSessionAsync();
+                CollapseToMicroHudRequested?.Invoke(MicroHudTab.Chat);
             }
         }
     }
@@ -624,13 +638,10 @@ public partial class MainWindow : Window
     private void OnWindowDrop(object sender, System.Windows.DragEventArgs e)
     {
         if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
-            e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
+            e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files &&
+            files.Length > 0)
         {
-            foreach (var f in files)
-            {
-                AttachFilePath(f);
-            }
-            SelectSection(CyberdeckSection.Chat);
+            FilesDroppedToHudRequested?.Invoke(files);
             e.Handled = true;
         }
     }

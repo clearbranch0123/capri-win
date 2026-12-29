@@ -214,10 +214,11 @@ public class ChamferedBorder : Decorator
     {
         var pad = Padding;
         var tail = GetTailReserve();
+        double spineL = LeftSpineBrush is not null ? 8.0 : 0.0;
         double off = OffsetBrush is not null ? Math.Max(0.0, OffsetDepth) : 0.0;
         double bt = Math.Max(0.0, BorderThickness);
 
-        double extraW = pad.Left + pad.Right + tail.Left + tail.Right + off + bt * 2.0;
+        double extraW = pad.Left + pad.Right + tail.Left + spineL + tail.Right + off + bt * 2.0;
         double extraH = pad.Top + pad.Bottom + tail.Top + tail.Bottom + off + bt * 2.0;
 
         if (Child is null)
@@ -237,19 +238,20 @@ public class ChamferedBorder : Decorator
     {
         var pad = Padding;
         var tail = GetTailReserve();
+        double spineL = LeftSpineBrush is not null ? 8.0 : 0.0;
         double off = OffsetBrush is not null ? Math.Max(0.0, OffsetDepth) : 0.0;
         double bt = Math.Max(0.0, BorderThickness);
 
         if (Child is not null)
         {
-            double x = tail.Left + bt + pad.Left;
+            double x = tail.Left + spineL + bt + pad.Left;
             double y = tail.Top + bt + pad.Top;
-            double w = Math.Max(0.0, arrangeSize.Width - tail.Left - tail.Right - off - bt * 2.0 - pad.Left - pad.Right);
+            double w = Math.Max(0.0, arrangeSize.Width - tail.Left - spineL - tail.Right - off - bt * 2.0 - pad.Left - pad.Right);
             double h = Math.Max(0.0, arrangeSize.Height - tail.Top - tail.Bottom - off - bt * 2.0 - pad.Top - pad.Bottom);
             Child.Arrange(new Rect(x, y, w, h));
 
             // Clip child cleanly inside the chamfered hull so nothing ever bleeds out.
-            double bodyW = Math.Max(0.0, arrangeSize.Width - tail.Left - tail.Right - off);
+            double bodyW = Math.Max(0.0, arrangeSize.Width - tail.Left - spineL - tail.Right - off);
             double bodyH = Math.Max(0.0, arrangeSize.Height - tail.Top - tail.Bottom - off);
             if (bodyW > 2.0 && bodyH > 2.0)
             {
@@ -407,15 +409,16 @@ public class ChamferedBorder : Decorator
         if (w <= 1.0 || h <= 1.0) return;
 
         var tail = GetTailReserve();
+        double spineL = LeftSpineBrush is not null ? 8.0 : 0.0;
         double off = OffsetBrush is not null ? Math.Max(0.0, OffsetDepth) : 0.0;
         double bt = Math.Max(0.0, BorderThickness);
         double half = bt * 0.5;
 
-        double bodyW = Math.Max(0.0, w - tail.Left - tail.Right - off);
+        double bodyW = Math.Max(0.0, w - tail.Left - spineL - tail.Right - off);
         double bodyH = Math.Max(0.0, h - tail.Top - tail.Bottom - off);
         if (bodyW <= 1.0 || bodyH <= 1.0) return;
 
-        var bodyRect = new Rect(tail.Left + half, tail.Top + half, Math.Max(0.0, bodyW - bt), Math.Max(0.0, bodyH - bt));
+        var bodyRect = new Rect(tail.Left + spineL + half, tail.Top + half, Math.Max(0.0, bodyW - bt), Math.Max(0.0, bodyH - bt));
 
         // 1. Optional solid neon cyberpunk offset backing (bottom-right hard edge)
         if (OffsetBrush is not null && off > 0.1)
@@ -444,10 +447,10 @@ public class ChamferedBorder : Decorator
         if (LeftSpineBrush is not null && bodyRect.Height > 60.0)
         {
             double spineW = 3.5;
-            double sx = bodyRect.Left - 5.5;
+            double sx = Math.Max(0.5, bodyRect.Left - 6.5);
             double topY = bodyRect.Top + 14.0;
             double botY = bodyRect.Bottom - (IsMainframeShell ? 24.0 : 14.0);
-            if (botY > topY + 20.0 && sx >= 0.0)
+            if (botY > topY + 20.0)
             {
                 var spine = new StreamGeometry();
                 using (var sctx = spine.Open())

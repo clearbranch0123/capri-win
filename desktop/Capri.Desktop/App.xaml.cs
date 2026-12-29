@@ -127,7 +127,7 @@ public partial class App : System.Windows.Application
         _quickAskWindow = new QuickAskWindow(_tempTracker);
         _avatarMenuWindow = new AvatarContextMenuWindow();
 
-        _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(CyberdeckSection.Chat);
+        _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(CyberdeckSection.Hub);
         _avatarMenuWindow.TeleportWindowClicked += () => _ = _avatarClient.SendLocomotionAsync("teleport_window");
         _avatarMenuWindow.HomeClicked += () => _ = _avatarClient.SendLocomotionAsync("home");
         _avatarMenuWindow.PinToggleClicked += pin =>
@@ -141,6 +141,9 @@ public partial class App : System.Windows.Application
         _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Hub);
         _quickAskWindow.OpenDeckSectionRequested += section => ShowMainWindow(section);
         _quickAskWindow.NewChatRequested += () => _mainWindow.StartNewSessionFromHudAsync();
+        _quickAskWindow.ListSessionsRequested += () => _mainWindow.GetHudSessionsListAsync();
+        _quickAskWindow.SwitchSessionRequested += sid => _mainWindow.SwitchSessionFromHudAsync(sid);
+        _quickAskWindow.DeleteSessionRequested += sid => _mainWindow.DeleteSessionFromHudAsync(sid);
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
         _quickAskWindow.VoiceCaptureRequested += onState => _mainWindow.CaptureVoiceWithStatusAsync(onState);
@@ -161,6 +164,14 @@ public partial class App : System.Windows.Application
 
         _mainWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: false);
         _mainWindow.CollapseToMicroHudRequested += tab => OpenQuickAskSurface(triggerVoice: false, tab: tab);
+        _mainWindow.FilesDroppedToHudRequested += files =>
+        {
+            OpenQuickAskSurface(triggerVoice: false, tab: MicroHudTab.Chat);
+            foreach (var f in files)
+            {
+                _quickAskWindow?.AttachFile(f);
+            }
+        };
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
@@ -839,7 +850,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ShowMainWindow(CyberdeckSection section = CyberdeckSection.Chat)
+    private void ShowMainWindow(CyberdeckSection section = CyberdeckSection.Hub)
     {
         if (_mainWindow is null) return;
         _avatarMenuWindow?.Dismiss();

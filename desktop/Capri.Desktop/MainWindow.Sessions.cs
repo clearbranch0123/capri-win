@@ -333,16 +333,83 @@ public partial class MainWindow
     public async Task StartNewSessionFromHudAsync()
     {
         if (!_brain.IsConnected) return;
-        var resp = await _brain.CreateSessionAsync(UiStrings.T("Chat.NewSessionTitle")).ConfigureAwait(true);
-        if (resp.Result.TryGetProperty("session", out var sObj) &&
-            sObj.TryGetProperty("id", out var idP))
+        await CreateNewSessionAsync().ConfigureAwait(true);
+    }
+
+    public async Task<IReadOnlyList<MicroHudSessionEntry>> GetHudSessionsListAsync()
+    {
+        if (_brain.IsConnected)
         {
-            _activeSessionId = idP.GetString();
+            try
+            {
+                await RefreshSessionsAsync(string.Empty).ConfigureAwait(true);
+            }
+            catch
+            {
+            }
+        }
+        return _sessions
+            .Select(s => new MicroHudSessionEntry(
+                s.Id,
+                string.IsNullOrWhiteSpace(s.Title) ? UiStrings.T("Chat.NewSessionTitle") : s.Title,
+                string.Equals(s.Id, _activeSessionId, StringComparison.Ordinal)))
+            .ToArray();
+    }
+
+    public async Task SwitchSessionFromHudAsync(string sessionId)
+    {
+        if (!_brain.IsConnected || string.IsNullOrWhiteSpace(sessionId)) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null) return;
+        var resp = await _brain.LoadSessionAsync(sessionId).ConfigureAwait(true);
+        _activeSessionId = sessionId;
+        _messages.Clear();
+        foreach (var entry in BrainEventParsers.ParseSessionTurns(resp.Result))
+        {
+            _messages.Add(ChatMessageItem.CreateFromFeedEntry(entry));
+        }
+        _suppressSessionSelection = true;
+        try
+        {
+            SessionListBox.SelectedItem = _sessions.FirstOrDefault(s => s.Id == sessionId);
+        }
+        finally
+        {
+            _suppressSessionSelection = false;
+        }
+        EmitActiveChatPreview();
+    }
+
+    public async Task DeleteSessionFromHudAsync(string sessionId)
+    {
+        if (!_brain.IsConnected || string.IsNullOrWhiteSpace(sessionId)) return;
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _isSessionRenameInFlight || _activeRequestId is not null) return;
+        var resp = await _brain.DeleteSessionAsync(sessionId).ConfigureAwait(true);
+        string? nextSid = resp.Result.TryGetProperty("next_session_id", out var nextProp) && nextProp.ValueKind == JsonValueKind.String
+            ? nextProp.GetString()
+            : null;
+        bool deletedActive = string.Equals(_activeSessionId, sessionId, StringComparison.Ordinal) || string.IsNullOrEmpty(_activeSessionId);
+        if (deletedActive)
+        {
+            _activeSessionId = null;
+            _messages.Clear();
+        }
+        await RefreshSessionsAsync(string.Empty).ConfigureAwait(true);
+        if (_sessions.Count == 0)
+        {
+            _activeSessionId = null;
             _messages.Clear();
             _latestTurnId = null;
             _latestTurnText = string.Empty;
             EmitActiveChatPreview();
-            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+        else if (deletedActive)
+        {
+            var target = !string.IsNullOrEmpty(nextSid)
+                ? _sessions.FirstOrDefault(s => s.Id == nextSid) ?? _sessions[0]
+                : _sessions[0];
+            await SwitchSessionFromHudAsync(target.Id).ConfigureAwait(true);
         }
     }
 }
+
+public readonly record struct MicroHudSessionEntry(string Id, string Title, bool IsActive);

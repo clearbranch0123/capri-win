@@ -683,34 +683,21 @@
                                         Height="2"
                                         VerticalAlignment="Bottom"
                                         Margin="6,0,10,1"
-                                        Visibility="Collapsed">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#7B68E8" Offset="0" />
-                                            <GradientStop Color="#D9466E" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
+                                        Background="#00E5FF"
+                                        Visibility="Collapsed" />
                             </Grid>
                         </controls:ChamferedBorder>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBd" Property="Background">
-                                    <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#30D9466E" Offset="0" />
-                                            <GradientStop Color="#207B68E8" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Setter.Value>
-                                </Setter>
-                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#78D9466E" />
-                                <Setter Property="Foreground" Value="#F8FAFC" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#093042" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#5500E5FF" />
+                                <Setter Property="Foreground" Value="#00E5FF" />
                                 <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabBd" Property="Background" Value="#1C2136" />
-                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#3E4668" />
-                                <Setter Property="Foreground" Value="#F1F5F9" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#1E1738" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#4A3B78" />
+                                <Setter Property="Foreground" Value="#F4F2FC" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -737,15 +724,8 @@
                                     <Condition Property="IsSelected" Value="True" />
                                     <Condition Property="IsMouseOver" Value="True" />
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="TabBd" Property="Background">
-                                    <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#3CD9466E" Offset="0" />
-                                            <GradientStop Color="#287B68E8" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Setter.Value>
-                                </Setter>
-                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#99D9466E" />
+                                <Setter TargetName="TabBd" Property="Background" Value="#0E4259" />
+                                <Setter TargetName="TabBd" Property="BorderBrush" Value="#8800E5FF" />
                             </MultiTrigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="TabBd" Property="BorderBrush" Value="#88A5B4FC" />

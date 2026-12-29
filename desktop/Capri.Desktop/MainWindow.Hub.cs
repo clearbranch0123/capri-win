@@ -55,22 +55,44 @@ public partial class MainWindow
 
     public async Task RunDoctorFromHostAsync()
     {
-        SelectSection(CyberdeckSection.Chat);
+        SelectSection(CyberdeckSection.Hub);
         try
         {
             var doc = await _brain.RunDoctorAsync().ConfigureAwait(true);
             var md = doc.Result.TryGetProperty("markdown", out var mdP) ? mdP.GetString() ?? "OK" : "OK";
+            int okCount = 0, warnCount = 0;
+            if (doc.Result.TryGetProperty("items", out var itemsP) && itemsP.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var it in itemsP.EnumerateArray())
+                {
+                    var st = it.TryGetProperty("status", out var sP) ? (sP.GetString() ?? "") : "";
+                    if (string.Equals(st, "ok", StringComparison.OrdinalIgnoreCase)) okCount++;
+                    else warnCount++;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(md))
+            {
+                try { System.Windows.Clipboard.SetText(md); } catch { }
+            }
             AppendSystemNotice(md);
+            var summary = (okCount + warnCount) > 0
+                ? $"{UiStrings.T("Hub.StatusDoctorDone")} ({okCount} OK, {warnCount} warn)"
+                : UiStrings.T("Hub.StatusDoctorDone");
+            HubStatusText.Text = summary;
+            if (TermFooterStatusText is not null) TermFooterStatusText.Text = summary;
         }
         catch (Exception ex)
         {
-            AppendSystemNotice(UiStrings.F("Chat.DoctorError", ex.Message));
+            var err = UiStrings.F("Chat.DoctorError", ex.Message);
+            HubStatusText.Text = err;
+            AppendSystemNotice(err);
         }
     }
 
-    // =========================================================================
-    // CONTROL HUB HANDLERS
-    // =========================================================================
+    private async void OnHubDoctorClick(object sender, RoutedEventArgs e)
+    {
+        await RunDoctorFromHostAsync().ConfigureAwait(true);
+    }
 
     public void ApplyExternalCompanionMode(string mode)
     {
@@ -178,12 +200,6 @@ public partial class MainWindow
         if (_supervisor is null) return;
         await _supervisor.RestartChildAsync(ManagedChildKind.Avatar).ConfigureAwait(true);
         HubStatusText.Text = UiStrings.T("Hub.StatusAvatarRestartRequested");
-    }
-
-    private async void OnHubDoctorClick(object sender, RoutedEventArgs e)
-    {
-        await RunDoctorFromHostAsync().ConfigureAwait(true);
-        HubStatusText.Text = UiStrings.T("Hub.StatusDoctorDone");
     }
 
     private async void OnHubBugReportClick(object sender, RoutedEventArgs e)

@@ -1677,20 +1677,25 @@ fn draw_live_visor_eyes(
     let dy = sprite_frame_body_dy(slot, frame_idx);
     // Canonical 240x384 sprite-cell anchors scaled uniformly to DEFAULT_TARGET_W x DEFAULT_TARGET_H
     let k = DEFAULT_TARGET_W as f32 / 240.0;
-    let (l_eye, r_eye, eye_r, tilt) = if matches!(slot, "idle" | "drag") {
-        (
-            (110.75f32 * k, 141.15f32 * k + dy),
-            (123.93f32 * k, 136.45f32 * k + dy),
-            2.32f32 * k,
-            -0.3435f32,
-        )
-    } else {
-        (
-            (110.40f32 * k, 174.53f32 * k + dy),
-            (123.86f32 * k, 170.25f32 * k + dy),
-            2.21f32 * k,
-            -0.3077f32,
-        )
+    let (l_eye, r_eye, eye_r, tilt) = match slot {
+        "idle" => (
+            (110.45f32 * k, 149.91f32 * k + dy),
+            (125.36f32 * k, 146.43f32 * k + dy),
+            2.45f32 * k,
+            -0.2294f32,
+        ),
+        "drag" => (
+            (110.43f32 * k, 170.00f32 * k + dy),
+            (124.60f32 * k, 165.40f32 * k + dy),
+            2.40f32 * k,
+            -0.3139f32,
+        ),
+        _ => (
+            (110.20f32 * k, 152.50f32 * k + dy),
+            (125.08f32 * k, 147.33f32 * k + dy),
+            2.40f32 * k,
+            -0.3341f32,
+        ),
     };
 
     let cos_t = tilt.cos();
@@ -1869,10 +1874,10 @@ fn draw_live_mouth(
     }
     let dy = sprite_frame_body_dy(slot, frame_idx);
     let k = DEFAULT_TARGET_W as f32 / 240.0;
-    let (cx, cy, tilt) = if slot == "idle" {
-        (117.6f32 * k, 148.0f32 * k + dy, -0.3435f32)
-    } else {
-        (118.55f32 * k, 182.24f32 * k + dy, -0.3077f32)
+    let (cx, cy, tilt) = match slot {
+        "idle" => (119.61f32 * k, 155.47f32 * k + dy, -0.2294f32),
+        "drag" => (119.83f32 * k, 174.83f32 * k + dy, -0.3139f32),
+        _ => (120.10f32 * k, 157.00f32 * k + dy, -0.3341f32),
     };
     let cos_t = tilt.cos();
     let sin_t = tilt.sin();

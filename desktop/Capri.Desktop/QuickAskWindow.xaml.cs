@@ -18,6 +18,7 @@ public sealed class MicroHudFeedBubbleViewModel
 {
     public bool IsUser { get; init; }
     public string RoleLabel { get; set; } = string.Empty;
+    public string RawText { get; init; } = string.Empty;
     public System.Windows.Media.Brush RoleBrush { get; init; } = System.Windows.Media.Brushes.White;
     public System.Windows.Media.Brush AccentBrush { get; init; } = System.Windows.Media.Brushes.White;
     public System.Windows.Media.Brush CardBg { get; init; } = System.Windows.Media.Brushes.Transparent;
@@ -38,6 +39,9 @@ public partial class QuickAskWindow : Window
     public event Action? VoiceStopRequested;
     public event Action? AvatarNudgeRequested;
     public event Func<Task>? NewChatRequested;
+    public event Func<Task<IReadOnlyList<MicroHudSessionEntry>>>? ListSessionsRequested;
+    public event Func<string, Task>? SwitchSessionRequested;
+    public event Func<string, Task>? DeleteSessionRequested;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -202,11 +206,9 @@ public partial class QuickAskWindow : Window
         ControlsScroll.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void HighlightTabButton(System.Windows.Controls.Button btn, bool active)
+    private static void HighlightTabButton(System.Windows.Controls.Button btn, bool active)
     {
-        btn.Background = active ? TabActiveBg : System.Windows.Media.Brushes.Transparent;
-        btn.BorderBrush = active ? TabActiveBorder : System.Windows.Media.Brushes.Transparent;
-        btn.Foreground = active ? TabActiveFg : TabIdleFg;
+        btn.Tag = active ? "active" : null;
     }
 
     public void SelectTab(MicroHudTab tab, bool animate = true)
@@ -277,16 +279,17 @@ public partial class QuickAskWindow : Window
 
     private static MicroHudFeedBubbleViewModel CreateFeedBubble(bool isUser, string text)
     {
+        var (cleaned, imgs) = ChatImageHelper.ExtractInlineImages(text, decodePixelWidth: 320);
         var vm = new MicroHudFeedBubbleViewModel
         {
             IsUser = isUser,
+            RawText = string.IsNullOrWhiteSpace(cleaned) ? text : cleaned,
             RoleLabel = UiStrings.T(isUser ? "MicroHud.RoleYou" : "MicroHud.RoleCapri"),
             RoleBrush = isUser ? UserRoleBrush : CapriRoleBrush,
             AccentBrush = isUser ? UserAccentBrush : CapriAccentBrush,
             CardBg = isUser ? UserCardBg : CapriCardBg,
             CardBorder = isUser ? UserCardBorder : CapriCardBorder,
         };
-        var (cleaned, imgs) = ChatImageHelper.ExtractInlineImages(text, decodePixelWidth: 320);
         foreach (var img in imgs)
         {
             vm.InlineImages.Add(img);
@@ -1161,6 +1164,59 @@ public partial class QuickAskWindow : Window
         }
     }
 
+    private async void OnHudToggleSessionsClick(object sender, RoutedEventArgs e)
+    {
+        if (HudSessionsDrawer.Visibility == Visibility.Visible)
+        {
+            HudSessionsDrawer.Visibility = Visibility.Collapsed;
+            return;
+        }
+        SelectTab(MicroHudTab.Chat);
+        if (ListSessionsRequested is not null)
+        {
+            try
+            {
+                HudSessionsList.ItemsSource = await ListSessionsRequested.Invoke().ConfigureAwait(true);
+            }
+            catch
+            {
+            }
+        }
+        HudSessionsDrawer.Visibility = Visibility.Visible;
+    }
+
+    private async void OnHudSelectSessionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string sid } || SwitchSessionRequested is null) return;
+        try
+        {
+            await SwitchSessionRequested.Invoke(sid).ConfigureAwait(true);
+            HudSessionsDrawer.Visibility = Visibility.Collapsed;
+            QueryBox.Focus();
+        }
+        catch (Exception ex)
+        {
+            ShowInlinePanelFeedback(ex.Message, isError: true, durationMs: 3500);
+        }
+    }
+
+    private async void OnHudDeleteSessionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string sid } || DeleteSessionRequested is null) return;
+        try
+        {
+            await DeleteSessionRequested.Invoke(sid).ConfigureAwait(true);
+            if (ListSessionsRequested is not null)
+            {
+                HudSessionsList.ItemsSource = await ListSessionsRequested.Invoke().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowInlinePanelFeedback(ex.Message, isError: true, durationMs: 3500);
+        }
+    }
+
     private void OnHudAttachFileClick(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
@@ -1273,7 +1329,7 @@ public partial class QuickAskWindow : Window
 
         // Immediately append the user turn + live streaming Capri bubble into the mini-feed
         _syncedFeed.Add(new MicroHudFeedEntry(IsUser: true, Text: feedUserText));
-        while (_syncedFeed.Count > 6)
+        while (_syncedFeed.Count > 60)
         {
             _syncedFeed.RemoveAt(0);
         }
@@ -1313,7 +1369,7 @@ public partial class QuickAskWindow : Window
             if (hadError && !string.IsNullOrWhiteSpace(errorText))
             {
                 _syncedFeed.Add(new MicroHudFeedEntry(IsUser: false, Text: errorText));
-                while (_syncedFeed.Count > 6)
+                while (_syncedFeed.Count > 60)
                 {
                     _syncedFeed.RemoveAt(0);
                 }

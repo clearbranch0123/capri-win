@@ -364,7 +364,7 @@ _GROQ_CONTEXT_TOOL_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = 
      ("list_windows", "focus_window", "window_action", "read_clipboard", "write_clipboard", "kill_process")),
     (("памят", "забуд", "контекст", "напомн", "задач", "заметк", "memory", "forget", "remind", "todo", "task", "note"),
      ("recall_memory", "forget_memory", "complete_todo", "delete_note", "list_reminders", "cancel_reminder", "get_work_context")),
-    (("танц", "потанц", "сядь", "прыг", "присяд", "поза", "позу", "аватар", "спи", "поспи", "отдохн", "баз", "dance", "sit", "perch", "pose", "avatar", "sleep", "home"),
+    (("сядь", "прыг", "присяд", "поза", "позу", "аватар", "спи", "поспи", "отдохн", "баз", "sit", "perch", "pose", "avatar", "sleep", "home"),
      ("capri_locomotion", "capri_self_control")),
     (("погод", "температур", "дожд", "снег", "прогноз", "weather", "forecast", "rain"),
      ("get_weather",)),
