@@ -55,7 +55,7 @@ public partial class AvatarContextMenuWindow : Window
         _outsideClickTimer.Tick += OnOutsideClickTick;
     }
 
-    public void ShowAt(AvatarMenuSnapshot menu)
+    public void ShowAt(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? avatarBounds = null)
     {
         _snapshot = menu;
         _closing = false;
@@ -64,12 +64,18 @@ public partial class AvatarContextMenuWindow : Window
         StateBadgeBorder.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
 
+        // Keep invisible until final clamped position is measured to prevent 1-frame flash/jump.
+        MenuRoot.BeginAnimation(OpacityProperty, null);
+        MenuRoot.Opacity = 0.0;
+        RootSlide.BeginAnimation(TranslateTransform.YProperty, null);
+        RootSlide.Y = 6.0;
+
         double dpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
-        PositionClamped(menu, dpi);
+        PositionClamped(menu, avatarBounds, dpi);
         Show();
         UpdateLayout();
         var winDpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        PositionClamped(menu, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi);
+        PositionClamped(menu, avatarBounds, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi);
         PlayEntranceAnimation();
         Activate();
         Mouse.Synchronize();
@@ -79,34 +85,16 @@ public partial class AvatarContextMenuWindow : Window
     private void PlayEntranceAnimation()
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var dur = TimeSpan.FromMilliseconds(135);
+        var dur = TimeSpan.FromMilliseconds(145);
 
         MenuRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur)
         {
             EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop,
         });
-        MenuRoot.Opacity = 1.0;
-
-        RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1.0, dur)
+        RootSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6.0, 0.0, dur)
         {
             EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop,
         });
-        RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1.0, dur)
-        {
-            EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop,
-        });
-        RootScale.ScaleX = 1.0;
-        RootScale.ScaleY = 1.0;
-
-        RootSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(5.0, 0.0, dur)
-        {
-            EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop,
-        });
-        RootSlide.Y = 0.0;
     }
 
     private void OnOutsideClickTick(object? sender, EventArgs e)
@@ -140,28 +128,66 @@ public partial class AvatarContextMenuWindow : Window
         }
     }
 
-    private void PositionClamped(AvatarMenuSnapshot menu, double dpi)
+    private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double dpi)
     {
         double mw = ActualWidth > 40 ? ActualWidth : Width;
         double mh = ActualHeight > 40 ? ActualHeight : 168.0;
-        double waLeft = menu.WorkLeft / dpi;
-        double waTop = menu.WorkTop / dpi;
-        double waRight = (menu.WorkLeft + menu.WorkWidth) / dpi;
-        double waBottom = (menu.WorkTop + menu.WorkHeight) / dpi;
 
-        double targetX = menu.X / dpi;
-        double targetY = menu.Y / dpi;
-        if (targetX + mw > waRight - 8.0)
+        double waLeft = (bounds is { WorkWidth: > 100 } ? bounds.WorkLeft : menu.WorkLeft) / dpi;
+        double waTop = (bounds is { WorkHeight: > 100 } ? bounds.WorkTop : menu.WorkTop) / dpi;
+        double waRight = ((bounds is { WorkWidth: > 100 } ? bounds.WorkLeft + bounds.WorkWidth : menu.WorkLeft + menu.WorkWidth)) / dpi;
+        double waBottom = ((bounds is { WorkHeight: > 100 } ? bounds.WorkTop + bounds.WorkHeight : menu.WorkTop + menu.WorkHeight)) / dpi;
+
+        const double margin = 6.0;
+        double targetX;
+        double targetY;
+
+        if (bounds is { Width: > 20, Height: > 20 })
         {
-            targetX -= mw;
+            // Fixed deterministic anchor relative to Capri's body:
+            // Prefer left side beside her upper torso; flip to right side if near left screen edge.
+            double avLeft = bounds.X / dpi;
+            double avRight = (bounds.X + bounds.Width) / dpi;
+            double avTop = bounds.Y / dpi;
+            double avHeight = bounds.Height / dpi;
+
+            const double shadowOverlap = 4.0; // MenuRoot has 10px shadow margin
+            double leftCandidate = avLeft - mw + shadowOverlap;
+            double rightCandidate = avRight - shadowOverlap;
+
+            if (leftCandidate >= waLeft + margin)
+            {
+                targetX = leftCandidate;
+            }
+            else if (rightCandidate + mw <= waRight - margin)
+            {
+                targetX = rightCandidate;
+            }
+            else
+            {
+                targetX = (waRight - avRight) >= (avLeft - waLeft) ? rightCandidate : leftCandidate;
+            }
+
+            targetY = avTop + Math.Max(0.0, avHeight * 0.14);
         }
-        if (targetY + mh > waBottom - 8.0)
+        else
         {
-            targetY -= mh;
+            targetX = menu.X / dpi;
+            targetY = menu.Y / dpi;
+            if (targetX + mw > waRight - margin)
+            {
+                targetX -= mw;
+            }
+            if (targetY + mh > waBottom - margin)
+            {
+                targetY -= mh;
+            }
         }
 
-        Left = Math.Clamp(targetX, waLeft + 8.0, Math.Max(waLeft + 8.0, waRight - mw - 8.0));
-        Top = Math.Clamp(targetY, waTop + 8.0, Math.Max(waTop + 8.0, waBottom - mh - 8.0));
+        double maxLeft = Math.Max(waLeft + margin, waRight - mw - margin);
+        double maxTop = Math.Max(waTop + margin, waBottom - mh - margin);
+        Left = Math.Clamp(targetX, waLeft + margin, maxLeft);
+        Top = Math.Clamp(targetY, waTop + margin, maxTop);
     }
 
     public void Dismiss()
@@ -174,6 +200,10 @@ public partial class AvatarContextMenuWindow : Window
         _closing = true;
         Keyboard.ClearFocus();
         Mouse.Capture(null);
+        MenuRoot.BeginAnimation(OpacityProperty, null);
+        MenuRoot.Opacity = 0.0;
+        RootSlide.BeginAnimation(TranslateTransform.YProperty, null);
+        RootSlide.Y = 6.0;
         Hide();
     }
 

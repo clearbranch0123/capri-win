@@ -552,7 +552,7 @@ public partial class App : System.Windows.Application
         {
             owner._avatarPinned = menu.Pinned;
             owner._manualGameModeActive = menu.GameMode;
-            owner._avatarMenuWindow?.ShowAt(menu);
+            owner._avatarMenuWindow?.ShowAt(menu, owner.GetLastAvatarBounds());
         });
         public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => owner.UpdateAvatarBounds(bounds);
         public void OnAvatarInteraction(AvatarInteractionEvent interaction) => owner.HandleAvatarInteraction(interaction);
