@@ -859,11 +859,19 @@ public partial class MainWindow
     }
 
     private UpdateCheckResult? _lastUpdateCheck;
-    public event Action? UpdateInstallerLaunched;
+    public event Action<string>? UpdateInstallerLaunched;
 
     private static string GetCurrentAppVersion()
     {
-        var ver = typeof(MainWindow).Assembly.GetName().Version;
+        var asm = typeof(MainWindow).Assembly;
+        var info = asm.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            return info.Split('+')[0].Trim();
+        }
+        var ver = asm.GetName().Version;
         return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.8.0";
     }
 
@@ -953,13 +961,9 @@ public partial class MainWindow
             var verifiedFile = await CapriUpdater.DownloadAndVerifyAssetAsync(check, updatesDir, prog).ConfigureAwait(true);
             if (check.Flavor is CapriInstallFlavor.InstallerSelfContained or CapriInstallFlavor.InstallerFrameworkDependent)
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = verifiedFile,
-                    Arguments = "/SILENT /CLOSEAPPLICATIONS /LAUNCHAFTER",
-                    UseShellExecute = true,
-                });
-                UpdateInstallerLaunched?.Invoke();
+                // Hand installer path to App.QuitHostAsync so Brain, Avatar, and Desktop release all file locks
+                // and mutexes BEFORE Setup.exe starts overwriting files in /SILENT mode.
+                UpdateInstallerLaunched?.Invoke(verifiedFile);
                 return;
             }
             else

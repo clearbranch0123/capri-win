@@ -174,7 +174,7 @@ public partial class App : System.Windows.Application
             }
         };
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
-        _mainWindow.UpdateInstallerLaunched += () => _ = QuitHostAsync();
+        _mainWindow.UpdateInstallerLaunched += installerPath => _ = QuitHostAsync(installerPath);
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
         _mainWindow.GameModeOverrideChanged += ov =>
@@ -432,15 +432,11 @@ public partial class App : System.Windows.Application
         var snip = new RegionCaptureWindow();
         if (snip.ShowDialog() == true && !string.IsNullOrEmpty(snip.CapturedFilePath))
         {
-            if (attachToQuickAsk && _quickAskWindow is not null)
+            if (_quickAskWindow is not null)
             {
+                OpenQuickAskSurface(triggerVoice: false, tab: MicroHudTab.Chat);
                 _quickAskWindow.AttachImage(snip.CapturedFilePath, isTemp: true);
                 _quickAskWindow.FocusInput(GetLastAvatarBounds());
-            }
-            else if (_mainWindow is not null)
-            {
-                _mainWindow.AttachFilePath(snip.CapturedFilePath, "image", isTemp: true);
-                ShowMainWindow(CyberdeckSection.Chat);
             }
         }
         else if (attachToQuickAsk)
@@ -926,7 +922,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    public async Task QuitHostAsync()
+    public async Task QuitHostAsync(string? launchInstallerAfterShutdown = null)
     {
         if (_isExiting) return;
         _isExiting = true;
@@ -954,6 +950,23 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex?.Dispose();
         _singleInstanceMutex = null;
         _tempTracker.CleanupAll();
+
+        if (!string.IsNullOrWhiteSpace(launchInstallerAfterShutdown) && File.Exists(launchInstallerAfterShutdown))
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = launchInstallerAfterShutdown,
+                    Arguments = "/SILENT /CLOSEAPPLICATIONS /LAUNCHAFTER",
+                    UseShellExecute = true,
+                });
+            }
+            catch
+            {
+            }
+        }
+
         Shutdown(0);
     }
 }

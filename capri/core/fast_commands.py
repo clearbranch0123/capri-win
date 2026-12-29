@@ -62,35 +62,26 @@ _MEDIA_EXACT: dict[str, tuple[str, str, str]] = {
     "stop music": ("pause", "Остановила воспроизведение.", "Paused playback."),
     # Play / Resume
     "играй": ("play", "Продолжила воспроизведение.", "Resumed playback."),
-    "продолжи": ("play", "Продолжила воспроизведение.", "Resumed playback."),
     "продолжи музыку": ("play", "Продолжила воспроизведение.", "Resumed playback."),
     "включи музыку": ("play", "Включила воспроизведение.", "Resumed playback."),
     "сними с паузы": ("play", "Сняла с паузы.", "Resumed playback."),
-    "play": ("play", "Включила воспроизведение.", "Resumed playback."),
-    "resume": ("play", "Продолжила воспроизведение.", "Resumed playback."),
-    "resume music": ("play", "Продолжила воспроизведение.", "Resumed playback."),
     "play music": ("play", "Включила воспроизведение.", "Resumed playback."),
+    "resume music": ("play", "Продолжила воспроизведение.", "Resumed playback."),
     # Next
     "следующий трек": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
     "след трек": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
     "следующая песня": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
-    "скип": ("next", "Скипнула трек.", "Skipped to the next track."),
-    "скипни": ("next", "Скипнула трек.", "Skipped to the next track."),
     "скипни трек": ("next", "Скипнула трек.", "Skipped to the next track."),
-    "next": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
     "next track": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
     "next song": ("next", "Переключила на следующий трек.", "Skipped to the next track."),
-    "skip": ("next", "Скипнула трек.", "Skipped to the next track."),
     "skip track": ("next", "Скипнула трек.", "Skipped to the next track."),
     "skip song": ("next", "Скипнула трек.", "Skipped to the next track."),
     # Previous
     "предыдущий трек": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
     "пред трек": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
     "предыдущая песня": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
-    "previous": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
     "previous track": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
     "previous song": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
-    "prev": ("previous", "Вернула предыдущий трек.", "Went back to the previous track."),
 }
 
 _VOLUME_EXACT: dict[str, tuple[str, str, str]] = {
@@ -191,7 +182,7 @@ _OPEN_APP_RE = re.compile(
 )
 
 _CLOSE_APP_RE = re.compile(
-    r"^(?:закрой|выключи|close|kill)\s+(.+)$",
+    r"^(?:закрой|close)\s+(.+)$",
     re.IGNORECASE,
 )
 
@@ -209,6 +200,8 @@ _NON_APP_WORDS = {
     "её", "ее", "их", "все", "всё", "all", "this", "that", "these", "my",
     "звук", "sound", "музыку", "music", "пк", "комп", "компьютер", "pc",
     "computer", "монитор", "экран", "screen", "через", "минут", "секунд",
+    "голос", "озвучку", "tts", "микрофон", "уведомления", "инициативу",
+    "режим", "аватар", "таймер", "напоминание", "будильник", "свет", "wifi", "vpn",
 }
 
 

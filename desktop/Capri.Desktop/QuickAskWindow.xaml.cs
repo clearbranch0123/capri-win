@@ -949,8 +949,15 @@ public partial class QuickAskWindow : Window
     {
         double maxH = overrideMaxH ?? (double.IsFinite(MaxHeight) && MaxHeight >= 200.0 ? MaxHeight : BubbleAnchorLayout.DefaultMicroHudMaxHeight);
         double toastReserve = HudToastBanner.Visibility == Visibility.Visible ? 50.0 : 0.0;
-        ReplyScroll.MaxHeight = Math.Max(72.0, maxH - 220.0 - toastReserve);
-        TasksScroll.MaxHeight = Math.Max(90.0, maxH - 180.0 - toastReserve);
+        if (_passiveMode)
+        {
+            ReplyScroll.MaxHeight = Math.Min(220.0, Math.Max(72.0, maxH - 100.0));
+        }
+        else
+        {
+            ReplyScroll.MaxHeight = double.PositiveInfinity;
+        }
+        TasksScroll.MaxHeight = Math.Max(90.0, maxH - 160.0 - toastReserve);
         ControlsScroll.MaxHeight = Math.Max(100.0, maxH - 140.0 - toastReserve);
     }
 

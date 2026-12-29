@@ -174,7 +174,7 @@ public partial class MainWindow
     private async void OnRefreshModelsClick(object sender, RoutedEventArgs e)
     {
         var baseUrl = (LlmBaseUrlBox.Text ?? string.Empty).Trim().TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl, UriKind.Absolute, out _))
+        if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl, UriKind.Absolute, out var parsedUri))
         {
             return;
         }
@@ -186,7 +186,15 @@ public partial class MainWindow
             var apiKey = LlmApiKeyBox.Password.Trim();
             if (string.IsNullOrWhiteSpace(apiKey))
             {
-                apiKey = ReadSavedProviderKeyFromEnv(provider) ?? string.Empty;
+                bool isSafeTransport = string.Equals(parsedUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    || parsedUri.IsLoopback;
+                bool hostMatchesPreset = !SettingsProviderPresets.TryGetValue(provider, out var presetInfo)
+                    || (Uri.TryCreate(presetInfo.BaseUrl, UriKind.Absolute, out var presetUri)
+                        && string.Equals(parsedUri.Host, presetUri.Host, StringComparison.OrdinalIgnoreCase));
+                if (isSafeTransport && hostMatchesPreset)
+                {
+                    apiKey = ReadSavedProviderKeyFromEnv(provider) ?? string.Empty;
+                }
             }
             if (!string.IsNullOrWhiteSpace(apiKey))
             {

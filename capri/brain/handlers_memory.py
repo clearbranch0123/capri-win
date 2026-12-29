@@ -243,9 +243,21 @@ class MemoryHandlersMixin:
             return True
 
         if method == "profile.import":
+            import os
             from pathlib import Path
-            from ..core.backup import restore_profile_backup
+            from ..core.backup import filter_safe_env_bytes, restore_profile_backup
             from ..core.config import load_config
+
+            if hasattr(self, "is_busy") and self.is_busy():
+                send_fn(
+                    make_error(
+                        request_id,
+                        "busy",
+                        "Cannot restore profile while a chat turn is running",
+                        retryable=True,
+                    )
+                )
+                return True
 
             archive_path = Path(str(params["archive_path"]).strip())
             restore_secrets = bool(params.get("restore_secrets", False))
@@ -266,12 +278,12 @@ class MemoryHandlersMixin:
             # Hot-reload in-memory state from restored files so UI reflects them immediately
             try:
                 if res.restored_secrets and (self._cfg_dir / ".env").exists():
-                    from dotenv import load_dotenv
-
-                    load_dotenv(self._cfg_dir / ".env", override=True)
+                    _, safe_env = filter_safe_env_bytes((self._cfg_dir / ".env").read_bytes())
+                    for k, v in safe_env.items():
+                        os.environ[k] = v
                 self.config = load_config(self._cfg_dir / "config.yaml")
-                if hasattr(self.agent, "update_config"):
-                    self.agent.update_config(self.config)
+                if hasattr(self.agent, "reload_config"):
+                    self.agent.reload_config(self.config)
                 mem = getattr(self.agent, "memory_store", None)
                 if mem is not None and hasattr(mem, "load"):
                     mem.load()
@@ -281,13 +293,16 @@ class MemoryHandlersMixin:
                 ctx = getattr(self.agent, "context_store", None)
                 if ctx is not None and hasattr(ctx, "load"):
                     ctx.load()
+                init_eng = getattr(self.agent, "initiative_engine", None)
+                if init_eng is not None and hasattr(init_eng, "load"):
+                    init_eng.load()
                 # Reset cached OrganizerStore instances so restored organizer.db is opened fresh
                 if hasattr(self, "_rpc_organizer_store"):
                     self._rpc_organizer_store = None
                 if hasattr(self, "living") and hasattr(self.living, "_organizer_store"):
                     self.living._organizer_store = None
-                self.agent.current_session_id = ""
-                self.agent.clear_history()
+                active_sess = self.session_manager.get_or_create_active_session()
+                self.agent.resume_session(active_sess.id)
             except Exception as exc:
                 logger.warning("Partial hot-reload warning after profile.import: %s", exc)
 

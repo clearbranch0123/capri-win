@@ -11,7 +11,7 @@ from capri.core.fast_commands import match_fast_command
         ("пауза", "media_control", {"action": "pause"}),
         ("Капри, поставь на паузу!", "media_control", {"action": "pause"}),
         ("next track", "media_control", {"action": "next"}),
-        ("скип", "media_control", {"action": "next"}),
+        ("скипни трек", "media_control", {"action": "next"}),
         ("тише", "set_volume", {"level": "-15%"}),
         ("Capri, volume up", "set_volume", {"level": "+15%"}),
         ("выключи звук", "set_volume", {"level": "mute"}),
@@ -50,6 +50,11 @@ def test_fast_commands_match_expected(text: str, expected_tool: str, expected_ar
         "открой https://github.com",
         "открой этот файл",
         "выключи комп через 10 минут",
+        "выключи голос",
+        "выключи таймер",
+        "kill 1234",
+        "продолжи",
+        "next",
         "закрой все вкладки",
         "open https://example.com",
         "open notes.txt",
@@ -93,7 +98,7 @@ async def test_agent_executes_fast_command_without_api_key_or_llm(monkeypatch, t
     assert '"action": "pause"' in called[0][1]
     types = [e.type for e in events]
     assert "error" not in types
-    assert "tool_call" in types
+    assert "tool_start" in types
     assert "tool_result" in types
     assert "done" in types
     done_ev = [e for e in events if e.type == "done"][-1]

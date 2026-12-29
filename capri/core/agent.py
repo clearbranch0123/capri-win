@@ -892,6 +892,9 @@ class CapriAgent:
                 args_json,
                 policy_engine=self.policy_engine,
             )
+            if self._abort_requested:
+                yield AgentEvent("done", "[Генерация ответа остановлена пользователем]")
+                return
             res_text = (tool_result or "").strip()
             res_low = res_text.lower()
             has_llm = bool(self.config.llm.api_key) or is_local_llm_endpoint(
@@ -902,7 +905,15 @@ class CapriAgent:
                 fast_cmd.tool_name in ("open_app", "close_app", "focus_window")
                 and any(
                     tok in res_low
-                    for tok in ("не удается найти", "не удалось найти", "не найден", "not found", "не удалось завершить")
+                    for tok in (
+                        "не удается найти",
+                        "не удалось найти",
+                        "не найден",
+                        "not found",
+                        "cannot find the file",
+                        "winerror 2",
+                        "не удалось завершить",
+                    )
                 )
             )
             if is_not_found_miss and has_llm:
@@ -913,7 +924,7 @@ class CapriAgent:
                 turn_tools: List[dict] = [{"name": fast_cmd.tool_name, "args": args_json, "result": tool_result}]
 
                 yield AgentEvent(
-                    "tool_call",
+                    "tool_start",
                     f"Выполняю {fast_cmd.tool_name}({args_json})",
                     {"name": fast_cmd.tool_name, "args": args_json},
                 )

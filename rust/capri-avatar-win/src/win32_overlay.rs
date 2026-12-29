@@ -986,6 +986,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             app.drag_start_pt = (pt.x, pt.y);
             app.drag_offset_x = pt.x as f64 - app.physics.x;
             app.drag_offset_y = pt.y as f64 - app.physics.y;
+            if app.visual.is_teleporting() {
+                app.visual.teleport_phase = crate::renderer::TeleportPhase::None;
+                app.visual.teleport_progress = 0.0;
+                app.visual.teleport_target = None;
+            }
             SetCapture(hwnd);
             // Catching Capri mid-air immediately grabs her in place instead of letting gravity
             // drop her to the floor while LMB is held still (which caused a teleport on next move).

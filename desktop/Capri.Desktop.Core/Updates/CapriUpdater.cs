@@ -142,16 +142,16 @@ public static class CapriUpdater
         {
             CapriInstallFlavor.InstallerSelfContained =>
                 (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-sc-Setup.exe", StringComparison.OrdinalIgnoreCase))
-                || name.StartsWith("Capri-Setup-win-x64-sc-", StringComparison.OrdinalIgnoreCase),
+                || (name.StartsWith("Capri-Setup-win-x64-sc-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)),
             CapriInstallFlavor.InstallerFrameworkDependent =>
                 (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-fd-Setup.exe", StringComparison.OrdinalIgnoreCase))
-                || name.StartsWith("Capri-Setup-win-x64-fd-", StringComparison.OrdinalIgnoreCase),
+                || (name.StartsWith("Capri-Setup-win-x64-fd-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)),
             CapriInstallFlavor.PortableSelfContained =>
                 (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-sc-Portable.zip", StringComparison.OrdinalIgnoreCase))
-                || name.StartsWith("Capri-Portable-win-x64-sc-", StringComparison.OrdinalIgnoreCase),
+                || (name.StartsWith("Capri-Portable-win-x64-sc-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)),
             CapriInstallFlavor.PortableFrameworkDependent =>
                 (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-fd-Portable.zip", StringComparison.OrdinalIgnoreCase))
-                || name.StartsWith("Capri-Portable-win-x64-fd-", StringComparison.OrdinalIgnoreCase),
+                || (name.StartsWith("Capri-Portable-win-x64-fd-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)),
             _ => false,
         };
 

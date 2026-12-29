@@ -30,6 +30,61 @@ from .config import USER_CONFIG_DIR, scrub_config_secrets
 
 BACKUP_SCHEMA_VERSION = 1
 MAX_ARCHIVE_ENTRY_BYTES = 256 * 1024 * 1024
+MAX_ARCHIVE_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_MANIFEST_BYTES = 1 * 1024 * 1024
+
+ALLOWED_RESTORE_ENV_KEYS: frozenset[str] = frozenset(
+    {
+        "DEEPSEEK_API_KEY",
+        "GROQ_API_KEY",
+        "SAMBANOVA_API_KEY",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "OPENAI_API_KEY",
+        "OLLAMA_API_KEY",
+        "LMSTUDIO_API_KEY",
+        "CAPRI_API_KEY",
+        "FISH_AUDIO_API_KEY",
+        "FISH_AUDIO_VOICE_ID",
+        "ELEVENLABS_API_KEY",
+        "ELEVENLABS_VOICE_ID",
+    }
+)
+
+
+def _read_zip_entry_bounded(zf: zipfile.ZipFile, info: zipfile.ZipInfo, max_bytes: int) -> bytes:
+    """Read a ZIP member incrementally enforcing an actual decompressed byte cap (zip-bomb safe)."""
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as fp:
+        while True:
+            buf = fp.read(65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > max_bytes:
+                raise ValueError(f"Файл '{info.filename}' превышает допустимый размер резервной копии.")
+            chunks.append(buf)
+    return b"".join(chunks)
+
+
+def filter_safe_env_bytes(raw_bytes: bytes) -> tuple[bytes, dict[str, str]]:
+    """Keep only allowlisted API secret keys from a restored .env file (blocks PATH/PROXY/etc. injection)."""
+    text = raw_bytes.decode("utf-8", errors="replace")
+    kept_lines: list[str] = []
+    kept_map: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        k_clean = key.strip()
+        if k_clean in ALLOWED_RESTORE_ENV_KEYS:
+            v_clean = val.strip().strip('"').strip("'")
+            kept_map[k_clean] = v_clean
+            kept_lines.append(f"{k_clean}={val.strip()}")
+    out_text = ("\n".join(kept_lines) + "\n") if kept_lines else ""
+    return out_text.encode("utf-8"), kept_map
 
 PROFILE_SQLITE_FILES: tuple[str, ...] = (
     "sessions.db",
@@ -188,6 +243,10 @@ def restore_profile_backup(
     Raises ValueError on corrupted, tampered, unsafe, or incompatible archives.
     """
     archive_path = Path(archive_path)
+    if str(archive_path).strip().startswith("\\\\"):
+        raise ValueError("Сетевые UNC-пути запрещены для восстановления резервной копии.")
+    if archive_path.is_symlink():
+        raise ValueError("Отказ чтения резервной копии через символическую ссылку.")
     if not archive_path.exists():
         raise ValueError(f"Архив резервной копии не найден: {archive_path}")
 
@@ -206,22 +265,28 @@ def restore_profile_backup(
             infos = zf.infolist()
             if len(infos) > 32:
                 raise ValueError("Архив содержит слишком много файлов.")
-            names = [info.filename for info in infos]
-            # Path traversal / zip-bomb / unexpected entry protection
+            info_by_name: dict[str, zipfile.ZipInfo] = {}
+            # Path traversal / duplicate / zip-bomb / unexpected entry protection
             for info in infos:
                 name = info.filename
+                if name in info_by_name:
+                    raise ValueError(f"Дублирующаяся запись в архиве: {name}")
                 if name.startswith("/") or ".." in Path(name).parts or "\\" in name:
                     raise ValueError(f"Небезопасный путь в архиве: {name}")
                 if name not in ALLOWED_ARCHIVE_FILES:
                     raise ValueError(f"Недопустимый файл в архиве профиля: {name}")
                 if info.file_size > MAX_ARCHIVE_ENTRY_BYTES:
                     raise ValueError(f"Файл '{name}' превышает допустимый размер резервной копии.")
+                info_by_name[name] = info
 
-            if "manifest.json" not in names:
+            if "manifest.json" not in info_by_name:
                 raise ValueError("Архив не содержит manifest.json.")
 
             try:
-                manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+                manifest_bytes = _read_zip_entry_bounded(zf, info_by_name["manifest.json"], MAX_MANIFEST_BYTES)
+                manifest = json.loads(manifest_bytes.decode("utf-8"))
+            except ValueError:
+                raise
             except Exception as e:
                 raise ValueError(f"Некорректный manifest.json: {e}") from e
 
@@ -238,12 +303,16 @@ def restore_profile_backup(
             # Extract & verify SHA-256 + content validity before touching target_dir
             extracted: dict[str, Path] = {}
             restored_secrets = False
+            total_extracted_bytes = 0
             for fname, expected_hash in expected_files.items():
                 if fname not in ALLOWED_ARCHIVE_FILES or fname == "manifest.json":
                     raise ValueError(f"Недопустимая запись в manifest.json: {fname}")
-                if fname not in names:
+                if fname not in info_by_name:
                     raise ValueError(f"Файл '{fname}' указан в manifest.json, но отсутствует в архиве.")
-                raw_bytes = zf.read(fname)
+                raw_bytes = _read_zip_entry_bounded(zf, info_by_name[fname], MAX_ARCHIVE_ENTRY_BYTES)
+                total_extracted_bytes += len(raw_bytes)
+                if total_extracted_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+                    raise ValueError("Суммарный размер файлов архива превышает допустимый лимит.")
                 actual_hash = _sha256_bytes(raw_bytes)
                 if actual_hash != expected_hash:
                     raise ValueError(f"Нарушена контрольная сумма SHA-256 для '{fname}'.")
@@ -260,10 +329,12 @@ def restore_profile_backup(
                         yaml.safe_dump(clean, allow_unicode=True, default_flow_style=False),
                         encoding="utf-8",
                     )
+                elif fname == ".env":
+                    safe_env_bytes, _ = filter_safe_env_bytes(raw_bytes)
+                    staged_file.write_bytes(safe_env_bytes)
+                    restored_secrets = True
                 else:
                     staged_file.write_bytes(raw_bytes)
-                    if fname == ".env":
-                        restored_secrets = True
 
                 if fname in PROFILE_SQLITE_FILES and not _verify_sqlite_integrity(staged_file):
                     raise ValueError(f"Файл {fname} в архиве не прошёл SQLite PRAGMA integrity_check.")
@@ -287,6 +358,8 @@ def restore_profile_backup(
         restored: list[str] = []
         for fname, staged_file in extracted.items():
             dst = target_dir / fname
+            if dst.is_symlink():
+                raise ValueError(f"Отказ перезаписи символической ссылки в профиле: {fname}")
             if fname in PROFILE_SQLITE_FILES:
                 if dst.exists():
                     _sqlite_safe_snapshot(staged_file, dst)

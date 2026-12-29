@@ -504,7 +504,7 @@ pub fn query_single_window_shelf(hwnd_raw: isize, monitors: &[MonitorWorkArea]) 
             return None;
         }
         let mon = select_monitor_for_point(monitors, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
-        if y0 < (mon.top + 60.0) || y0 > (mon.bottom() - 80.0) {
+        if y0 < (mon.top + 80.0) || y0 > (mon.bottom() - 180.0) {
             return None;
         }
         Some(LandingSurface {

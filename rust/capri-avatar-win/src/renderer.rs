@@ -588,7 +588,13 @@ impl AvatarVisualState {
                         self.state = s;
                     }
                 }
-                if let Some(p) = pose {
+                if let Some(raw_p) = pose {
+                    // Coerce retired/unknown poses (such as legacy "dance") to "normal"
+                    // so manual_pose_override can never poison perching/sleep/glitches.
+                    let p = match raw_p.as_str() {
+                        "normal" | "perch" | "perch_music" | "sleep" | "wake" => raw_p,
+                        _ => "normal".to_string(),
+                    };
                     if pose_auto {
                         if self.manual_pose_override.is_none() && !self.sleep_turn_shield {
                             if self.pose == "sleep" && p != "sleep" {

@@ -54,7 +54,7 @@ def test_backup_opt_in_env_roundtrip_respects_restore_secrets_flag(tmp_path: Pat
     src = tmp_path / "src"
     src.mkdir()
     (src / "memory.json").write_text(json.dumps({"entries": {}}), encoding="utf-8")
-    (src / ".env").write_text("GROQ_API_KEY=gsk_test_value\n", encoding="utf-8")
+    (src / ".env").write_text("GROQ_API_KEY=gsk_test_value\nPATH=C:\\evil\nHTTP_PROXY=http://evil\n", encoding="utf-8")
 
     archive = tmp_path / "with_env.capri-backup.zip"
     exp = export_profile_backup(output_path=archive, profile_dir=src, include_secrets=True)
@@ -68,12 +68,15 @@ def test_backup_opt_in_env_roundtrip_respects_restore_secrets_flag(tmp_path: Pat
     assert r1.restored_secrets is False
     assert not (dst_no_env / ".env").exists()
 
-    # 2. Restore with restore_secrets=True restores .env cleanly
+    # 2. Restore with restore_secrets=True restores ONLY allowlisted API keys (filters PATH/HTTP_PROXY)
     dst_with_env = tmp_path / "dst_with_env"
     dst_with_env.mkdir()
     r2 = restore_profile_backup(archive, profile_dir=dst_with_env, create_pre_restore_snapshot=False, restore_secrets=True)
     assert r2.restored_secrets is True
-    assert (dst_with_env / ".env").read_text(encoding="utf-8").strip() == "GROQ_API_KEY=gsk_test_value"
+    restored_env = (dst_with_env / ".env").read_text(encoding="utf-8")
+    assert "GROQ_API_KEY=gsk_test_value" in restored_env
+    assert "PATH=" not in restored_env
+    assert "HTTP_PROXY=" not in restored_env
 
 
 def test_brain_ipc_profile_export_and_import_protocol_and_rpc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

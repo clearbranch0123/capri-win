@@ -274,16 +274,16 @@ public partial class MainWindow
         // Reuse the current empty chat or an existing empty draft instead of spawning infinite empty chats
         if (!string.IsNullOrEmpty(_activeSessionId) && _messages.Count == 0)
         {
-            SelectSection(CyberdeckSection.Chat);
-            InputBox.Focus();
+            EmitActiveChatPreview();
             return;
         }
         var existingEmpty = _sessions.FirstOrDefault(s => s.TurnCount == 0);
         if (existingEmpty is not null)
         {
-            SelectSection(CyberdeckSection.Chat);
+            _activeSessionId = existingEmpty.Id;
+            _messages.Clear();
             SessionListBox.SelectedItem = existingEmpty;
-            InputBox.Focus();
+            EmitActiveChatPreview();
             return;
         }
         _isHistoryMutationInFlight = true;

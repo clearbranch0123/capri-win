@@ -86,6 +86,38 @@
           }
         },
         {
+          "if": { "properties": { "method": { "const": "profile.export" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "output_path": { "type": "string" },
+                  "include_secrets": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "profile.import" } } },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["archive_path"],
+                "properties": {
+                  "archive_path": { "type": "string", "minLength": 1 },
+                  "restore_secrets": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        {
           "if": { "properties": { "method": { "const": "chat.send" } } },
           "then": {
             "required": ["params"],

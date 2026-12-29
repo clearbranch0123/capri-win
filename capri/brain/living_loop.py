@@ -378,10 +378,16 @@ class LivingCompanionController:
                     if tts_obj is not None and not rem_busy and not (agent_obj is not None and agent_obj.is_speaking()):
                         spoken = f"Reminder: {rem.title}" if is_en_ui else f"Напоминание: {rem.title}"
 
+                        rem_gen = 0
+                        if agent_obj is not None:
+                            agent_obj._tts_gen = getattr(agent_obj, "_tts_gen", 0) + 1
+                            rem_gen = agent_obj._tts_gen
+
                         async def _speak_rem(
                             phrase: str = spoken,
                             engine: Any = tts_obj,
                             ag: Any = agent_obj,
+                            my_gen: int = rem_gen,
                         ) -> None:
                             if ag is not None:
                                 ag._tts_active = True
@@ -390,7 +396,7 @@ class LivingCompanionController:
                             except Exception:
                                 pass
                             finally:
-                                if ag is not None:
+                                if ag is not None and my_gen == getattr(ag, "_tts_gen", my_gen):
                                     ag._tts_active = False
 
                         rem_task = asyncio.create_task(_speak_rem())
