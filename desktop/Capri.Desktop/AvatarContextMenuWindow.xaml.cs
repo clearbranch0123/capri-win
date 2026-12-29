@@ -37,10 +37,7 @@ public partial class AvatarContextMenuWindow : Window
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     public event Action? OpenDeckClicked;
-    public event Action? TeleportWindowClicked;
-    public event Action? HomeClicked;
     public event Action<bool>? PinToggleClicked;
-    public event Action<bool>? GameModeToggled;
     public event Action? QuitClicked;
 
     private readonly DispatcherTimer _outsideClickTimer;
@@ -64,9 +61,8 @@ public partial class AvatarContextMenuWindow : Window
         _closing = false;
         _openedAtTicks = Environment.TickCount64;
 
-        StateBadgeText.Text = menu.Pinned ? "PINNED" : (menu.GameMode ? "GAME" : string.Empty);
+        StateBadgeBorder.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
-        GameModeDot.Visibility = menu.GameMode ? Visibility.Visible : Visibility.Collapsed;
 
         double dpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
         PositionClamped(menu, dpi);
@@ -74,42 +70,43 @@ public partial class AvatarContextMenuWindow : Window
         UpdateLayout();
         var winDpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         PositionClamped(menu, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi);
-        ResetButtonTransforms();
+        PlayEntranceAnimation();
         Activate();
         Mouse.Synchronize();
         _outsideClickTimer.Start();
     }
 
-    private void AnimateOpenDeckScale(double to, int ms)
+    private void PlayEntranceAnimation()
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var dur = TimeSpan.FromMilliseconds(ms);
-        OpenDeckScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(to, dur) { EasingFunction = ease });
-        OpenDeckScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(to, dur) { EasingFunction = ease });
-    }
+        var dur = TimeSpan.FromMilliseconds(135);
 
-    private void OnOpenDeckMouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => AnimateOpenDeckScale(1.015, 110);
-    private void OnOpenDeckMouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => AnimateOpenDeckScale(1.0, 100);
-    private void OnOpenDeckMouseDown(object sender, MouseButtonEventArgs e) => AnimateOpenDeckScale(0.97, 60);
-    private void OnOpenDeckMouseUp(object sender, MouseButtonEventArgs e) => AnimateOpenDeckScale(1.0, 90);
-
-    private void ResetButtonTransforms()
-    {
-        OpenDeckScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        OpenDeckScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        OpenDeckScale.ScaleX = 1.0;
-        OpenDeckScale.ScaleY = 1.0;
-
-        foreach (var btn in new[] { TeleportBtn, HomeBtn })
+        MenuRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur)
         {
-            if (btn?.Template.FindName("ChipScale", btn) is ScaleTransform cs)
-            {
-                cs.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-                cs.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-                cs.ScaleX = 1.0;
-                cs.ScaleY = 1.0;
-            }
-        }
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop,
+        });
+        MenuRoot.Opacity = 1.0;
+
+        RootScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1.0, dur)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop,
+        });
+        RootScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1.0, dur)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop,
+        });
+        RootScale.ScaleX = 1.0;
+        RootScale.ScaleY = 1.0;
+
+        RootSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(5.0, 0.0, dur)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop,
+        });
+        RootSlide.Y = 0.0;
     }
 
     private void OnOutsideClickTick(object? sender, EventArgs e)
@@ -146,7 +143,7 @@ public partial class AvatarContextMenuWindow : Window
     private void PositionClamped(AvatarMenuSnapshot menu, double dpi)
     {
         double mw = ActualWidth > 40 ? ActualWidth : Width;
-        double mh = ActualHeight > 40 ? ActualHeight : 230.0;
+        double mh = ActualHeight > 40 ? ActualHeight : 168.0;
         double waLeft = menu.WorkLeft / dpi;
         double waTop = menu.WorkTop / dpi;
         double waRight = (menu.WorkLeft + menu.WorkWidth) / dpi;
@@ -177,7 +174,6 @@ public partial class AvatarContextMenuWindow : Window
         _closing = true;
         Keyboard.ClearFocus();
         Mouse.Capture(null);
-        ResetButtonTransforms();
         Hide();
     }
 
@@ -199,9 +195,6 @@ public partial class AvatarContextMenuWindow : Window
     }
 
     private void OnOpenDeckClick(object sender, RoutedEventArgs e) => CloseAndRun(() => OpenDeckClicked?.Invoke());
-    private void OnTeleportWindowClick(object sender, RoutedEventArgs e) => CloseAndRun(() => TeleportWindowClicked?.Invoke());
-    private void OnHomeClick(object sender, RoutedEventArgs e) => CloseAndRun(() => HomeClicked?.Invoke());
     private void OnPinToggleClick(object sender, RoutedEventArgs e) => CloseAndRun(() => PinToggleClicked?.Invoke(!_snapshot.Pinned));
-    private void OnGameModeToggleClick(object sender, RoutedEventArgs e) => CloseAndRun(() => GameModeToggled?.Invoke(!_snapshot.GameMode));
     private void OnQuitClick(object sender, RoutedEventArgs e) => CloseAndRun(() => QuitClicked?.Invoke());
 }

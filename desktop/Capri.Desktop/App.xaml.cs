@@ -127,15 +127,12 @@ public partial class App : System.Windows.Application
         _quickAskWindow = new QuickAskWindow(_tempTracker);
         _avatarMenuWindow = new AvatarContextMenuWindow();
 
-        _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(CyberdeckSection.Hub);
-        _avatarMenuWindow.TeleportWindowClicked += () => _ = _avatarClient.SendLocomotionAsync("teleport_window");
-        _avatarMenuWindow.HomeClicked += () => _ = _avatarClient.SendLocomotionAsync("home");
+        _avatarMenuWindow.OpenDeckClicked += () => ShowMainWindow(null);
         _avatarMenuWindow.PinToggleClicked += pin =>
         {
             _avatarPinned = pin;
             _ = _avatarClient.SendLocomotionAsync("stay", enabled: pin);
         };
-        _avatarMenuWindow.GameModeToggled += SetManualGameMode;
         _avatarMenuWindow.QuitClicked += () => _ = QuitHostAsync();
 
         _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(null);
