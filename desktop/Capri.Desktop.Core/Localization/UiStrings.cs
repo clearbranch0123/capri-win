@@ -229,7 +229,7 @@ public static class UiStrings
         ["Hub.AvatarAndSystem"] = ("ТЕЛО АВАТАРА И СИСТЕМА", "AVATAR & SYSTEM"),
         ["Hub.RestartBrain"] = ("Рестарт Brain", "Restart Brain"),
         ["Hub.RestartAvatar"] = ("Рестарт Avatar", "Restart Avatar"),
-        ["Hub.RunDoctor"] = ("Запустить диагностику Doctor", "Run Doctor Diagnostics"),
+        ["Hub.RunDoctor"] = ("Диагностика (Doctor)", "Run Doctor"),
         ["Hub.CopyBugReport"] = ("Скопировать Bug Report", "Copy Bug Report"),
         ["Hub.SetupWizard"] = ("Мастер настройки", "Setup Wizard"),
         ["Hub.CapabilitiesTitle"] = ("КАРТА ВОЗМОЖНОСТЕЙ", "CAPABILITIES OVERVIEW"),
