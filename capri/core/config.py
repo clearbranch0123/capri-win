@@ -135,7 +135,7 @@ def _is_model_incompatible_with_provider(provider: str, model: str) -> bool:
         )
     if p == "groq":
         return (
-            m.startswith(("gemini", "deepseek", "Meta-", "gpt-4", "gpt-3.5", "anthropic/"))
+            m.startswith(("gemini", "deepseek-chat", "deepseek-reasoner", "deepseek-flash", "deepseek-v4", "Meta-", "gpt-4", "gpt-3.5", "anthropic/"))
             or m in ("llama3.2", "local-model")
             or ":" in m
         )
