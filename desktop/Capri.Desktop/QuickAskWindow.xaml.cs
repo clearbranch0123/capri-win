@@ -192,10 +192,11 @@ public partial class QuickAskWindow : Window
 
     private void SetHudStatus(bool busy, string? label = null)
     {
-        StatusBadgeBorder.Background = busy ? BusyStatusBrush : ReadyStatusBrush;
+        StatusBadgeBorder.Background = busy ? BusyStatusFg : ReadyStatusFg;
         StatusBadgeBorder.BorderBrush = busy ? BusyStatusBorder : ReadyStatusBorder;
-        StatusBadgeText.Foreground = busy ? BusyStatusFg : ReadyStatusFg;
-        StatusBadgeText.Text = label ?? (busy ? "SYNC" : "READY");
+        var txt = label ?? (busy ? "SYNC" : "READY");
+        StatusBadgeText.Text = txt;
+        StatusBadgeBorder.ToolTip = txt;
     }
 
     private void ResetAttachBadge()
@@ -647,7 +648,8 @@ public partial class QuickAskWindow : Window
         }
         if (_voiceActive)
         {
-            MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
+            MicButton.Background = BusyStatusBrush;
+            MicButton.BorderBrush = BusyStatusBorder;
         }
         if (_liveStreamBubble is not null)
         {
@@ -1319,8 +1321,8 @@ public partial class QuickAskWindow : Window
         SelectTab(MicroHudTab.Chat, animate: false);
         _voiceActive = true;
         SetCompactPassiveVisuals(false);
-        MicButton.Content = UiStrings.T("QuickAsk.StopBtn");
-        MicButton.BorderBrush = BusyStatusBrush;
+        MicButton.Background = BusyStatusBrush;
+        MicButton.BorderBrush = BusyStatusBorder;
         SetHudStatus(busy: true, label: "REC");
         _showingDefaultPrompt = false;
         SetReplyContent(UiStrings.T("QuickAsk.Listening"));
@@ -1358,7 +1360,7 @@ public partial class QuickAskWindow : Window
         finally
         {
             _voiceActive = false;
-            MicButton.Content = "Mic";
+            MicButton.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
             MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
             SetHudStatus(busy: false);
             UpdateChatSurfaceVisibility();
