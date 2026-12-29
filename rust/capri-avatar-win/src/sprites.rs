@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
 
-pub const DEFAULT_TARGET_W: u32 = 230;
-pub const DEFAULT_TARGET_H: u32 = 368;
+pub const DEFAULT_TARGET_W: u32 = 190;
+pub const DEFAULT_TARGET_H: u32 = 304;
 
 #[derive(Debug, Clone, Deserialize)]
 struct PoseManifestEntry {

@@ -22,8 +22,8 @@ use crate::physics::{AvatarPhysics2D, LandingSurface, PhysicsState};
 use crate::protocol::{AvatarLayer, IpcCommand};
 use crate::sprites::{SpriteStore, DEFAULT_TARGET_H, DEFAULT_TARGET_W};
 
-pub const CANVAS_W: u32 = 316;
-pub const CANVAS_H: u32 = 450;
+pub const CANVAS_W: u32 = 264;
+pub const CANVAS_H: u32 = 380;
 const IDLE_SLEEP_TICKS: u64 = 60 * 180;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1098,53 +1098,7 @@ impl AvatarRenderer {
             let inner_a = (45.0 + audio_e * 115.0).min(210.0) as u8;
             draw_ellipse_stroke(pixmap, cx, aura_cy, inner_rx, inner_ry, rc, gc, bc, inner_a, 1.4);
 
-            let wave_p = (visual.hover_phase * 0.85) % 1.0;
-            let outer_rx = inner_rx + wave_p * (20.0 + audio_e * 14.0);
-            let outer_ry = (inner_ry + wave_p * (4.0 + audio_e * 3.0)).min(16.0);
-            let outer_a = ((1.0 - wave_p) * (35.0 + audio_e * 95.0)) as u8;
-            if outer_a > 4 {
-                draw_ellipse_stroke(pixmap, cx, aura_cy, outer_rx, outer_ry, rc, gc, bc, outer_a, 1.0);
-            }
-        }
-
-        // 2b. Double holographic shockwave ring + 6 expanding holo-sparks on landing / tap
-        if !visual.reduced_motion && physics.impact_ripple > 0.01 {
-            let progress = (1.0 - physics.impact_ripple as f32).clamp(0.0, 1.0);
-            let rip = physics.impact_ripple as f32;
-            let icx = w * 0.5;
-            let icy = h - 18.0;
-            let rx1 = 30.0 + progress * 66.0;
-            let ry1 = 7.0 + progress * 13.0;
-            let a1 = (205.0 * rip).min(255.0) as u8;
-            draw_ellipse_stroke(pixmap, icx, icy, rx1, ry1, 105, 213, 232, a1, 2.0);
-            let rx2 = 42.0 + progress * 82.0;
-            let ry2 = 10.0 + progress * 17.0;
-            let a2 = (125.0 * rip).min(255.0) as u8;
-            draw_ellipse_stroke(pixmap, icx, icy, rx2, ry2, 242, 119, 154, a2, 1.3);
-
-            let mut spark_paint = Paint {
-                anti_alias: true,
-                ..Paint::default()
-            };
-            for s_idx in 0..6 {
-                let ang = (PI / 3.0) * (s_idx as f32) + 0.35;
-                let sx = icx + ang.cos() * (24.0 + progress * 72.0);
-                let sy = icy + ang.sin() * (5.0 + progress * 11.0) - progress * 8.0;
-                if s_idx % 2 == 0 {
-                    spark_paint.set_color_rgba8(105, 213, 232, a1);
-                } else {
-                    spark_paint.set_color_rgba8(242, 119, 154, a1);
-                }
-                if let Some(p) = PathBuilder::from_circle(sx, sy, 2.0) {
-                    pixmap.fill_path(
-                        &p,
-                        &spark_paint,
-                        tiny_skia::FillRule::Winding,
-                        Transform::identity(),
-                        None,
-                    );
-                }
-            }
+            let _ = (visual.hover_phase, audio_e, rc, gc, bc, inner_rx, inner_ry);
         }
 
         if visual.focus_active {
@@ -1257,37 +1211,7 @@ impl AvatarRenderer {
             "idle"
         };
 
-        // 3a. Holographic motion-trail afterimages during fast throw / fall
-        if !visual.reduced_motion && physics.state == PhysicsState::Falling {
-            let speed = (physics.vx * physics.vx + physics.vy * physics.vy).sqrt() as f32;
-            if speed >= 480.0 {
-                let nx = -(physics.vx as f32) / speed;
-                let ny = -(physics.vy as f32) / speed;
-                let frames = sprites.get_slot(resolved_slot);
-                if !frames.is_empty() {
-                    let frame = &frames[base_frame_idx % frames.len()];
-                    for (dist_px, alpha_val) in [(22.0f32, 0.14f32), (11.0f32, 0.28f32)] {
-                        let ox = (nx * dist_px).clamp(-36.0, 36.0);
-                        let oy = (ny * dist_px).clamp(-28.0, 28.0);
-                        let ghost_paint = PixmapPaint {
-                            opacity: alpha_val,
-                            blend_mode: BlendMode::SourceOver,
-                            quality: FilterQuality::Bilinear,
-                        };
-                        pixmap.draw_pixmap(
-                            0,
-                            0,
-                            frame.as_ref(),
-                            &ghost_paint,
-                            sprite_ts.post_translate(ox, oy),
-                            None,
-                        );
-                    }
-                }
-            }
-        }
-
-        // 3b. Primary sprite frame (+ seated chromatic ghost jitter when glitching while perched!)
+        // 3b. Primary sprite frame (+ subtle seated ghost jitter only when explicitly glitching)
         {
             let frames = sprites.get_slot(resolved_slot);
             if !frames.is_empty() {
@@ -1676,17 +1600,11 @@ fn draw_live_visor_eyes(
     // Canonical 240x384 sprite-cell anchors scaled uniformly to DEFAULT_TARGET_W x DEFAULT_TARGET_H
     let k = DEFAULT_TARGET_W as f32 / 240.0;
     let (l_eye, r_eye, eye_r, tilt) = match slot {
-        "idle" => (
+        "idle" | "drag" => (
             (110.45f32 * k, 149.91f32 * k + dy),
             (125.36f32 * k, 146.43f32 * k + dy),
             2.45f32 * k,
             -0.2294f32,
-        ),
-        "drag" => (
-            (110.43f32 * k, 170.00f32 * k + dy),
-            (124.60f32 * k, 165.40f32 * k + dy),
-            2.40f32 * k,
-            -0.3139f32,
         ),
         _ => (
             (110.20f32 * k, 152.50f32 * k + dy),
@@ -1873,8 +1791,7 @@ fn draw_live_mouth(
     let dy = sprite_frame_body_dy(slot, frame_idx);
     let k = DEFAULT_TARGET_W as f32 / 240.0;
     let (cx, cy, tilt) = match slot {
-        "idle" => (119.61f32 * k, 155.47f32 * k + dy, -0.2294f32),
-        "drag" => (119.83f32 * k, 174.83f32 * k + dy, -0.3139f32),
+        "idle" | "drag" => (119.61f32 * k, 155.47f32 * k + dy, -0.2294f32),
         _ => (120.10f32 * k, 157.00f32 * k + dy, -0.3341f32),
     };
     let cos_t = tilt.cos();
@@ -2393,9 +2310,9 @@ mod tests {
         // Neutral vs sarcastic (visor eyes must stay open & identical!) vs annoyed (visibly furrowed brow)
         let visor_slice = |data: &[u8]| -> Vec<u8> {
             let mut out = Vec::new();
-            for y in 188..236usize {
+            for y in 160..220usize {
                 let row = y * CANVAS_W as usize * 4;
-                out.extend_from_slice(&data[row + 128 * 4..row + 188 * 4]);
+                out.extend_from_slice(&data[row + 96 * 4..row + 168 * 4]);
             }
             out
         };
@@ -2532,14 +2449,14 @@ mod tests {
         visual.state = "idle".to_string();
         visual.glitch_active = false;
         renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        let perch_clean_top = pm.pixel(158, 120).unwrap().alpha();
-        assert_eq!(perch_clean_top, 0, "Perched silhouette hair starts below y=120");
+        let perch_clean_top = pm.pixel(132, 82).unwrap().alpha();
+        assert_eq!(perch_clean_top, 0, "Perched silhouette hair starts below y=82");
 
         visual.glitch_active = true;
         visual.glitch_frame = 2;
         renderer.render(&mut pm, &visual, &physics, &mut sprites);
         assert_eq!(
-            pm.pixel(158, 120).unwrap().alpha(),
+            pm.pixel(132, 82).unwrap().alpha(),
             0,
             "Glitching while perched must stay seated (never jump up to standing glitch pose)"
         );
