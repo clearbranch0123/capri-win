@@ -1007,10 +1007,27 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             GetCursorPos(&mut pt);
             app.dragging = true;
             app.drag_start_pt = (pt.x, pt.y);
-            app.drag_moved = false;
             app.drag_offset_x = pt.x as f64 - app.physics.x;
             app.drag_offset_y = pt.y as f64 - app.physics.y;
             SetCapture(hwnd);
+            // Catching Capri mid-air immediately grabs her in place instead of letting gravity
+            // drop her to the floor while LMB is held still (which caused a teleport on next move).
+            let airborne = matches!(
+                app.physics.state,
+                PhysicsState::Falling | PhysicsState::WallSplat | PhysicsState::Gliding
+            );
+            if airborne {
+                app.drag_moved = true;
+                app.clear_peek_if_active();
+                app.visual.wake_up(&mut app.sprites);
+                let now_s = app.now_secs();
+                app.physics.begin_grab(app.physics.x, app.physics.y, now_s);
+                app.sync_perched_hwnd_atomic();
+                app.last_frame_at = Instant::now();
+                app.present_frame();
+            } else {
+                app.drag_moved = false;
+            }
             0
         }
         WM_MOUSEMOVE => {
@@ -1024,6 +1041,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         return 0;
                     }
                     app.drag_moved = true;
+                    // Refresh grab offset against current physics position so any movement
+                    // between LBUTTONDOWN and drag start (e.g. perched window shift) never teleports.
+                    app.drag_offset_x = app.drag_start_pt.0 as f64 - app.physics.x;
+                    app.drag_offset_y = app.drag_start_pt.1 as f64 - app.physics.y;
                     app.clear_peek_if_active();
                     app.visual.wake_up(&mut app.sprites);
                     let now_s = app.now_secs();

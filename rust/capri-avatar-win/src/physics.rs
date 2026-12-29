@@ -274,9 +274,13 @@ impl AvatarPhysics2D {
         self.bounce_count = 0;
         self.tilt_deg = 0.0;
         self.tilt_vel = 0.0;
+        self.flail_phase = 0.0;
         self.grab_accum_dx = 0.0;
-        self.scale_x = 1.0;
-        self.scale_y = 1.0;
+        // Subtle tactile upward pick-up stretch that springs smoothly back to 1.0
+        self.scale_x = 0.96;
+        self.scale_y = 1.05;
+        self.scale_vx = 0.0;
+        self.scale_vy = 0.0;
         self.drag_history.clear();
         self.drag_history.push_back((now_secs, x, y));
     }
@@ -292,7 +296,6 @@ impl AvatarPhysics2D {
         }
         // Accumulate horizontal drag displacement so tilt is 100% invariant to mouse poll-rate (60Hz..1000Hz)
         self.grab_accum_dx += dx;
-        self.tilt_vel = 0.0;
 
         if self.drag_history.len() >= 2 {
             let prev_t = self.drag_history[self.drag_history.len() - 2].0;
@@ -583,18 +586,21 @@ impl AvatarPhysics2D {
                 self.tilt_vel = 0.0;
             }
         } else {
-            // Poll-rate-independent inertia lean from real drag velocity (px/sec)
+            // Damped hanging-charm pendulum driven by real horizontal drag velocity (px/sec)
+            self.flail_phase += dt;
             let vx_drag = self.grab_accum_dx / dt;
             self.grab_accum_dx = 0.0;
-            if vx_drag.abs() > 15.0 {
-                let target_tilt = (-vx_drag * 0.011).clamp(-10.0, 10.0);
-                let alpha = 1.0 - (-14.0 * dt).exp();
-                self.tilt_deg = (self.tilt_deg + (target_tilt - self.tilt_deg) * alpha).clamp(-10.0, 10.0);
+            let target_tilt = if vx_drag.abs() > 12.0 {
+                (-vx_drag * 0.014).clamp(-18.0, 18.0)
             } else {
-                self.tilt_deg *= (-9.0 * dt).exp();
-                if self.tilt_deg.abs() < 0.05 {
-                    self.tilt_deg = 0.0;
-                }
+                0.0
+            };
+            let acc_t = 110.0 * (target_tilt - self.tilt_deg) - 10.5 * self.tilt_vel;
+            self.tilt_vel += acc_t * dt;
+            self.tilt_deg = (self.tilt_deg + self.tilt_vel * dt).clamp(-20.0, 20.0);
+            if target_tilt == 0.0 && self.tilt_deg.abs() < 0.05 && self.tilt_vel.abs() < 0.05 {
+                self.tilt_deg = 0.0;
+                self.tilt_vel = 0.0;
             }
         }
         let acc_sx = -self.cfg.squash_stiffness * (self.scale_x - 1.0)
@@ -891,7 +897,11 @@ mod tests {
             p1000.step(1.0 / 60.0, area, &[]);
         }
 
-        assert!(p60.tilt_deg < -8.0 && p60.tilt_deg >= -10.0, "expected smooth lean near -9.9°, got {}", p60.tilt_deg);
+        assert!(
+            p60.tilt_deg < -10.0 && p60.tilt_deg >= -18.0,
+            "expected smooth pendulum lean in [-18°, -10°), got {}",
+            p60.tilt_deg
+        );
         assert!(
             (p60.tilt_deg - p1000.tilt_deg).abs() < 0.05,
             "tilt must be poll-rate independent: 60Hz={} vs 1000Hz={}",

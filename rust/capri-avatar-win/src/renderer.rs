@@ -1119,7 +1119,19 @@ impl AvatarRenderer {
         let t = visual.anim_time;
         let calm_breathing_slot = matches!(active_slot, "idle" | "perch" | "perch_music" | "sleep");
 
-        let hover_y = if visual.reduced_motion || phys_active || !calm_breathing_slot {
+        let is_grabbed = physics.state == PhysicsState::Grabbed;
+        let grab_blend = if is_grabbed {
+            (physics.flail_phase as f32 / 0.18).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        let hover_y = if visual.reduced_motion {
+            0.0
+        } else if is_grabbed {
+            // Gentle weightless dangle bob while held in mid-air
+            (t * 2.8).cos() as f32 * 1.5 * grab_blend
+        } else if phys_active || !calm_breathing_slot {
             0.0
         } else if is_perched_pose {
             if active_slot == "perch_music" {
@@ -1136,8 +1148,13 @@ impl AvatarRenderer {
         };
 
         let (idle_sway_x, breath_sx, breath_sy, idle_sway_tilt) =
-            if visual.reduced_motion || phys_active || visual.is_teleporting() || !calm_breathing_slot {
+            if visual.reduced_motion || visual.is_teleporting() {
                 (0.0f32, 1.0f32, 1.0f32, 0.0f32)
+            } else if is_grabbed {
+                // Subtle continuous dangling pendulum sway so Capri never freezes like a statue while held
+                (0.0, 1.0, 1.0, (t * 2.8).sin() as f32 * 2.6 * grab_blend)
+            } else if phys_active || !calm_breathing_slot {
+                (0.0, 1.0, 1.0, 0.0)
             } else if is_perched_pose {
                 let b = (t * 1.8).sin() as f32;
                 let tilt = if active_slot == "perch_music" {
@@ -1173,6 +1190,9 @@ impl AvatarRenderer {
         let pivot_x = w * 0.5 + idle_sway_x;
         let pivot_y = if physics.state == PhysicsState::Landing {
             draw_y + DEFAULT_TARGET_H as f32 - 8.0
+        } else if is_grabbed {
+            // Pivot near her collar/scruff so swinging her feels like dangling from the cursor
+            draw_y + (DEFAULT_TARGET_H as f32) * 0.24
         } else if is_perched_pose {
             // Anchor perch breathing/sway at her sitting seat so hips stay planted on the window edge
             draw_y + 266.0 * (DEFAULT_TARGET_H as f32 / 384.0)
@@ -1189,10 +1209,11 @@ impl AvatarRenderer {
         } else {
             (physics.scale_y as f32) * tele_scale_y_mul * breath_sy
         };
+        let max_tilt = if is_grabbed { 20.0 } else { 14.0 };
         let total_tilt = if visual.reduced_motion {
             0.0
         } else {
-            (physics.tilt_deg as f32 + idle_sway_tilt).clamp(-14.0, 14.0)
+            (physics.tilt_deg as f32 + idle_sway_tilt).clamp(-max_tilt, max_tilt)
         };
         let sprite_ts = Transform::from_translate(draw_x - pivot_x, draw_y - pivot_y)
             .post_scale(sx, sy)
@@ -1633,10 +1654,10 @@ fn draw_live_visor_eyes(
         && !annoyed
         && !thinking
         && (speaking || matches!(visual.mood.as_str(), "warm" | "playful"));
-    let alert = grabbed
-        || (!annoyed
-            && !thinking
-            && (physics.state == PhysicsState::Falling || visual.state == "listening"));
+    let alert = !grabbed
+        && !annoyed
+        && !thinking
+        && (physics.state == PhysicsState::Falling || visual.state == "listening");
 
     let mut dark_paint = Paint {
         anti_alias: true,
@@ -1750,9 +1771,9 @@ fn draw_live_visor_eyes(
             if let Some(line) = edge.finish() {
                 pixmap.stroke_path(&line, &dark_paint, &lash_stroke, sprite_ts, None);
             }
-        } else if thinking {
-            // Subtle analytical upper brow (keeps pupils completely clear)
-            let lid_y = -eye_r * 0.42;
+        } else if grabbed || thinking {
+            // Playful unimpressed half-lid when grabbed ("put me down") / analytical brow when thinking
+            let lid_y = if grabbed { -eye_r * 0.34 } else { -eye_r * 0.42 };
             let p1 = rot_pt(ex, ey, -w_lid, top_y);
             let p2 = rot_pt(ex, ey, w_lid, top_y);
             let p3 = rot_pt(ex, ey, w_lid, lid_y);
