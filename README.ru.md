@@ -52,7 +52,7 @@
 ---
 
 <details>
-<summary>📸 <strong>Все скриншоты (3 Micro-HUD + 6 Cyberdeck)</strong></summary>
+<summary>📸 <strong>Все скриншоты (3 Micro-HUD + 5 Cyberdeck)</strong></summary>
 
 <br>
 
@@ -60,17 +60,13 @@
 | :---: | :---: | :---: |
 | ![Micro-HUD — Чат](docs/screenshots/microhud-chat.ru.webp) | ![Micro-HUD — Задачи](docs/screenshots/microhud-tasks.ru.webp) | ![Micro-HUD — Пульт](docs/screenshots/microhud-controls.ru.webp) |
 
-| Чат | Задачи и напоминания |
+| Задачи и напоминания | Пульт управления |
 | :---: | :---: |
-| ![Cyberdeck — Чат](docs/screenshots/cyberdeck-chat.ru.webp) | ![Cyberdeck — Задачи и напоминания](docs/screenshots/cyberdeck-tasks.ru.webp) |
+| ![Cyberdeck — Задачи и напоминания](docs/screenshots/cyberdeck-tasks.ru.webp) | ![Cyberdeck — Пульт](docs/screenshots/cyberdeck-hub.ru.webp) |
 
-| Пульт управления | Карта возможностей |
-| :---: | :---: |
-| ![Cyberdeck — Пульт](docs/screenshots/cyberdeck-hub.ru.webp) | ![Cyberdeck — Карта возможностей](docs/screenshots/cyberdeck-capabilities.ru.webp) |
-
-| Память и личность | Настройки |
-| :---: | :---: |
-| ![Cyberdeck — Память](docs/screenshots/cyberdeck-memory.ru.webp) | ![Cyberdeck — Настройки](docs/screenshots/cyberdeck-settings.ru.webp) |
+| Карта возможностей | Память и бэкап | Настройки |
+| :---: | :---: | :---: |
+| ![Cyberdeck — Карта возможностей](docs/screenshots/cyberdeck-capabilities.ru.webp) | ![Cyberdeck — Память](docs/screenshots/cyberdeck-memory.ru.webp) | ![Cyberdeck — Настройки](docs/screenshots/cyberdeck-settings.ru.webp) |
 
 </details>
 
@@ -101,7 +97,7 @@ dotnet test desktop\Capri.Desktop.sln -c Release
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Сборка Setup.exe + Portable.zip + SHA256SUMS-v0.7.2.txt
+# Сборка Setup.exe + Portable.zip + SHA256SUMS-v0.8.0.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -111,6 +107,6 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## 📄 Ссылки, безопасность и лицензии
 
-- **История изменений и планы:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`Заметки о релизе v0.7.2`](docs/RELEASE_NOTES_v0.7.2.md) · [`ROADMAP.md`](ROADMAP.md) *(следующий шаг: `v0.8.0` Обновления, Бэкап и Доверие)*
+- **История изменений и планы:** [`CHANGELOG.ru.md`](CHANGELOG.ru.md) · [`Заметки о релизе v0.8.0`](docs/RELEASE_NOTES_v0.8.0.md) · [`ROADMAP.md`](ROADMAP.md) *(следующий шаг: `v0.9.0` Офлайн-голос, Чек-ины заботы и Скины)*
 - **Баги и безопасность:** баг-репорты в **[GitHub Issues](https://github.com/clearbranch0123/capri-win/issues)** (кнопка **Скопировать Bug Report** в Пульте) · уязвимости сообщайте приватно через [`SECURITY.md`](SECURITY.md).
 - **Лицензия и статус фан-проекта:** Capri for Windows 11 — независимый некоммерческий фан-проект, **не аффилированный с CD PROJEKT RED, Studio TRIGGER или Netflix**. Исходный код распространяется под **MIT** ([`LICENSE`](LICENSE)); визуальные и аудио-ассеты в `capri/assets/` подчиняются отдельным некоммерческим условиям — см. [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md).

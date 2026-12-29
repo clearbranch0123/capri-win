@@ -52,7 +52,7 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 ---
 
 <details>
-<summary>📸 <strong>All Screenshots (3 Micro-HUD + 6 Cyberdeck views)</strong></summary>
+<summary>📸 <strong>All Screenshots (3 Micro-HUD + 5 Cyberdeck views)</strong></summary>
 
 <br>
 
@@ -60,17 +60,13 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 | :---: | :---: | :---: |
 | ![Micro-HUD Chat](docs/screenshots/microhud-chat.webp) | ![Micro-HUD Tasks](docs/screenshots/microhud-tasks.webp) | ![Micro-HUD Controls](docs/screenshots/microhud-controls.webp) |
 
-| Chat | Tasks & Reminders |
+| Tasks & Reminders | Control Hub |
 | :---: | :---: |
-| ![Cyberdeck Chat](docs/screenshots/cyberdeck-chat.webp) | ![Cyberdeck Tasks & Reminders](docs/screenshots/cyberdeck-tasks.webp) |
+| ![Cyberdeck Tasks & Reminders](docs/screenshots/cyberdeck-tasks.webp) | ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) |
 
-| Control Hub | Capabilities Overview |
-| :---: | :---: |
-| ![Cyberdeck Hub](docs/screenshots/cyberdeck-hub.webp) | ![Cyberdeck Capabilities](docs/screenshots/cyberdeck-capabilities.webp) |
-
-| Memory & Personality | Settings |
-| :---: | :---: |
-| ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Settings](docs/screenshots/cyberdeck-settings.webp) |
+| Capabilities Overview | Memory & Backup | Settings |
+| :---: | :---: | :---: |
+| ![Cyberdeck Capabilities](docs/screenshots/cyberdeck-capabilities.webp) | ![Cyberdeck Memory](docs/screenshots/cyberdeck-memory.webp) | ![Cyberdeck Settings](docs/screenshots/cyberdeck-settings.webp) |
 
 </details>
 
@@ -101,7 +97,7 @@ dotnet test desktop\Capri.Desktop.sln -c Release
 .\.venv\Scripts\python.exe -m pytest tests -q
 cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
-# Build Setup.exe + Portable.zip + SHA256SUMS-v0.7.2.txt
+# Build Setup.exe + Portable.zip + SHA256SUMS-v0.8.0.txt
 .\packaging\windows\build_v03_release.ps1 -PublishMode both -LockedSync
 ```
 
@@ -111,6 +107,6 @@ cargo test --locked --manifest-path rust\capri-avatar-win\Cargo.toml
 
 ## 📄 Links, Security & License
 
-- **What's New & Plans:** [`CHANGELOG.md`](CHANGELOG.md) · [`v0.7.2 Release Notes`](docs/RELEASE_NOTES_v0.7.2.md) · [`ROADMAP.md`](ROADMAP.md) *(next up: `v0.8.0` In-App Updater, Backup & Trust)*
+- **What's New & Plans:** [`CHANGELOG.md`](CHANGELOG.md) · [`v0.8.0 Release Notes`](docs/RELEASE_NOTES_v0.8.0.md) · [`ROADMAP.md`](ROADMAP.md) *(next up: `v0.9.0` Offline Voice, Care Check-Ins & Skins)*
 - **Feedback & Security:** Report bugs in **[GitHub Issues](https://github.com/clearbranch0123/capri-win/issues)** (use **Copy Bug Report** in Hub) · Report vulnerabilities privately via [`SECURITY.md`](SECURITY.md).
 - **License & Fan-Project Notice:** Capri for Windows 11 is an independent, non-commercial fan project and is **not affiliated with CD PROJEKT RED, Studio TRIGGER, or Netflix**. Source code is licensed under **MIT** ([`LICENSE`](LICENSE)); bundled character art and audio under `capri/assets/` carry separate non-commercial terms — see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md).

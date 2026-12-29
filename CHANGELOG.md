@@ -2,6 +2,26 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.0 (Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands)
+
+A major visual, architectural, and reliability release uniting the entire Windows 11 experience under the **Stitch Terminal** design language while adding verified In-App Updates, Full Profile Backup & Restore, Zero-LLM Fast Commands, and a cleaner redesigned 2D Capri avatar:
+
+### Unified Stitch Terminal UI (`MainWindow.xaml/.cs`, `QuickAskWindow.xaml/.cs`, `AvatarContextMenuWindow.xaml/.cs`, `App.xaml`)
+- **4-Tab Vertical Cyberdeck (`616×720`):** consolidated into **Tasks · Hub · Memory · Settings** (moving all chat cleanly into the Micro-HUD beside Capri), with unified `CapriTerminalCard` surfaces, last-tab persistence across reopen, green `● SET` API-key badges, collapsible Reset Zone, unsaved-settings indicator, and zero-scroll **Hub** and **Settings** tabs.
+- **Compact Micro-HUD (`436×336`, `↕` toggle to `500px`) & Minimal RMB Menu:** decluttered Micro-HUD header with live status dot, vector `Attach / Snip / Mic` input icons, hover-animated message actions (`Copy · Edit · Regenerate · Rewind · Delete`), flicker-free layered-window opening, and a minimal 3-action avatar right-click menu (`Cyberdeck`, `Pin here`, `Quit`) that automatically avoids overlapping open Cyberdeck/Micro-HUD windows.
+
+### Redesigned 2D Avatar & Physics Polish (`capri/assets/sprites_v2/*`, `rust/capri-avatar-win/src/*`)
+- **Cleaner 2D Sprites & Articulated Drag:** refreshed Capri 2D sprites (`idle`, `perch`, `perch_music`, `drag`, `sleep`, `wake`, `glitch`), removed procedural visor eyes and retired the `dance` pose (with safe IPC coercion to `normal`).
+- **Smoother Physics & Shelf Detection:** instant mid-air catch without teleport, 60 Hz physics during drag, proportional landing squash & floor deceleration slide, calibrated monitor floor bounds & perch seat offset, and hardened `win32_shelves.rs` occlusion/threshold filtering.
+
+### Profile Backup & Restore + SHA-256 Verified In-App Updater (`backup.py`, `handlers_memory.py`, `CapriUpdater.cs`, `capri_v03_setup.iss`)
+- **Profile Backup & Restore (`profile.export` / `profile.import`):** online SQLite backup & restore for `sessions.db` and `organizer.db`, plus memory, emotions, context, initiative, `desktop_v03.json`, and scrubbed `config.yaml` with SHA-256 manifest verification, bounded zip-bomb protection, pre-restore safety snapshot, allowlisted opt-in `.env` restore, and immediate Brain/UI hot-reload.
+- **In-App Updater (`Hub → Controls`):** checks GitHub Releases, auto-detects installed edition (`sc`/`fd`, Setup/Portable), enforces HTTPS GitHub domains & `SHA256SUMS` verification, auto-backs up the profile, shuts down all 3 processes cleanly before launching Setup, and relaunches Capri automatically via `/LAUNCHAFTER`.
+
+### Zero-LLM Fast Commands, Live Model Refresh & Security Hardening (`fast_commands.py`, `agent.py`, `config.py`, `policy.py`, `desktop.py`, `shell.py`)
+- **Zero-LLM Fast Commands (~15 ms, 0 tokens):** local execution for unambiguous media, volume/brightness, window snapping, app open/close/focus (with typo-tolerant Russian/English alias resolution and Windows OEM stderr decoding), and avatar movement — still gated by `ToolPolicyEngine`, with seamless fallback to the LLM when an app/process isn't found locally.
+- **Live Model Refresh (`↻`), Current Date Prompt & Gemini Fixes:** fetch live model lists from providers (safely using `.env` keys on matching HTTPS/loopback hosts), strip Google's `models/` prefix on Gemini refresh, recover cleanly from Gemini OpenAI-compat `HTTP 400` / `thought_signature` errors after tool calls, inject current local date/weekday into prompts, and harden `policy.py` rules (`223` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = **299/299 passed**).
+
 ## v0.7.2 (Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability)
 
 A focused reliability and UX patch based on live multi-provider testing (**DeepSeek**, **Groq**, and **Custom / Local OpenAI-compatible 7B models**):

@@ -2,6 +2,12 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.0 (Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands)
+- **Unified Stitch Terminal UI:** 4-tab vertical Cyberdeck (**Tasks · Hub · Memory · Settings**; chat lives exclusively in the compact `436×336`/`500px` Micro-HUD), hover-animated message actions (`Copy/Edit/Regenerate/Rewind/Delete`), green `● SET` API-key badges, collapsible Reset Zone, and minimal non-overlapping RMB avatar menu.
+- **Redesigned 2D Avatar & Physics:** refreshed Capri 2D sprites, retired procedural visor eyes and `dance` pose, mid-air catch without teleport, smooth landing slide, calibrated floor bounds & perch offset, and stricter shelf occlusion filtering.
+- **Profile Backup & In-App Updater:** online SQLite (`sessions.db` + `organizer.db`) + profile `.capri-backup.zip` export/restore with opt-in allowlisted `.env`, and SHA-256 verified GitHub Releases updater with pre-update backup, clean 3-process shutdown, and `/LAUNCHAFTER` relaunch.
+- **Zero-LLM Fast Commands & Multi-Provider Polish:** ~15 ms local commands (media, volume/brightness, windows, typo-tolerant app launch/close, avatar movement) with seamless LLM fallback, live `↻` model refresh, current date in system prompt, and Gemini OpenAI-compat `models/` + `HTTP 400` / `thought_signature` recovery (`223` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = `299/299` tests).
+
 ## v0.7.2 (Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability)
 - **Provider switching & Settings UX:** `config.yaml` now takes precedence over legacy `.env` `LLM_PROVIDER`/`LLM_MODEL` overrides, switching providers reloads the target provider's API key cleanly, and **Settings → LLM Core** auto-fills **Base URL** + offers an editable **Model** dropdown (`IsEditable="True"`) for every provider (except `custom`).
 - **Groq & local/custom LLM stability:** compact intent-matched tool subsets (~700–1,050 tokens instead of ~6,500) prevent Groq `413 Request too large` errors and 7B/8B context overload, paired with automatic `413` fallback and a repeated-tool loop breaker (`166` Python · `47` C# · `18` Rust = `231/231` tests).

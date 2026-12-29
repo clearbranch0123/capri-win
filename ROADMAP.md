@@ -1,8 +1,9 @@
-# CAPRI-WIN // Roadmap (v0.7.2 – v0.9.0)
+# CAPRI-WIN // Roadmap (v0.8.0 – v0.9.0)
 
-This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.7.2` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
+This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.8.0` baseline into a dependable daily desktop companion. All releases remain **free**; source code stays under the **MIT License**, while bundled original fan-project character assets (`capri/assets/`) remain strictly noncommercial (see [`ASSETS_NOTICE.md`](ASSETS_NOTICE.md)).
 
-## Current Baseline (`v0.7.2`)
+## Current Baseline (`v0.8.0`)
+- **Stitch Terminal UI, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands (`v0.8.0`):** unified 4-tab Cyberdeck (**Tasks · Hub · Memory · Settings**), compact Micro-HUD (`436×336`/`500px`) with hover-animated message controls, minimal non-overlapping RMB avatar menu, redesigned 2D Capri sprites & smoother physics, online SQLite (`sessions.db` + `organizer.db`) Profile Backup & Restore with opt-in allowlisted `.env`, SHA-256 verified In-App Updater with `/LAUNCHAFTER` relaunch, Zero-LLM Fast Commands with hybrid LLM fallback, live `↻` model refresh, and Gemini OpenAI-compat fixes (`223` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = `299/299` tests).
 - **Avatar-First 3-Tab Micro-HUD, Inline Image Previews & Tethered Cyberdeck (`v0.7.0` / `v0.7.1`):** streamlined 3-tab **Capri Micro-HUD** (**Chat · Tasks · Controls**, `Ctrl+1..3`) docked strictly `Left`/`Right` beside Capri with live synced multi-turn chat feed, real inline screenshot previews inside chat bubbles + removable thumbnail strip above input, bare image & native `.pdf`/`.docx`/`.xlsx` sends, hardened Gemini Vision AI (`x-goog-api-key` + multi-model fallback), inline To-Do & preset reminders, 1-screen companion controls, shell-level toast banner, subtle Rust `nudge` micro-reactions, and a **Tethered Cyberdeck** projection with directional neon tail and `Micro ↔ Full` toggle (`166` Python · `47` C# · `18` Rust tests).
 - **Daily Companion & 30-Second Onboarding (`v0.6.0`):** modularized WPF & Brain codebase, 30-second First-Run Onboarding Wizard (1-click Ollama/LM Studio detection + BYOK cloud providers with SSRF-hardened live verification), dedicated **Tasks & Reminders** tab (SQLite organizer + holographic reminder chime + TTS readout), zero-scroll 2-tab **Hub** (*Controls* | symmetric 2×2 *Capabilities* with clickable `SETUP →` shortcuts), context-aware `Quick Actions` HUD palette (Code/Terminal, Browser, Documents, Game/Media, Desktop), policy-gated clipboard, Recycle Bin–verified file management, Windows Core Audio/brightness/power controls, ranked `.lnk` discovery, background event watchers, and `.pdf`/`.docx`/`.xlsx` readers (`160` Python · `48` C# · `18` Rust tests).
 - **Living Conflict Emotion Engine (`v0.5.3`):** consistent `annoyed`/`RUDE` irritation & trust dynamics (`TOXIC_PROVOCATION_RE`, blocked trust drift during conflict, tiered anger prompts) and sharp Project Capricorn gestalt pushback in RU & EN without passive HR clichés.
@@ -55,15 +56,15 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.7.2
 - **Tethered Cyberdeck Projection (`Micro ↔ Full`):** removed standalone window dragging and `— / □` chrome from Cyberdeck, added a directional neon projection tail (`ChamferedBorder.TailOffsetRatio=0.66`) pointing straight at Capri, bound Cyberdeck to hide/restore automatically when Capri moves across windows/monitors, and added 1-click `Micro ↔ Full` switching.
 - **Vision, Stability & Security Polish:** hardened Gemini Vision (`x-goog-api-key`, `thought`-part filtering, multi-model fallback), added `media/` privacy purge on session/full reset, eliminated `TailSide` layout oscillation, added subtle Rust `nudge` micro-reactions, and hardened `move_file(overwrite=True)` with atomic `os.replace` and cross-drive rollback backup (`166` Python · `47` C# · `18` Rust tests).
 
-## `v0.8.0` — Trust, Backup & In-App Updater
-- **Built-in updater (background check + manual button in `Hub`):** checks `clearbranch0123/capri-win` GitHub Releases, picks the right package (`sc` / `fd` / `Portable`), verifies **SHA-256** against `SHA256SUMS-vX.Y.Z.txt`, and backs up user data before installing.
-- **Profile Backup / Restore:** export/import `%APPDATA%\Capri` (memory, settings, chats, emotions) as a single archive with an explicit opt-in toggle for `.env` keys.
-- **Transparency & diagnostics:** active model display, API health/error status, action history log, granted permissions viewer/revocation, token/usage counter where supported by providers, and clear local vs. cloud indicators.
-- **Code signing (SignPath / trusted CA):** once eligible, eliminating Windows SmartScreen warnings.
+## `v0.8.0` — Completed (Stitch Terminal Redesign, Backup, In-App Updater & Fast Commands)
+- **Built-in SHA-256 verified updater (`Hub → Controls`):** checks `clearbranch0123/capri-win` GitHub Releases, picks the exact package (`sc` / `fd`, Setup / Portable), verifies `SHA256SUMS-vX.Y.Z.txt`, auto-backs up user data, cleanly shuts down all 3 processes, and launches Setup with `/LAUNCHAFTER`.
+- **Profile Backup / Restore (`Memory`):** exports/imports `%APPDATA%\Capri` (`sessions.db`, `organizer.db`, memory, emotions, context, initiative, `desktop_v03.json`, scrubbed `config.yaml`) with an explicit opt-in toggle & allowlist filter for `.env` keys plus live Brain/UI hot-reload.
+- **Stitch Terminal UI, Redesigned 2D Avatar & Zero-LLM Fast Commands:** 4-tab Cyberdeck, compact Micro-HUD with hover message controls, minimal RMB avatar menu, redesigned 2D sprites & calibrated physics, ~15 ms Zero-LLM Fast Commands with hybrid LLM fallback, and live `↻` model refresh.
 
-## `v0.9.0` — Personalization, Skins & Remote Ecosystem
-- **Skins / custom sprite-pack manager:** import folders or ZIP packs directly in the UI without manual file copying, plus voice/persona/theme presets.
-- **Remote companion access & custom routines:** local LAN Web UI / Telegram bridge for messaging Capri from phone, custom tool workflows, and expanded MCP integrations.
+## `v0.9.0` — Offline Voice, Care Check-Ins & Skins Ecosystem
+- **Out-of-the-box offline voice pack:** optional downloadable `sherpa-onnx` / `piper` STT+TTS pack so voice works with zero cloud API keys.
+- **Customizable care check-ins & subtle UI chimes:** editable water/eyes/stretch/late-night check-ins and gentle voice feedback chimes.
+- **Skins / custom sprite-pack manager & remote access:** import ZIP sprite packs directly in the UI, expanded MCP plugin support, and optional local LAN / Telegram companion bridge.
 
 ---
 
