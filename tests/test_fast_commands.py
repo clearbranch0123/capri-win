@@ -120,6 +120,16 @@ async def test_close_app_resolves_russian_alias_before_kill_process(monkeypatch)
     assert captured == ["steam"]
     assert "steam" in res.lower()
 
+    captured.clear()
+    res_typo = await desktop.close_app("Стимс")
+    assert captured == ["steam"]
+    assert "steam" in res_typo.lower()
+
+    captured.clear()
+    res_discord_typo = await desktop.close_app("дискорт")
+    assert captured == ["Discord"]
+    assert "discord" in res_discord_typo.lower()
+
 
 @pytest.mark.asyncio
 async def test_kill_process_decodes_oem_stderr_cleanly():

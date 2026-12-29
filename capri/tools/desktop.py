@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import difflib
 import math
 import os
 import shlex
@@ -156,12 +157,27 @@ def _resolve_windows_app_target(name: str) -> Optional[Path]:
     return best_path
 
 
+def _resolve_app_alias(raw_name: str) -> str:
+    """Resolve an app name against APP_ALIASES with typo-tolerant fuzzy matching."""
+    raw = (raw_name or "").strip()
+    cleaned = raw.lower()
+    if not cleaned:
+        return raw
+    if cleaned in APP_ALIASES:
+        return APP_ALIASES[cleaned]
+    if len(cleaned) >= 4:
+        close = difflib.get_close_matches(cleaned, APP_ALIASES.keys(), n=1, cutoff=0.78)
+        if close:
+            return APP_ALIASES[close[0]]
+    return raw
+
+
 @tool(description="Запустить приложение Windows 11 или перевести на него фокус (проводник, терминал, chrome, firefox, code, spotify, telegram).")
 async def open_app(app_name: str) -> str:
     cleaned = (app_name or "").lower().strip()
     if not cleaned:
         return "Укажи имя приложения."
-    target_cmd = APP_ALIASES.get(cleaned, app_name.strip())
+    target_cmd = _resolve_app_alias(app_name)
 
     # 1. Если окно уже открыто — переводим фокус через Win32
     try:
@@ -235,7 +251,7 @@ async def open_app(app_name: str) -> str:
 @tool(description="Закрыть приложение или процесс Windows (chrome, spotify, telegram, discord). Сначала пробует мягко закрыть окно (WM_CLOSE).")
 async def close_app(target: str) -> str:
     cleaned = (target or "").strip().lower()
-    resolved_alias = APP_ALIASES.get(cleaned, target)
+    resolved_alias = _resolve_app_alias(target)
     kill_target = Path(str(resolved_alias).split()[0]).name if str(resolved_alias).strip() else target
     if cleaned and desktop_backend.is_available:
         try:
