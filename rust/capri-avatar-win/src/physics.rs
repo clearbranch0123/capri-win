@@ -273,9 +273,8 @@ impl AvatarPhysics2D {
         self.tilt_vel = 0.0;
         self.flail_phase = 0.0;
         self.grab_accum_dx = 0.0;
-        // Subtle tactile upward pick-up stretch that springs smoothly back to 1.0
-        self.scale_x = 0.96;
-        self.scale_y = 1.05;
+        self.scale_x = 1.0;
+        self.scale_y = 1.0;
         self.scale_vx = 0.0;
         self.scale_vy = 0.0;
         self.drag_history.clear();
@@ -576,18 +575,18 @@ impl AvatarPhysics2D {
                 self.tilt_vel = 0.0;
             }
         } else {
-            // Damped hanging-charm pendulum driven by real horizontal drag velocity (px/sec)
+            // Smooth, weighty damped pendulum driven by real horizontal drag velocity (px/sec)
             self.flail_phase += dt;
             let vx_drag = self.grab_accum_dx / dt;
             self.grab_accum_dx = 0.0;
-            let target_tilt = if vx_drag.abs() > 12.0 {
-                (-vx_drag * 0.014).clamp(-18.0, 18.0)
+            let target_tilt = if vx_drag.abs() > 18.0 {
+                (-vx_drag * 0.009).clamp(-12.0, 12.0)
             } else {
                 0.0
             };
-            let acc_t = 110.0 * (target_tilt - self.tilt_deg) - 10.5 * self.tilt_vel;
+            let acc_t = 45.0 * (target_tilt - self.tilt_deg) - 11.5 * self.tilt_vel;
             self.tilt_vel += acc_t * dt;
-            self.tilt_deg = (self.tilt_deg + self.tilt_vel * dt).clamp(-20.0, 20.0);
+            self.tilt_deg = (self.tilt_deg + self.tilt_vel * dt).clamp(-14.0, 14.0);
             if target_tilt == 0.0 && self.tilt_deg.abs() < 0.05 && self.tilt_vel.abs() < 0.05 {
                 self.tilt_deg = 0.0;
                 self.tilt_vel = 0.0;
@@ -885,8 +884,8 @@ mod tests {
         }
 
         assert!(
-            p60.tilt_deg < -10.0 && p60.tilt_deg >= -18.0,
-            "expected smooth pendulum lean in [-18°, -10°), got {}",
+            p60.tilt_deg < -5.0 && p60.tilt_deg >= -12.5,
+            "expected smooth pendulum lean in [-12.5°, -5°), got {}",
             p60.tilt_deg
         );
         assert!(

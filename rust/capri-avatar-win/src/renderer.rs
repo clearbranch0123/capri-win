@@ -914,7 +914,7 @@ impl AvatarRenderer {
 
         let (active_slot, default_div, use_glitch_idx, use_wake_idx) = match physics.state {
             PhysicsState::WallSplat => ("glitch", 2u64, false, false),
-            PhysicsState::Falling | PhysicsState::Grabbed => ("drag", 4u64, false, false),
+            PhysicsState::Falling | PhysicsState::Grabbed => ("drag", 5u64, false, false),
             _ => {
                 if visual.glitch_active && !seated_perch {
                     ("glitch", 3u64, true, false)
@@ -1021,10 +1021,14 @@ impl AvatarRenderer {
 
         // 3. Sprite frame & transform (center pivot in flight/grab, bottom pivot on landing)
         let div = sprites.slot_tick_div(active_slot, default_div);
+        let is_grabbed = physics.state == PhysicsState::Grabbed;
         let base_frame_idx = if use_glitch_idx {
             visual.glitch_frame
         } else if use_wake_idx {
             visual.wake_frame
+        } else if is_grabbed && active_slot == "drag" {
+            // Always start drag loop cleanly from neutral frame 0 using elapsed grab time
+            (physics.flail_phase * 12.0).floor().max(0.0) as usize
         } else {
             (visual.tick_count / div) as usize
         };
@@ -1033,9 +1037,9 @@ impl AvatarRenderer {
         let t = visual.anim_time;
         let calm_breathing_slot = matches!(active_slot, "idle" | "perch" | "perch_music" | "sleep");
 
-        let is_grabbed = physics.state == PhysicsState::Grabbed;
         let grab_blend = if is_grabbed {
-            (physics.flail_phase as f32 / 0.18).clamp(0.0, 1.0)
+            let u = (physics.flail_phase as f32 / 0.22).clamp(0.0, 1.0);
+            u * u * (3.0 - 2.0 * u)
         } else {
             0.0
         };
@@ -1044,7 +1048,7 @@ impl AvatarRenderer {
             0.0
         } else if is_grabbed {
             // Gentle weightless dangle bob while held in mid-air
-            (t * 2.8).cos() as f32 * 1.5 * grab_blend
+            (t * 2.4).cos() as f32 * 1.2 * grab_blend
         } else if phys_active || !calm_breathing_slot {
             0.0
         } else if is_perched_pose {
@@ -1065,8 +1069,8 @@ impl AvatarRenderer {
             if visual.reduced_motion || visual.is_teleporting() {
                 (0.0f32, 1.0f32, 1.0f32, 0.0f32)
             } else if is_grabbed {
-                // Subtle continuous dangling pendulum sway so Capri never freezes like a statue while held
-                (0.0, 1.0, 1.0, (t * 2.8).sin() as f32 * 2.6 * grab_blend)
+                // Smooth subtle dangling pendulum sway while held
+                (0.0, 1.0, 1.0, (t * 2.4).sin() as f32 * 1.8 * grab_blend)
             } else if phys_active || !calm_breathing_slot {
                 (0.0, 1.0, 1.0, 0.0)
             } else if is_perched_pose {
@@ -1105,8 +1109,8 @@ impl AvatarRenderer {
         let pivot_y = if physics.state == PhysicsState::Landing {
             draw_y + DEFAULT_TARGET_H as f32 - 8.0
         } else if is_grabbed {
-            // Pivot near her collar/scruff so swinging her feels like dangling from the cursor
-            draw_y + (DEFAULT_TARGET_H as f32) * 0.24
+            // Smooth upper-torso pivot so dragging tilts naturally without whipping her legs
+            draw_y + (DEFAULT_TARGET_H as f32) * 0.32
         } else if is_perched_pose {
             // Anchor perch breathing/sway at her sitting seat so hips stay planted on the window edge
             draw_y + 266.0 * (DEFAULT_TARGET_H as f32 / 384.0)
@@ -1123,11 +1127,10 @@ impl AvatarRenderer {
         } else {
             (physics.scale_y as f32) * tele_scale_y_mul * breath_sy
         };
-        let max_tilt = if is_grabbed { 20.0 } else { 14.0 };
         let total_tilt = if visual.reduced_motion {
             0.0
         } else {
-            (physics.tilt_deg as f32 + idle_sway_tilt).clamp(-max_tilt, max_tilt)
+            (physics.tilt_deg as f32 + idle_sway_tilt).clamp(-14.0, 14.0)
         };
         let sprite_ts = Transform::from_translate(draw_x - pivot_x, draw_y - pivot_y)
             .post_scale(sx, sy)
@@ -1146,8 +1149,26 @@ impl AvatarRenderer {
             "idle"
         };
 
-        // 3b. Primary sprite frame (+ subtle seated ghost jitter only when explicitly glitching)
-        {
+        // 3b. Primary sprite frame (+ smooth idle->drag crossfade on grab pickup so limbs never snap)
+        if is_grabbed && resolved_slot == "drag" && grab_blend < 0.99 {
+            let idle_op = (tele_opacity * (1.0 - grab_blend)).clamp(0.0, 1.0);
+            let drag_op = (tele_opacity * grab_blend).clamp(0.0, 1.0);
+            if idle_op > 0.01 {
+                let idle_frames = sprites.get_slot("idle");
+                if !idle_frames.is_empty() {
+                    let idle_paint = PixmapPaint { opacity: idle_op, ..paint };
+                    pixmap.draw_pixmap(0, 0, idle_frames[0].as_ref(), &idle_paint, sprite_ts, None);
+                }
+            }
+            if drag_op > 0.01 {
+                let drag_frames = sprites.get_slot("drag");
+                if !drag_frames.is_empty() {
+                    let drag_paint = PixmapPaint { opacity: drag_op, ..paint };
+                    let df = &drag_frames[base_frame_idx % drag_frames.len()];
+                    pixmap.draw_pixmap(0, 0, df.as_ref(), &drag_paint, sprite_ts, None);
+                }
+            }
+        } else {
             let frames = sprites.get_slot(resolved_slot);
             if !frames.is_empty() {
                 let frame = &frames[base_frame_idx % frames.len()];
