@@ -88,7 +88,7 @@ public partial class QuickAskWindow : Window
     public event Func<string, Task>? RewindTurnRequested;
     public event Func<string, Task>? DeleteTurnRequested;
 
-    private const double InteractiveHudHeight = 456.0;
+    private const double InteractiveHudHeight = 336.0;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -197,7 +197,7 @@ public partial class QuickAskWindow : Window
 
     private void ResetAttachBadge()
     {
-        AttachBadgeText.Text = "MICRO-HUD";
+        AttachBadgeText.Text = string.Empty;
         AttachBadgeText.Foreground = MutedTagBrush;
         _hudAttachments.Clear();
         HudAttachmentStrip.Visibility = Visibility.Collapsed;

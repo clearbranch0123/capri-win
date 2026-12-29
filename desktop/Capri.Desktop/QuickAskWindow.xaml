@@ -4,10 +4,10 @@
         xmlns:local="clr-namespace:Capri.Desktop"
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.QuickAsk}"
-        Width="448"
-        Height="456"
+        Width="436"
+        Height="336"
         SizeToContent="Manual"
-        MaxHeight="456"
+        MaxHeight="336"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -403,7 +403,7 @@
                                   TailSize="11"
                                   TailOffsetRatio="0.56"
                                   Background="{StaticResource CapriShellBrush}"
-                                  Padding="14,12,14,14">
+                                  Padding="14,19,14,14">
             <controls:ChamferedBorder.RenderTransform>
                 <TranslateTransform x:Name="BubbleSlideTransform" Y="0" />
             </controls:ChamferedBorder.RenderTransform>
@@ -436,19 +436,14 @@
                                    FontSize="12"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="/"
-                                   Foreground="#7B719E"
-                                   FontFamily="Cascadia Mono, Consolas"
-                                   FontSize="11.5"
-                                   Margin="5,0,5,0"
-                                   VerticalAlignment="Center" />
                         <TextBlock x:Name="AttachBadgeText"
-                                   Text="HUD"
+                                   Text=""
                                    Foreground="#ABA2CC"
                                    FontFamily="Cascadia Mono, Consolas"
-                                   FontSize="10.5"
+                                   FontSize="10"
+                                   Margin="6,0,0,0"
                                    VerticalAlignment="Center"
-                                   MaxWidth="96"
+                                   MaxWidth="72"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
