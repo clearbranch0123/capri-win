@@ -1027,8 +1027,8 @@ impl AvatarRenderer {
         } else if use_wake_idx {
             visual.wake_frame
         } else if is_grabbed && active_slot == "drag" {
-            // Always start drag loop cleanly from neutral frame 0 using elapsed grab time
-            (physics.flail_phase * 12.0).floor().max(0.0) as usize
+            // Always start drag loop cleanly from neutral frame 0 using exact 60Hz-stepped elapsed grab time
+            (physics.flail_phase * 16.0).floor().max(0.0) as usize
         } else {
             (visual.tick_count / div) as usize
         };
@@ -1149,26 +1149,8 @@ impl AvatarRenderer {
             "idle"
         };
 
-        // 3b. Primary sprite frame (+ smooth idle->drag crossfade on grab pickup so limbs never snap)
-        if is_grabbed && resolved_slot == "drag" && grab_blend < 0.99 {
-            let idle_op = (tele_opacity * (1.0 - grab_blend)).clamp(0.0, 1.0);
-            let drag_op = (tele_opacity * grab_blend).clamp(0.0, 1.0);
-            if idle_op > 0.01 {
-                let idle_frames = sprites.get_slot("idle");
-                if !idle_frames.is_empty() {
-                    let idle_paint = PixmapPaint { opacity: idle_op, ..paint };
-                    pixmap.draw_pixmap(0, 0, idle_frames[0].as_ref(), &idle_paint, sprite_ts, None);
-                }
-            }
-            if drag_op > 0.01 {
-                let drag_frames = sprites.get_slot("drag");
-                if !drag_frames.is_empty() {
-                    let drag_paint = PixmapPaint { opacity: drag_op, ..paint };
-                    let df = &drag_frames[base_frame_idx % drag_frames.len()];
-                    pixmap.draw_pixmap(0, 0, df.as_ref(), &drag_paint, sprite_ts, None);
-                }
-            }
-        } else {
+        // 3b. Primary sprite frame (always crisp 100% opacity, never double-exposed)
+        {
             let frames = sprites.get_slot(resolved_slot);
             if !frames.is_empty() {
                 let frame = &frames[base_frame_idx % frames.len()];

@@ -1040,6 +1040,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     let dt = elapsed.min(Duration::from_millis(50)).as_secs_f64();
                     app.last_frame_at = now;
                     app.refresh_active_monitor();
+                    app.physics.step(dt, app.work_area, &app.shelves);
                     app.visual.tick(dt, &mut app.sprites, &mut app.physics);
                     app.present_frame();
                 } else {
