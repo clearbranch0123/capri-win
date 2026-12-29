@@ -1136,7 +1136,7 @@
                                                 <Button Content="{DynamicResource Str.Hub.RestartAvatar}" Height="30" Padding="6,0" FontSize="11.5" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartAvatarClick" />
                                             </UniformGrid>
                                             <UniformGrid Columns="3" Margin="2,2">
-                                                <Button Content="{DynamicResource Str.Hub.RunDoctor}" Height="32" Padding="8,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriCrimsonActionButton}" Click="OnHubDoctorClick" />
+                                                <Button Content="{DynamicResource Str.Hub.RunDoctor}" Height="32" Padding="8,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubDoctorClick" />
                                                 <Button Content="{DynamicResource Str.Hub.CopyBugReport}" Height="32" Padding="8,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubBugReportClick" />
                                                 <Button Content="{DynamicResource Str.Hub.SetupWizard}" Height="32" Padding="8,0" FontSize="11.5" Style="{StaticResource CapriGhostButton}" Click="OnHubSetupWizardClick" />
                                             </UniformGrid>
@@ -1376,15 +1376,28 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Reset Zone (2x2 grid for vertical 580px Terminal) -->
-                        <Border Style="{StaticResource CapriTerminalCard}" BorderBrush="#55D80F4C" Margin="0,0,0,10">
+                        <!-- Collapsible Reset Zone (collapsed by default so Memory facts stay front-and-center) -->
+                        <Border Style="{StaticResource CapriTerminalCard}" BorderBrush="#44D80F4C" Padding="10,8" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Str.Memory.ResetHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" Margin="0,0,0,8" />
-                                <UniformGrid Columns="2">
-                                    <Button Content="{DynamicResource Str.Memory.ResetEmotionsBtn}" Tag="emotions" Height="34" Margin="0,0,6,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetMemoryBtn}" Tag="memory" Height="34" Margin="0,0,0,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetSessionsBtn}" Tag="sessions" Height="34" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
-                                    <Button Content="{DynamicResource Str.Memory.ResetFullBtn}" Tag="full" Height="34" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
+                                <Button Background="Transparent" BorderThickness="0" Padding="2,2" Cursor="Hand"
+                                        HorizontalContentAlignment="Stretch" Click="OnToggleResetZoneClick">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <DockPanel>
+                                        <TextBlock x:Name="ResetZoneChevron" DockPanel.Dock="Right" Text="▸" FontSize="12" Foreground="#FF759F" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource Str.Memory.ResetHeader}" FontSize="10.5" FontWeight="Bold" Foreground="#FF759F" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Button>
+                                <UniformGrid x:Name="ResetZoneGrid" Columns="2" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <Button Content="{DynamicResource Str.Memory.ResetEmotionsBtn}" Tag="emotions" Height="32" Margin="0,0,6,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetMemoryBtn}" Tag="memory" Height="32" Margin="0,0,0,6" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetSessionsBtn}" Tag="sessions" Height="32" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnResetCompanionClick" />
+                                    <Button Content="{DynamicResource Str.Memory.ResetFullBtn}" Tag="full" Height="32" Style="{StaticResource CapriDangerButton}" Click="OnResetCompanionClick" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
@@ -1417,7 +1430,10 @@
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <TabControl x:Name="SettingsTabControl" Grid.Row="1">
+                    <TabControl x:Name="SettingsTabControl" Grid.Row="1"
+                                TextBoxBase.TextChanged="OnSettingsFieldDirty"
+                                ToggleButton.Checked="OnSettingsFieldDirty"
+                                ToggleButton.Unchecked="OnSettingsFieldDirty">
                         <TabItem Header="{DynamicResource Str.Settings.TabLlm}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
@@ -1469,8 +1485,13 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                    <PasswordBox x:Name="LlmApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
+                                    <DockPanel Margin="0,0,0,3">
+                                        <Border x:Name="LlmKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <PasswordBox x:Name="LlmApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -1548,8 +1569,13 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                    <PasswordBox x:Name="GroqApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" />
+                                    <DockPanel Margin="0,0,0,3">
+                                        <Border x:Name="GroqKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <PasswordBox x:Name="GroqApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" PasswordChanged="OnSettingsFieldDirty" />
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1558,12 +1584,22 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                            <PasswordBox x:Name="FishApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
+                                            <DockPanel Margin="0,0,0,3">
+                                                <Border x:Name="FishKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                                    <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                                </Border>
+                                                <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <PasswordBox x:Name="FishApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                            <PasswordBox x:Name="ElevenApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
+                                            <DockPanel Margin="0,0,0,3">
+                                                <Border x:Name="ElevenKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                                    <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                                </Border>
+                                                <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <PasswordBox x:Name="ElevenApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -1608,8 +1644,13 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
-                                    <PasswordBox x:Name="GeminiApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" />
+                                    <DockPanel Margin="0,0,0,3">
+                                        <Border x:Name="GeminiKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <PasswordBox x:Name="GeminiApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" PasswordChanged="OnSettingsFieldDirty" />
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>

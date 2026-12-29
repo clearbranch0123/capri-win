@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import uuid
 from dataclasses import asdict
 from typing import Any, Callable, Optional
@@ -83,6 +84,15 @@ class ConfigHandlersMixin:
                         "continuous_voice_active": bool(
                             self._wake_listener is not None and getattr(self._wake_listener, "running", False)
                         ),
+                        "secrets_configured": {
+                            "llm": bool((getattr(self.config.llm, "api_key", "") or "").strip()),
+                            "groq": bool((getattr(self.config.voice, "groq_api_key", "") or os.environ.get("GROQ_API_KEY", "")).strip()),
+                            "fish": bool((getattr(self.config.voice, "fish_audio_api_key", "") or "").strip()),
+                            "elevenlabs": bool((getattr(self.config.voice, "elevenlabs_api_key", "") or "").strip()),
+                            "gemini": bool(
+                                (getattr(self.config.vision, "gemini_api_key", "") or getattr(self.config.voice, "gemini_api_key", "")).strip()
+                            ),
+                        },
                     },
                 )
             )

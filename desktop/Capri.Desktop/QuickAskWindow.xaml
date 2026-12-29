@@ -462,6 +462,7 @@
                             <Button x:Name="NewChatHudButton" Content="+" Height="24" MinWidth="24" Padding="6,0" Margin="0,0,4,0" ToolTip="{DynamicResource Str.Chat.NewBtn}" Style="{StaticResource HudChipButton}" Click="OnHudNewChatClick" />
                             <Button x:Name="SnipButton" Content="SNIP" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnSnipClick" />
                             <Button x:Name="MicButton" Content="MIC" Height="24" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnMicClick" />
+                            <Button x:Name="HudExpandButton" Content="↕" Height="24" MinWidth="24" Padding="6,0" Margin="0,0,4,0" Style="{StaticResource HudChipButton}" Click="OnHudToggleExpandClick" />
                             <Button Content="DECK" Height="24" Margin="0,0,5,0" ToolTip="{DynamicResource Str.MicroHud.ExpandDeckTip}" Style="{StaticResource HudChipButton}" Click="OnOpenDeckClick" />
                         </StackPanel>
                         <Button x:Name="PassiveStopButton"
@@ -602,7 +603,8 @@
                                     <ItemsControl x:Name="ChatFeedControl" Visibility="Collapsed">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <controls:ChamferedBorder Background="{Binding CardBg}"
+                                                <controls:ChamferedBorder x:Name="BubbleItemBd"
+                                                                          Background="{Binding CardBg}"
                                                                           BorderBrush="{Binding CardBorder}"
                                                                           BorderThickness="1"
                                                                           TopLeftCut="5"
@@ -619,7 +621,15 @@
                                                         <Border Grid.Column="0" Width="2" Margin="0,1,8,1" Background="{Binding AccentBrush}" />
                                                         <StackPanel Grid.Column="1">
                                                             <DockPanel Margin="0,0,0,3">
-                                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <StackPanel x:Name="MsgActionsPanel"
+                                                                            DockPanel.Dock="Right"
+                                                                            Orientation="Horizontal"
+                                                                            VerticalAlignment="Center"
+                                                                            Opacity="0"
+                                                                            IsHitTestVisible="False">
+                                                                    <StackPanel.RenderTransform>
+                                                                        <TranslateTransform x:Name="MsgActionsShift" Y="2" />
+                                                                    </StackPanel.RenderTransform>
                                                                     <Button Content="⧉"
                                                                             Tag="{Binding RawText}"
                                                                             ToolTip="{DynamicResource Str.Chat.MsgCopy}"
@@ -750,6 +760,31 @@
                                                         </StackPanel>
                                                     </Grid>
                                                 </controls:ChamferedBorder>
+                                                <DataTemplate.Triggers>
+                                                    <Trigger SourceName="BubbleItemBd" Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="MsgActionsPanel" Property="IsHitTestVisible" Value="True" />
+                                                        <Trigger.EnterActions>
+                                                            <BeginStoryboard>
+                                                                <Storyboard>
+                                                                    <DoubleAnimation Storyboard.TargetName="MsgActionsPanel" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
+                                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                    </DoubleAnimation>
+                                                                    <DoubleAnimation Storyboard.TargetName="MsgActionsShift" Storyboard.TargetProperty="Y" To="0" Duration="0:0:0.14">
+                                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                    </DoubleAnimation>
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </Trigger.EnterActions>
+                                                        <Trigger.ExitActions>
+                                                            <BeginStoryboard>
+                                                                <Storyboard FillBehavior="Stop">
+                                                                    <DoubleAnimation Storyboard.TargetName="MsgActionsPanel" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+                                                                    <DoubleAnimation Storyboard.TargetName="MsgActionsShift" Storyboard.TargetProperty="Y" To="2" Duration="0:0:0.12" />
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </Trigger.ExitActions>
+                                                    </Trigger>
+                                                </DataTemplate.Triggers>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -903,13 +938,17 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="HudAttachFileButton"
                                         Grid.Column="0"
-                                        Content="+"
                                         ToolTip="{DynamicResource Str.Chat.AttachDialogTitle}"
                                         Width="28" Height="30" MinHeight="28"
                                         Padding="0"
                                         Margin="0,0,4,0"
                                         Style="{StaticResource HudChipButton}"
-                                        Click="OnHudAttachFileClick" />
+                                        Click="OnHudAttachFileClick">
+                                    <Path Width="13" Height="13" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 9.5 3.5 L 4.5 8.5 A 2 2 0 0 0 7.3 11.3 L 12.8 5.8 A 3.2 3.2 0 0 0 8.3 1.3 L 2.8 6.8 A 4.4 4.4 0 0 0 9 13 L 13.5 8.5" />
+                                </Button>
                                 <Grid Grid.Column="1" VerticalAlignment="Center">
                                     <TextBox x:Name="QueryBox"
                                              MinHeight="30"

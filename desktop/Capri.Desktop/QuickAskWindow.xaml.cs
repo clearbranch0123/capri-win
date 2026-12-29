@@ -88,7 +88,10 @@ public partial class QuickAskWindow : Window
     public event Func<string, Task>? RewindTurnRequested;
     public event Func<string, Task>? DeleteTurnRequested;
 
-    private const double InteractiveHudHeight = 336.0;
+    private const double CompactHudHeight = 336.0;
+    private const double ExpandedHudHeight = 500.0;
+    private bool _expandedHud;
+    private double InteractiveHudHeight => _expandedHud ? ExpandedHudHeight : CompactHudHeight;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -261,11 +264,31 @@ public partial class QuickAskWindow : Window
         ReplyScroll.Cursor = passive ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
     }
 
+    private void OnHudToggleExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (_passiveMode) return;
+        _expandedHud = !_expandedHud;
+        MaxHeight = InteractiveHudHeight;
+        Height = InteractiveHudHeight;
+        HudExpandButton.Content = _expandedHud ? "⤡" : "↕";
+        if (IsVisible && _lastBounds is not null)
+        {
+            _ = Dispatcher.InvokeAsync(() => AnchorTo(_lastBounds, allowPlacementFlip: false), DispatcherPriority.Loaded);
+        }
+    }
+
     private void ApplyTabPanelVisibility(MicroHudTab tab)
     {
-        ChatTabPanel.Visibility = tab == MicroHudTab.Chat ? Visibility.Visible : Visibility.Collapsed;
+        bool isChat = tab == MicroHudTab.Chat;
+        ChatTabPanel.Visibility = isChat ? Visibility.Visible : Visibility.Collapsed;
         TasksTabPanel.Visibility = tab == MicroHudTab.Tasks ? Visibility.Visible : Visibility.Collapsed;
         ControlsScroll.Visibility = tab == MicroHudTab.Controls ? Visibility.Visible : Visibility.Collapsed;
+        HudSessionsToggleButton.Visibility = isChat ? Visibility.Visible : Visibility.Collapsed;
+        NewChatHudButton.Visibility = isChat ? Visibility.Visible : Visibility.Collapsed;
+        if (!isChat)
+        {
+            HudSessionsDrawer.Visibility = Visibility.Collapsed;
+        }
     }
 
     private static void HighlightTabButton(System.Windows.Controls.Button btn, bool active)

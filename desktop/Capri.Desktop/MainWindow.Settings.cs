@@ -62,21 +62,52 @@ public partial class MainWindow
         }
     }
 
+    private void OnSettingsFieldDirty(object sender, RoutedEventArgs e)
+    {
+        if (_applyingSettingsUi || _loadingSettings || _savingSettings || !IsLoaded) return;
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+    }
+
+    private void OnToggleResetZoneClick(object sender, RoutedEventArgs e)
+    {
+        bool open = ResetZoneGrid.Visibility != Visibility.Visible;
+        ResetZoneGrid.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ResetZoneChevron.Text = open ? "▾" : "▸";
+    }
+
+    private void ApplySecretBadgesFromConfig(JsonElement result)
+    {
+        static bool ReadBool(JsonElement obj, string key) =>
+            obj.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.True;
+
+        if (result.TryGetProperty("secrets_configured", out var sec) && sec.ValueKind == JsonValueKind.Object)
+        {
+            LlmKeySetBadge.Visibility = ReadBool(sec, "llm") ? Visibility.Visible : Visibility.Collapsed;
+            GroqKeySetBadge.Visibility = ReadBool(sec, "groq") ? Visibility.Visible : Visibility.Collapsed;
+            FishKeySetBadge.Visibility = ReadBool(sec, "fish") ? Visibility.Visible : Visibility.Collapsed;
+            ElevenKeySetBadge.Visibility = ReadBool(sec, "elevenlabs") ? Visibility.Visible : Visibility.Collapsed;
+            GeminiKeySetBadge.Visibility = ReadBool(sec, "gemini") ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
     private void OnLlmTempSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_applyingSettingsUi || LlmTempBox is null) return;
         LlmTempBox.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
     }
 
     private void OnLlmMaxTokensSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_applyingSettingsUi || LlmMaxTokensBox is null) return;
         LlmMaxTokensBox.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture);
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
     }
 
     private void OnLlmProviderSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_applyingSettingsUi || !IsLoaded) return;
+        SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
         var provider = ReadComboValue(LlmProviderCombo, string.Empty);
         if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, "custom", StringComparison.OrdinalIgnoreCase))
         {
@@ -122,6 +153,7 @@ public partial class MainWindow
             {
                 _continuousVoiceActive = cvaP.GetBoolean();
             }
+            ApplySecretBadgesFromConfig(cfgResp.Result);
 
             bool firstRunFallbackKeepEn = false;
             if (_autoDetectFirstRunEnglish && !_firstRunLangChecked)

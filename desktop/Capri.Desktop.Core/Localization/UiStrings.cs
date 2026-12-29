@@ -502,6 +502,7 @@ public static class UiStrings
         ["Settings.StatusLoadError"] = ("Ошибка загрузки настроек: {0}", "Failed to load settings: {0}"),
         ["Settings.StatusSaving"] = ("Сохраняю...", "Saving..."),
         ["Settings.StatusSaved"] = ("Настройки сохранены и применены.", "Settings saved and applied."),
+        ["Settings.StatusUnsaved"] = ("Есть несохранённые изменения.", "You have unsaved changes."),
         ["Settings.StatusSaveError"] = ("Ошибка сохранения: {0}", "Failed to save settings: {0}"),
 
         // Quick Ask & Speech Island
