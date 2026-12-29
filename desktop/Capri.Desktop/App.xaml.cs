@@ -138,8 +138,9 @@ public partial class App : System.Windows.Application
         _avatarMenuWindow.GameModeToggled += SetManualGameMode;
         _avatarMenuWindow.QuitClicked += () => _ = QuitHostAsync();
 
-        _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Chat);
+        _quickAskWindow.OpenCyberdeckRequested += () => ShowMainWindow(CyberdeckSection.Hub);
         _quickAskWindow.OpenDeckSectionRequested += section => ShowMainWindow(section);
+        _quickAskWindow.NewChatRequested += () => _mainWindow.StartNewSessionFromHudAsync();
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
         _quickAskWindow.VoiceCaptureRequested += onState => _mainWindow.CaptureVoiceWithStatusAsync(onState);

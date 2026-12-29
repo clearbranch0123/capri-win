@@ -81,6 +81,14 @@ public class ChamferedBorder : Decorator
         DependencyProperty.Register(nameof(TailOffsetRatio), typeof(double), typeof(ChamferedBorder),
             new FrameworkPropertyMetadata(0.42, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty IsMainframeShellProperty =
+        DependencyProperty.Register(nameof(IsMainframeShell), typeof(bool), typeof(ChamferedBorder),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    public static readonly DependencyProperty LeftSpineBrushProperty =
+        DependencyProperty.Register(nameof(LeftSpineBrush), typeof(System.Windows.Media.Brush), typeof(ChamferedBorder),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public System.Windows.Media.Brush? Background
     {
         get => (System.Windows.Media.Brush?)GetValue(BackgroundProperty);
@@ -169,6 +177,18 @@ public class ChamferedBorder : Decorator
     {
         get => (double)GetValue(TailOffsetRatioProperty);
         set => SetValue(TailOffsetRatioProperty, value);
+    }
+
+    public bool IsMainframeShell
+    {
+        get => (bool)GetValue(IsMainframeShellProperty);
+        set => SetValue(IsMainframeShellProperty, value);
+    }
+
+    public System.Windows.Media.Brush? LeftSpineBrush
+    {
+        get => (System.Windows.Media.Brush?)GetValue(LeftSpineBrushProperty);
+        set => SetValue(LeftSpineBrushProperty, value);
     }
 
     private Thickness GetTailReserve()
@@ -264,6 +284,47 @@ public class ChamferedBorder : Decorator
         var geom = new StreamGeometry();
         using (var ctx = geom.Open())
         {
+            if (IsMainframeShell && w > 220.0 && h > 140.0)
+            {
+                double notchSpan = Math.Min(164.0, w * 0.28);
+                double notchDrop = Math.Min(12.0, h * 0.03);
+                double sideRatioMf = double.IsFinite(TailOffsetRatio) ? Math.Clamp(TailOffsetRatio, 0.18, 0.82) : 0.56;
+
+                ctx.BeginFigure(new System.Windows.Point(left + tl, top), true, true);
+                ctx.LineTo(new System.Windows.Point(right - notchSpan, top), true, true);
+                ctx.LineTo(new System.Windows.Point(right - notchSpan + notchDrop, top + notchDrop), true, true);
+                ctx.LineTo(new System.Windows.Point(right - tr, top + notchDrop), true, true);
+                if (tr > 0) ctx.LineTo(new System.Windows.Point(right, top + notchDrop + tr), true, true);
+
+                if (includeTail && TailSide == HudTailSide.Right && h > 64.0 && t > 1.0)
+                {
+                    double cy = top + Math.Clamp(h * sideRatioMf, 32.0, h - 32.0);
+                    ctx.LineTo(new System.Windows.Point(right, cy - t * 0.78), true, true);
+                    ctx.LineTo(new System.Windows.Point(right + t, cy), true, true);
+                    ctx.LineTo(new System.Windows.Point(right, cy + t * 0.78), true, true);
+                }
+
+                ctx.LineTo(new System.Windows.Point(right, bottom - br), true, true);
+                if (br > 0) ctx.LineTo(new System.Windows.Point(right - br, bottom), true, true);
+
+                ctx.LineTo(new System.Windows.Point(left + notchSpan, bottom), true, true);
+                ctx.LineTo(new System.Windows.Point(left + notchSpan - notchDrop, bottom - notchDrop), true, true);
+                ctx.LineTo(new System.Windows.Point(left + bl, bottom - notchDrop), true, true);
+                if (bl > 0) ctx.LineTo(new System.Windows.Point(left, bottom - notchDrop - bl), true, true);
+
+                if (includeTail && TailSide == HudTailSide.Left && h > 64.0 && t > 1.0)
+                {
+                    double cy = top + Math.Clamp(h * sideRatioMf, 32.0, h - 32.0);
+                    ctx.LineTo(new System.Windows.Point(left, cy + t * 0.78), true, true);
+                    ctx.LineTo(new System.Windows.Point(left - t, cy), true, true);
+                    ctx.LineTo(new System.Windows.Point(left, cy - t * 0.78), true, true);
+                }
+
+                ctx.LineTo(new System.Windows.Point(left, top + tl), true, true);
+                geom.Freeze();
+                return geom;
+            }
+
             // Start at top-left chamfer end
             ctx.BeginFigure(new System.Windows.Point(left + tl, top), true, true);
 
@@ -378,5 +439,27 @@ public class ChamferedBorder : Decorator
         }
 
         dc.DrawGeometry(Background, pen, mainGeom);
+
+        // 3. Optional crimson left tech spine (Mainframe / HUD v2 signature rail)
+        if (LeftSpineBrush is not null && bodyRect.Height > 60.0)
+        {
+            double spineW = 3.5;
+            double sx = bodyRect.Left - 5.5;
+            double topY = bodyRect.Top + 14.0;
+            double botY = bodyRect.Bottom - (IsMainframeShell ? 24.0 : 14.0);
+            if (botY > topY + 20.0 && sx >= 0.0)
+            {
+                var spine = new StreamGeometry();
+                using (var sctx = spine.Open())
+                {
+                    sctx.BeginFigure(new System.Windows.Point(sx, topY + 10.0), true, true);
+                    sctx.LineTo(new System.Windows.Point(sx + spineW, topY), true, true);
+                    sctx.LineTo(new System.Windows.Point(sx + spineW, botY - 10.0), true, true);
+                    sctx.LineTo(new System.Windows.Point(sx, botY), true, true);
+                }
+                spine.Freeze();
+                dc.DrawGeometry(LeftSpineBrush, null, spine);
+            }
+        }
     }
 }

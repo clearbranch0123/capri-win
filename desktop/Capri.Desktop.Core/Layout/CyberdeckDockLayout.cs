@@ -26,8 +26,8 @@ public readonly record struct CyberdeckDockResult(
 /// </summary>
 public static class CyberdeckDockLayout
 {
-    public const double DefaultDockedWidth = 960.0;
-    public const double DefaultDockedHeight = 640.0;
+    public const double DefaultDockedWidth = 580.0;
+    public const double DefaultDockedHeight = 720.0;
 
     public static CyberdeckDockResult Compute(
         AvatarBoundsSnapshot bounds,

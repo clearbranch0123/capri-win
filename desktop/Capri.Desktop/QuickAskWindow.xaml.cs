@@ -37,6 +37,7 @@ public partial class QuickAskWindow : Window
     public event Func<Action<string>?, Task<string?>>? VoiceCaptureRequested;
     public event Action? VoiceStopRequested;
     public event Action? AvatarNudgeRequested;
+    public event Func<Task>? NewChatRequested;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -1157,6 +1158,40 @@ public partial class QuickAskWindow : Window
             MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
             SetHudStatus(busy: false);
             UpdateChatSurfaceVisibility();
+        }
+    }
+
+    private void OnHudAttachFileClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = UiStrings.T("Chat.AttachDialogTitle"),
+            Multiselect = true,
+            Filter = "Supported files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.pdf;*.docx;*.xlsx;*.txt;*.md;*.json;*.py;*.cs;*.rs;*.log|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            foreach (var f in dlg.FileNames)
+            {
+                AttachFile(f);
+            }
+            QueryBox.Focus();
+        }
+    }
+
+    private async void OnHudNewChatClick(object sender, RoutedEventArgs e)
+    {
+        if (NewChatRequested is null) return;
+        try
+        {
+            await NewChatRequested.Invoke().ConfigureAwait(true);
+            SelectTab(MicroHudTab.Chat);
+            QueryBox.Focus();
+            ShowInlinePanelFeedback(UiStrings.T("Chat.NewSessionTitle"), isError: false, durationMs: 2200);
+        }
+        catch (Exception ex)
+        {
+            ShowInlinePanelFeedback(ex.Message, isError: true, durationMs: 4000);
         }
     }
 

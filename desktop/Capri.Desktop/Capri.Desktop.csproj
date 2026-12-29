@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Content Include="..\..\capri\assets\capri.ico" CopyToOutputDirectory="PreserveNewest" Link="capri.ico" />
+    <Resource Include="Assets\capri_portrait.png" />
   </ItemGroup>
 
   <ItemGroup>

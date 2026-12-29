@@ -856,5 +856,278 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- ══════════════════════════════════════════════════════════════════ -->
+        <!-- v0.8.0 STITCH TERMINAL & HUD v2 DESIGN SYSTEM                     -->
+        <!-- ══════════════════════════════════════════════════════════════════ -->
+        <SolidColorBrush x:Key="CapriPrimaryBrush" Color="#D80F4C" />
+        <SolidColorBrush x:Key="CapriPrimaryContainerBrush" Color="#6E0B2D" />
+        <SolidColorBrush x:Key="CapriSecondaryBrush" Color="#00E5FF" />
+        <SolidColorBrush x:Key="CapriSecondaryContainerBrush" Color="#093042" />
+        <SolidColorBrush x:Key="CapriSuccessBrush" Color="#00F59B" />
+        <SolidColorBrush x:Key="CapriSuccessContainerBrush" Color="#063623" />
+        <SolidColorBrush x:Key="CapriShellBrush" Color="#F00F0A1C" />
+        <SolidColorBrush x:Key="CapriSurfaceLowBrush" Color="#18122E" />
+        <SolidColorBrush x:Key="CapriSurfaceBrush" Color="#1E1738" />
+        <SolidColorBrush x:Key="CapriSurfaceHighBrush" Color="#261D45" />
+        <SolidColorBrush x:Key="CapriOutlineBrush" Color="#4A3B78" />
+        <SolidColorBrush x:Key="CapriOutlineVariantBrush" Color="#2E2450" />
+        <SolidColorBrush x:Key="CapriTextPrimaryBrush" Color="#F4F2FC" />
+        <SolidColorBrush x:Key="CapriTextMutedBrush" Color="#ABA2CC" />
+        <SolidColorBrush x:Key="CapriTextDimBrush" Color="#7B719E" />
+
+        <LinearGradientBrush x:Key="CapriMainframeBorderBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#C7D80F4C" Offset="0.0" />
+            <GradientStop Color="#D94A3B78" Offset="0.45" />
+            <GradientStop Color="#E600E5FF" Offset="1.0" />
+        </LinearGradientBrush>
+
+        <DrawingBrush x:Key="CapriTerminalGridBrush" TileMode="Tile" Viewport="0,0,22,22" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#1A4A3B78" Thickness="1" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup>
+                            <LineGeometry StartPoint="0,0" EndPoint="22,0" />
+                            <LineGeometry StartPoint="0,0" EndPoint="0,22" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+
+        <!-- Terminal surface card -->
+        <Style x:Key="CapriTerminalCard" TargetType="Border">
+            <Setter Property="Background" Value="#CC18122E" />
+            <Setter Property="BorderBrush" Value="#2E2450" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+
+        <!-- Top navigation tab with cyan bottom bar when Tag="active" -->
+        <Style x:Key="CapriTerminalTabButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#ABA2CC" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Consolas, Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border x:Name="ActiveLine" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,-6"
+                                        Background="#00E5FF" Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="active">
+                                <Setter Property="Foreground" Value="#00E5FF" />
+                                <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F4F2FC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sub-tab button (HOST / LLM CORE / VOICE / VISION & CONTROLS / CAPABILITIES) -->
+        <Style x:Key="CapriSubTabButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#ABA2CC" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Consolas, Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="active">
+                                <Setter Property="Foreground" Value="#00E5FF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#093042" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#5500E5FF" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F4F2FC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Cyan primary APPLY button -->
+        <Style x:Key="CapriCyanPrimaryButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#04151A" />
+            <Setter Property="Background" Value="#00E5FF" />
+            <Setter Property="FontFamily" Value="Consolas, Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#4DF0FF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#00C4DC" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Crimson primary action button (+ ADD / SEND / Run Doctor) -->
+        <Style x:Key="CapriCrimsonActionButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="#D80F4C" />
+            <Setter Property="FontFamily" Value="Consolas, Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EE1D5C" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B00B3D" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Toggle Pill CheckBox (renders as sleek ● ON / ● OFF row pill matching Stitch Terminal) -->
+        <Style x:Key="CapriTogglePillCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#F4F2FC" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="RowBd" Background="#16112B" BorderBrush="#2E2450" BorderThickness="1" CornerRadius="5" Padding="10,7">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Border x:Name="PillBd" Grid.Column="1" Background="#1E1738" BorderBrush="#3C2F66" BorderThickness="1"
+                                        CornerRadius="10" Padding="8,2" VerticalAlignment="Center" MinWidth="48">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <Ellipse x:Name="PillDot" Width="6" Height="6" Fill="#7B719E" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="PillTxt" Text="OFF" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#7B719E" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="PillBd" Property="Background" Value="#063623" />
+                                <Setter TargetName="PillBd" Property="BorderBrush" Value="#5500F59B" />
+                                <Setter TargetName="PillDot" Property="Fill" Value="#00F59B" />
+                                <Setter TargetName="PillTxt" Property="Text" Value="ON" />
+                                <Setter TargetName="PillTxt" Property="Foreground" Value="#00F59B" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBd" Property="BorderBrush" Value="#4A3B78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact Cyan Slider for Temperature / Max Tokens -->
+        <Style x:Key="CapriTerminalSlider" TargetType="Slider">
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#00E5FF" />
+            <Setter Property="Background" Value="#261D45" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center">
+                            <Border Height="4" CornerRadius="2" Background="#261D45" />
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2,0,0,2" Background="#00E5FF" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" Background="Transparent" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="12" Height="12">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="#00E5FF" Stroke="#04151A" StrokeThickness="1.5" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

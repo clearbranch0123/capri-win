@@ -47,7 +47,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ReminderItemView> _hubReminders = new();
 
     private SharedSettingsSnapshot _settingsSnap = new();
-    private CyberdeckSection _activeSection = CyberdeckSection.Chat;
+    private CyberdeckSection _activeSection = CyberdeckSection.Hub;
     private string? _activeSessionId;
     private string? _activeRequestId;
     private string? _latestTurnId;
@@ -201,8 +201,8 @@ public partial class MainWindow : Window
             }
 
             var wa = SystemParameters.WorkArea;
-            Width = Math.Min(CyberdeckDockLayout.DefaultDockedWidth, Math.Max(720.0, wa.Width - 32.0));
-            Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(480.0, wa.Height - 32.0));
+            Width = Math.Min(CyberdeckDockLayout.DefaultDockedWidth, Math.Max(460.0, wa.Width - 32.0));
+            Height = Math.Min(CyberdeckDockLayout.DefaultDockedHeight, Math.Max(520.0, wa.Height - 32.0));
             Left = Math.Max(wa.Left + 16.0, wa.Right - Width - 24.0);
             Top = Math.Max(wa.Top + 16.0, wa.Bottom - Height - 24.0);
             DeckHull.TailSide = Controls.HudTailSide.Right;
@@ -368,9 +368,14 @@ public partial class MainWindow : Window
 
     public void SelectSection(CyberdeckSection section, bool reloadIfSettings = true)
     {
+        // v0.8.0 Terminal architecture: Chat lives exclusively in Micro-HUD; Cyberdeck is the 4-tab Terminal.
+        if (section == CyberdeckSection.Chat)
+        {
+            section = CyberdeckSection.Hub;
+        }
         bool changed = _activeSection != section;
         _activeSection = section;
-        ChatSectionView.Visibility = section == CyberdeckSection.Chat ? Visibility.Visible : Visibility.Collapsed;
+        ChatSectionView.Visibility = Visibility.Collapsed;
         TasksSectionView.Visibility = section == CyberdeckSection.Tasks ? Visibility.Visible : Visibility.Collapsed;
         HubSectionView.Visibility = section == CyberdeckSection.Hub ? Visibility.Visible : Visibility.Collapsed;
         MemorySectionView.Visibility = section == CyberdeckSection.Memory ? Visibility.Visible : Visibility.Collapsed;
@@ -380,7 +385,6 @@ public partial class MainWindow : Window
         {
             UIElement activeView = section switch
             {
-                CyberdeckSection.Chat => ChatSectionView,
                 CyberdeckSection.Tasks => TasksSectionView,
                 CyberdeckSection.Hub => HubSectionView,
                 CyberdeckSection.Memory => MemorySectionView,
@@ -389,11 +393,21 @@ public partial class MainWindow : Window
             AnimateSectionEntrance(activeView);
         }
 
-        HighlightNavButton(NavChatBtn, section == CyberdeckSection.Chat);
+        HighlightNavButton(NavChatBtn, false);
         HighlightNavButton(NavTasksBtn, section == CyberdeckSection.Tasks);
         HighlightNavButton(NavHubBtn, section == CyberdeckSection.Hub);
         HighlightNavButton(NavMemoryBtn, section == CyberdeckSection.Memory);
         HighlightNavButton(NavSettingsBtn, section == CyberdeckSection.Settings);
+        if (TermFooterRightText is not null)
+        {
+            TermFooterRightText.Text = section switch
+            {
+                CyberdeckSection.Tasks => "Tasks",
+                CyberdeckSection.Hub => "Controls",
+                CyberdeckSection.Memory => "Memory",
+                _ => "Settings",
+            };
+        }
 
         if (reloadIfSettings && section == CyberdeckSection.Settings && _brain.IsConnected)
         {
@@ -458,9 +472,6 @@ public partial class MainWindow : Window
     private static void HighlightNavButton(System.Windows.Controls.Button btn, bool active)
     {
         btn.Tag = active ? "active" : null;
-        btn.Background = active ? NavActiveBg : System.Windows.Media.Brushes.Transparent;
-        btn.BorderBrush = active ? NavActiveBorder : System.Windows.Media.Brushes.Transparent;
-        btn.Foreground = active ? System.Windows.Media.Brushes.White : NavIdleFg;
     }
 
     private static void HighlightChip(System.Windows.Controls.Button btn, bool active)

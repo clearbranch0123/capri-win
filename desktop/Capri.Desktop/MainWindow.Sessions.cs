@@ -329,4 +329,20 @@ public partial class MainWindow
         InputBox.Text = prompt;
         _ = SendCurrentInputAsync();
     }
+
+    public async Task StartNewSessionFromHudAsync()
+    {
+        if (!_brain.IsConnected) return;
+        var resp = await _brain.CreateSessionAsync(UiStrings.T("Chat.NewSessionTitle")).ConfigureAwait(true);
+        if (resp.Result.TryGetProperty("session", out var sObj) &&
+            sObj.TryGetProperty("id", out var idP))
+        {
+            _activeSessionId = idP.GetString();
+            _messages.Clear();
+            _latestTurnId = null;
+            _latestTurnText = string.Empty;
+            EmitActiveChatPreview();
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+    }
 }

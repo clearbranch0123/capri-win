@@ -4,8 +4,8 @@
         xmlns:local="clr-namespace:Capri.Desktop"
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.Cyberdeck}"
-        Width="960" Height="640"
-        MinWidth="320" MinHeight="320"
+        Width="580" Height="720"
+        MinWidth="460" MinHeight="520"
         WindowStyle="None"
         AllowsTransparency="True"
         ResizeMode="NoResize"
@@ -140,82 +140,67 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="6">
+    <Grid Margin="10,6,6,6">
         <controls:ChamferedBorder x:Name="DeckHull"
-                                  TopLeftCut="12"
-                                  TopRightCut="16"
-                                  BottomRightCut="6"
-                                  BottomLeftCut="16"
-                                  BorderThickness="1.1"
-                                  BorderBrush="#487B68E8"
-                                  OffsetDepth="3.5"
+                                  IsMainframeShell="True"
+                                  LeftSpineBrush="#D80F4C"
+                                  TopLeftCut="20"
+                                  TopRightCut="18"
+                                  BottomRightCut="20"
+                                  BottomLeftCut="18"
+                                  BorderThickness="1.8"
+                                  BorderBrush="{StaticResource CapriMainframeBorderBrush}"
+                                  OffsetDepth="0"
                                   TailSide="Right"
                                   TailSize="11"
-                                  TailOffsetRatio="0.66"
-                                  Background="#FA0F111C">
+                                  TailOffsetRatio="0.56"
+                                  Background="{StaticResource CapriShellBrush}">
             <controls:ChamferedBorder.RenderTransform>
                 <TranslateTransform x:Name="DeckSlideTransform" Y="0" />
             </controls:ChamferedBorder.RenderTransform>
-            <controls:ChamferedBorder.OffsetBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#667B68E8" Offset="0" />
-                    <GradientStop Color="#88D9466E" Offset="1" />
-                </LinearGradientBrush>
-            </controls:ChamferedBorder.OffsetBrush>
 
-            <Grid x:Name="RootShellGrid" Background="#0F111C">
+            <Grid x:Name="RootShellGrid" Background="{StaticResource CapriTerminalGridBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="1.5" />
             <RowDefinition Height="44" />
+            <RowDefinition Height="34" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="30" />
         </Grid.RowDefinitions>
 
-        <!-- Subtle Ambient Atmospheric Glow + Tactical HUD Dot Grid -->
-        <Grid Grid.RowSpan="3" IsHitTestVisible="False">
-            <Rectangle Opacity="0.55">
-                <Rectangle.Fill>
-                    <DrawingBrush TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute">
-                        <DrawingBrush.Drawing>
-                            <GeometryDrawing Brush="#127B68E8">
-                                <GeometryDrawing.Geometry>
-                                    <RectangleGeometry Rect="0,0,1.3,1.3" />
-                                </GeometryDrawing.Geometry>
-                            </GeometryDrawing>
-                        </DrawingBrush.Drawing>
-                    </DrawingBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-            <Ellipse Width="520" Height="520" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-200,-160,0" Opacity="0.06">
-                <Ellipse.Fill>
-                    <RadialGradientBrush>
-                        <GradientStop Color="#4ADEB0" Offset="0" />
-                        <GradientStop Color="#004ADEB0" Offset="1" />
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <Ellipse Width="560" Height="560" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-180,0,0,-220" Opacity="0.07">
-                <Ellipse.Fill>
-                    <RadialGradientBrush>
-                        <GradientStop Color="#D9466E" Offset="0" />
-                        <GradientStop Color="#00D9466E" Offset="1" />
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-        </Grid>
+        <!-- Hidden compatibility anchors for legacy code-behind references (Chat lives in Micro-HUD) -->
+        <StackPanel Visibility="Collapsed">
+            <Button x:Name="NavChatBtn" Click="OnNavChatClick" />
+            <Button x:Name="HeaderWakeToggleBtn" Click="OnHeaderWakeToggleClick" />
+            <controls:ChamferedBorder x:Name="MicIndicatorPill">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="MicIndicatorDot" Width="6" Height="6" />
+                    <TextBlock x:Name="MicIndicatorText" Text="MIC" />
+                </StackPanel>
+            </controls:ChamferedBorder>
+            <ComboBox x:Name="LayerCombo" SelectedIndex="0" SelectionChanged="OnLayerChanged">
+                <ComboBoxItem Content="topmost" />
+                <ComboBoxItem Content="normal" />
+                <ComboBoxItem Content="desktop" />
+            </ComboBox>
+            <controls:ChamferedBorder x:Name="BrainStatusPill">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="BrainStatusDot" Width="6" Height="6" />
+                    <TextBlock x:Name="BrainStatusText" Text="AI" />
+                </StackPanel>
+            </controls:ChamferedBorder>
+            <controls:ChamferedBorder x:Name="AvatarStatusPill">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="AvatarStatusDot" Width="6" Height="6" />
+                    <TextBlock x:Name="AvatarStatusText" Text="AV" />
+                </StackPanel>
+            </controls:ChamferedBorder>
+            <controls:ChamferedBorder x:Name="ModelBadgePill" />
+            <controls:ChamferedBorder x:Name="PolicyBadgePill" />
+        </StackPanel>
 
-        <!-- Top Subtle Accent Hairline -->
-        <Border Grid.Row="0" Opacity="0.72">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#D9466E" Offset="0" />
-                    <GradientStop Color="#7B68E8" Offset="0.52" />
-                    <GradientStop Color="#4ADEB0" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
-        </Border>
-
-        <!-- Integrated Tethered HUD Header (Moves With Capri) -->
-        <Border Grid.Row="1" Background="#E6121422" BorderBrush="#252A40" BorderThickness="0,0,0,1" Padding="14,0,8,0">
+        <!-- Row 0: Stitch Terminal Header -->
+        <Border Grid.Row="0" Background="#CC130E24" BorderBrush="#2E2450" BorderThickness="0,0,0,1" Padding="16,4,14,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -223,204 +208,112 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Brand + Live Pills -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <controls:ChamferedBorder Width="26" Height="26" TopLeftCut="5" TopRightCut="0" BottomRightCut="5" BottomLeftCut="0" OffsetDepth="1.5" OffsetBrush="#88D9466E" Margin="0,0,10,0" BorderThickness="1.1" BorderBrush="#88D9466E">
-                        <controls:ChamferedBorder.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#40D9466E" Offset="0" />
-                                <GradientStop Color="#267B68E8" Offset="1" />
-                            </LinearGradientBrush>
-                        </controls:ChamferedBorder.Background>
-                        <TextBlock Text="C" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="12.5" FontWeight="Bold" Foreground="#F1F5F9" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </controls:ChamferedBorder>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="CAPRI"
-                                   FontFamily="Segoe UI Variable Display, Segoe UI"
-                                   FontSize="12.5"
-                                   FontWeight="Bold"
-                                   Foreground="#E6EAF2"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Text="//"
-                                   FontFamily="Cascadia Mono, Consolas"
-                                   FontSize="12"
-                                   FontWeight="Bold"
-                                   Foreground="#D9466E"
-                                   Margin="6,0,6,0"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Text="CYBERDECK"
-                                   FontFamily="Cascadia Mono, Consolas"
-                                   FontSize="11.5"
-                                   FontWeight="Bold"
-                                   Foreground="#9AA6D8"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                    <Border Width="24" Height="24" CornerRadius="4" Background="#D80F4C" Margin="0,0,9,0">
+                        <TextBlock Text="C" FontFamily="Consolas, Segoe UI" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="CAPRI" FontFamily="Consolas, Segoe UI Variable Display, Segoe UI" FontSize="13.5" FontWeight="Bold" Foreground="#F4F2FC" VerticalAlignment="Center" />
+                </StackPanel>
 
-                    <controls:ChamferedBorder x:Name="ModelBadgePill" Background="#141628" BorderBrush="#2E3356" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Height="24" Padding="9,0" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ModelBadgeText" Text="LLM" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#CBD5E1" VerticalAlignment="Center" />
-                    </controls:ChamferedBorder>
-                    <controls:ChamferedBorder x:Name="PolicyBadgePill" Background="#22171A" BorderBrush="#66F59E0B" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Height="24" Padding="8,0" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="{DynamicResource Str.Header.PolicyTip}">
-                        <TextBlock x:Name="PolicyBadgeText" Text="ASK" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#FBBF24" FontWeight="Bold" VerticalAlignment="Center" />
-                    </controls:ChamferedBorder>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="HeaderTtsToggleBtn"
-                            Content="TTS"
+                            Content="● TTS"
                             Height="24"
-                            Padding="9,0"
-                            Margin="6,0,0,0"
+                            Padding="10,0"
+                            Margin="0,0,6,0"
                             FontSize="10.5"
                             Style="{StaticResource CapriGhostButton}"
                             ToolTip="{DynamicResource Str.Header.TtsTip}"
                             Click="OnHeaderTtsToggleClick" />
-                    <Button x:Name="HeaderWakeToggleBtn"
-                            Content="WAKE"
-                            Height="24"
-                            Padding="9,0"
-                            Margin="6,0,0,0"
-                            FontSize="10.5"
-                            Style="{StaticResource CapriGhostButton}"
-                            ToolTip="{DynamicResource Str.Header.WakeTip}"
-                            Click="OnHeaderWakeToggleClick" />
-                    <controls:ChamferedBorder x:Name="MicIndicatorPill"
-                                              Visibility="Collapsed"
-                                              Background="#141628"
-                                              BorderBrush="#448B5CF6"
-                                              BorderThickness="1"
-                                              TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0"
-                                              Padding="8,2"
-                                              Margin="6,0,0,0"
-                                              VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse x:Name="MicIndicatorDot" Width="6" Height="6" Fill="#4ADEB0" Margin="0,0,5,0" />
-                            <TextBlock x:Name="MicIndicatorText" Text="MIC" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
-                        </StackPanel>
-                    </controls:ChamferedBorder>
-                </StackPanel>
-
-                <!-- Right Controls + Custom Window Buttons -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource Str.Header.LayerLabel}" Foreground="#64748B" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox x:Name="LayerCombo"
-                              Width="92" Height="26"
-                              Margin="0,0,10,0"
-                              SelectedIndex="0"
-                              SelectionChanged="OnLayerChanged">
-                        <ComboBoxItem Content="topmost" />
-                        <ComboBoxItem Content="normal" />
-                        <ComboBoxItem Content="desktop" />
-                    </ComboBox>
-
-                    <Border Width="1" Height="16" Background="#222C42" Margin="0,0,8,0" />
-
                     <Button x:Name="CollapseToMicroBtn"
                             Height="24"
-                            Padding="8,0"
+                            Padding="10,0"
                             Margin="0,0,6,0"
                             FontSize="10.5"
+                            Foreground="#00E5FF"
+                            Background="#093042"
+                            BorderBrush="#5500E5FF"
                             Style="{StaticResource CapriGhostButton}"
                             ToolTip="{DynamicResource Str.Header.MicroTip}"
                             Click="OnCollapseToMicroHudClick">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Width="10" Height="10" Stretch="Uniform" Margin="0,0,5,0"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"
-                                  Data="M 1 9 L 4.5 5.5 M 4.5 5.5 H 1.5 M 4.5 5.5 V 8.5 M 9 1 L 5.5 4.5 M 5.5 4.5 H 8.5 M 5.5 4.5 V 1.5" />
-                            <TextBlock Text="{DynamicResource Str.Header.MicroBtn}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="HUD" FontFamily="Consolas" FontWeight="Bold" VerticalAlignment="Center" />
                     </Button>
-                    <Button Style="{StaticResource CaptionCloseBtn}" Click="OnCloseWindowClick" ToolTip="{DynamicResource Str.Header.CloseTip}">
-                        <Path Data="M 0 0 L 9 9 M 9 0 L 0 9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" />
+                    <Button Style="{StaticResource CaptionCloseBtn}" Width="26" Height="24" Click="OnCloseWindowClick" ToolTip="{DynamicResource Str.Header.CloseTip}">
+                        <Path Data="M 0 0 L 8 8 M 8 0 L 0 8" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" />
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Unified Shell: Left Nav Rail + Active Workspace -->
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="74" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <!-- Row 1: Top 4-Tab Terminal Navigation (TASKS · HUB · MEMORY · SETTINGS) -->
+        <Border Grid.Row="1" Background="#AA130E24" BorderBrush="#2E2450" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button x:Name="NavTasksBtn" Style="{StaticResource CapriTerminalTabButton}" Click="OnNavTasksClick" ToolTip="{DynamicResource Str.Nav.TasksTip}" Margin="2,0">
+                    <TextBlock Text="{DynamicResource Str.Nav.Tasks}" />
+                </Button>
+                <Button x:Name="NavHubBtn" Style="{StaticResource CapriTerminalTabButton}" Tag="active" Click="OnNavHubClick" ToolTip="{DynamicResource Str.Nav.HubTip}" Margin="2,0">
+                    <TextBlock Text="{DynamicResource Str.Nav.Hub}" />
+                </Button>
+                <Button x:Name="NavMemoryBtn" Style="{StaticResource CapriTerminalTabButton}" Click="OnNavMemoryClick" ToolTip="{DynamicResource Str.Nav.MemoryTip}" Margin="2,0">
+                    <TextBlock Text="{DynamicResource Str.Nav.Memory}" />
+                </Button>
+                <Button x:Name="NavSettingsBtn" Style="{StaticResource CapriTerminalTabButton}" Click="OnNavSettingsClick" ToolTip="{DynamicResource Str.Nav.SettingsTip}" Margin="2,0">
+                    <TextBlock Text="{DynamicResource Str.Nav.Settings}" />
+                </Button>
+            </StackPanel>
+        </Border>
 
-            <!-- Left Navigation Rail -->
-            <Border Grid.Column="0" Background="#E0111320" BorderBrush="#252A40" BorderThickness="0,0,1,0" Padding="7,12,7,12">
-                <DockPanel>
-                    <!-- Status Dots at Bottom of Rail -->
-                    <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,12,0,0">
-                        <controls:ChamferedBorder x:Name="BrainStatusPill" Background="#121424" BorderBrush="#2A2E4D" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Padding="7,4" Margin="0,0,0,6" ToolTip="{DynamicResource Str.Header.BrainStarting}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Ellipse x:Name="BrainStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="BrainStatusText" Text="AI" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
-                            </StackPanel>
-                        </controls:ChamferedBorder>
-                        <controls:ChamferedBorder x:Name="AvatarStatusPill" Background="#121424" BorderBrush="#2A2E4D" BorderThickness="1" TopLeftCut="4" TopRightCut="0" BottomRightCut="4" BottomLeftCut="0" Padding="7,4" ToolTip="{DynamicResource Str.Header.AvatarStarting}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Ellipse x:Name="AvatarStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="AvatarStatusText" Text="AV" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
-                            </StackPanel>
-                        </controls:ChamferedBorder>
-                    </StackPanel>
+        <!-- Row 2: Persistent Capri Identity & Telemetry Header Card -->
+        <Border Grid.Row="2" Style="{StaticResource CapriTerminalCard}" Margin="16,10,16,4" Padding="10,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="46" Height="46" CornerRadius="5" BorderBrush="#AA00E5FF" BorderThickness="1" Margin="0,0,12,0" ClipToBounds="True" Background="#140F28">
+                    <Image Source="pack://application:,,,/Assets/capri_portrait.png" Stretch="UniformToFill" />
+                </Border>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="#00F59B" Margin="0,0,5,0" />
+                            <TextBlock Text="ONLINE" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Foreground="#00F59B" />
+                        </StackPanel>
+                        <TextBlock Text="CAPRI" FontFamily="Consolas, Segoe UI" FontSize="12.5" FontWeight="Bold" Foreground="#F4F2FC" />
+                    </DockPanel>
+                    <UniformGrid Grid.Row="1" Columns="4">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Text="BRAIN" FontFamily="Consolas" FontSize="9" Foreground="#7B719E" />
+                            <TextBlock x:Name="ModelBadgeText" Text="LLM" FontFamily="Consolas" FontSize="10.5" Foreground="#F4F2FC" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Text="VOICE" FontFamily="Consolas" FontSize="9" Foreground="#7B719E" />
+                            <TextBlock x:Name="SidebarVoiceText" Text="TTS · STT" FontFamily="Consolas" FontSize="10.5" Foreground="#A5F3FC" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Text="MODE" FontFamily="Consolas" FontSize="9" Foreground="#7B719E" />
+                            <TextBlock x:Name="SidebarModeText" Text="NORMAL" FontFamily="Consolas" FontSize="10.5" Foreground="#00F59B" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="POLICY" FontFamily="Consolas" FontSize="9" Foreground="#7B719E" />
+                            <TextBlock x:Name="PolicyBadgeText" Text="ASK" FontFamily="Consolas" FontSize="10.5" FontWeight="Bold" Foreground="#F5A623" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </UniformGrid>
+                </Grid>
+            </Grid>
+        </Border>
 
-                    <!-- Main Section Navigation -->
-                    <StackPanel VerticalAlignment="Top">
-                        <Button x:Name="NavChatBtn" Style="{StaticResource CapriNavButton}" Click="OnNavChatClick" ToolTip="{DynamicResource Str.Nav.ChatTip}">
-                            <StackPanel HorizontalAlignment="Center">
-                                <Path Data="M 2 3 H 18 V 14 H 9 L 4 18 V 14 H 2 Z"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.6" StrokeLineJoin="Round"
-                                      Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource Str.Nav.Chat}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="NavTasksBtn" Style="{StaticResource CapriNavButton}" Click="OnNavTasksClick" ToolTip="{DynamicResource Str.Nav.TasksTip}">
-                            <StackPanel HorizontalAlignment="Center">
-                                <Path Data="M 3 5 L 5.5 7.5 L 9 4 M 11.5 6 H 17.5 M 3 11.5 L 5.5 14 L 9 10.5 M 11.5 12.5 H 17.5 M 3 17.5 H 17.5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource Str.Nav.Tasks}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="NavHubBtn" Style="{StaticResource CapriNavButton}" Click="OnNavHubClick" ToolTip="{DynamicResource Str.Nav.HubTip}">
-                            <StackPanel HorizontalAlignment="Center">
-                                <Path Data="M 3 5 H 17 M 3 10 H 17 M 3 15 H 17 M 7 3 V 7 M 13 8 V 12 M 9 13 V 17"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource Str.Nav.Hub}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="NavMemoryBtn" Style="{StaticResource CapriNavButton}" Click="OnNavMemoryClick" ToolTip="{DynamicResource Str.Nav.MemoryTip}">
-                            <StackPanel HorizontalAlignment="Center">
-                                <Path Data="M 10 2.5 C 6 2.5 3.5 5 3.5 8.5 C 3.5 11.2 5.2 13.2 7 14.5 V 17 H 13 V 14.5 C 14.8 13.2 16.5 11.2 16.5 8.5 C 16.5 5 14 2.5 10 2.5 Z M 7.5 17 H 12.5 M 8 19 H 12"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource Str.Nav.Memory}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="NavSettingsBtn" Style="{StaticResource CapriNavButton}" Click="OnNavSettingsClick" ToolTip="{DynamicResource Str.Nav.SettingsTip}">
-                            <StackPanel HorizontalAlignment="Center">
-                                <Path Data="M 10 6 A 4 4 0 1 0 10 14 A 4 4 0 1 0 10 6 M 10 1.5 V 4 M 10 16 V 18.5 M 1.5 10 H 4 M 16 10 H 18.5 M 4 4 L 5.8 5.8 M 14.2 14.2 L 16 16 M 16 4 L 14.2 5.8 M 5.8 14.2 L 4 16"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Width="19" Height="19" Stretch="Uniform" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource Str.Nav.Settings}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-
-            <!-- Active Workspace Container -->
-            <Grid Grid.Column="1">
+        <!-- Row 3: Active Terminal Workspace (4 Tabs) -->
+        <Grid Grid.Row="3">
 
                 <!-- ========================================================= -->
-                <!-- SECTION 1: CHAT WORKSPACE                                  -->
+                <!-- SECTION 1: CHAT WORKSPACE (Hidden — Chat lives in Micro-HUD) -->
                 <!-- ========================================================= -->
-                <Grid x:Name="ChatSectionView" Visibility="Visible">
+                <Grid x:Name="ChatSectionView" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="240" />
                         <ColumnDefinition Width="*" />
@@ -491,10 +384,10 @@
                                                                   BorderThickness="1"
                                                                   TopLeftCut="3" TopRightCut="0" BottomRightCut="3" BottomLeftCut="0"
                                                                   Padding="6,1.5">
-                                            <TextBlock x:Name="SidebarModeText" Text="NORMAL" FontFamily="Cascadia Mono, Consolas" FontSize="9.5" FontWeight="SemiBold" Foreground="#5CE5BC" />
+                                            <TextBlock Text="NORMAL" FontFamily="Cascadia Mono, Consolas" FontSize="9.5" FontWeight="SemiBold" Foreground="#5CE5BC" />
                                         </controls:ChamferedBorder>
                                     </Grid>
-                                    <TextBlock x:Name="SidebarVoiceText" Text="TTS / STT" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#8E9AB8" Margin="0,0,0,9" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="TTS / STT" FontFamily="Cascadia Mono, Consolas" FontSize="10.5" Foreground="#8E9AB8" Margin="0,0,0,9" TextTrimming="CharacterEllipsis" />
                                     <UniformGrid Columns="2">
                                         <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="26" FontSize="11" Padding="4,0" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
                                         <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="26" FontSize="11" Padding="4,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
@@ -1140,7 +1033,7 @@
                 <!-- ========================================================= -->
                 <!-- SECTION 2: CONTROL HUB (2 SUB-TABS: CONTROLS | CAPABILITIES) -->
                 <!-- ========================================================= -->
-                <Grid x:Name="HubSectionView" Visibility="Collapsed" Margin="24,14,24,12">
+                <Grid x:Name="HubSectionView" Visibility="Visible" Margin="16,6,16,4">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -1165,26 +1058,21 @@
                         <TabItem Header="{DynamicResource Str.Hub.TabControls}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0">
                                 <StackPanel MaxWidth="820" Margin="14,12,14,10">
-                                    <!-- Live Telemetry Cards -->
-                                    <UniformGrid Columns="3" Margin="0,0,0,9">
-                                        <Border Style="{StaticResource CapriSurfaceCard}" Padding="13,9" Margin="0,0,9,0">
+                                    <!-- Live Telemetry Cards (2-col compact for vertical terminal) -->
+                                    <UniformGrid Columns="2" Margin="0,0,0,8">
+                                        <Border Style="{StaticResource CapriTerminalCard}" Padding="10,7" Margin="0,0,6,0">
                                             <StackPanel>
-                                                <TextBlock Text="BRAIN ENGINE" FontSize="9.5" FontWeight="Bold" Foreground="#7F88A3" />
-                                                <TextBlock x:Name="HubBrainDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="13" FontWeight="SemiBold" Foreground="#E6EAF2" Margin="0,3,0,0" />
+                                                <TextBlock Text="BRAIN ENGINE" FontFamily="Consolas" FontSize="9.5" FontWeight="Bold" Foreground="#7B719E" />
+                                                <TextBlock x:Name="HubBrainDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="12" FontWeight="SemiBold" Foreground="#F4F2FC" Margin="0,2,0,0" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Style="{StaticResource CapriSurfaceCard}" Padding="13,9" Margin="0,0,9,0">
+                                        <Border Style="{StaticResource CapriTerminalCard}" Padding="10,7">
                                             <StackPanel>
-                                                <TextBlock Text="RUST AVATAR" FontSize="9.5" FontWeight="Bold" Foreground="#7F88A3" />
-                                                <TextBlock x:Name="HubAvatarDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="13" FontWeight="SemiBold" Foreground="#E6EAF2" Margin="0,3,0,0" />
+                                                <TextBlock Text="RUST AVATAR" FontFamily="Consolas" FontSize="9.5" FontWeight="Bold" Foreground="#7B719E" />
+                                                <TextBlock x:Name="HubAvatarDetail" Text="{DynamicResource Str.Hub.Starting}" FontSize="12" FontWeight="SemiBold" Foreground="#F4F2FC" Margin="0,2,0,0" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Style="{StaticResource CapriSurfaceCard}" Padding="13,9">
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource Str.Hub.VoiceAndMode}" FontSize="9.5" FontWeight="Bold" Foreground="#7F88A3" />
-                                                <TextBlock x:Name="HubVoiceSummary" Text="TTS / STT" FontSize="13" FontWeight="SemiBold" Foreground="#4ADEB0" Margin="0,3,0,0" />
-                                            </StackPanel>
-                                        </Border>
+                                        <TextBlock x:Name="HubVoiceSummary" Visibility="Collapsed" />
                                     </UniformGrid>
 
                                     <!-- Companion Mode Card -->
@@ -1264,7 +1152,7 @@
                                     <ItemsControl x:Name="HubCapabilitiesList">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <UniformGrid Columns="2" />
+                                                <StackPanel />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -1499,7 +1387,7 @@
                 <!-- ========================================================= -->
                 <!-- SECTION 4: EMBEDDED SETTINGS WORKSPACE                     -->
                 <!-- ========================================================= -->
-                <Grid x:Name="SettingsSectionView" Visibility="Collapsed" Margin="26,22,26,18">
+                <Grid x:Name="SettingsSectionView" Visibility="Collapsed" Margin="16,6,16,4">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -1560,12 +1448,14 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Temperature}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="LlmTempBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Temperature}" Foreground="#ABA2CC" FontSize="11.5" Margin="0,0,0,4" />
+                                            <TextBox x:Name="LlmTempBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,4" />
+                                            <Slider x:Name="LlmTempSlider" Minimum="0.0" Maximum="2.0" Value="0.75" TickFrequency="0.05" IsSnapToTickEnabled="True" Style="{StaticResource CapriTerminalSlider}" ValueChanged="OnLlmTempSliderChanged" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.MaxTokens}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="LlmMaxTokensBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.MaxTokens}" Foreground="#ABA2CC" FontSize="11.5" Margin="0,0,0,4" />
+                                            <TextBox x:Name="LlmMaxTokensBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,4" />
+                                            <Slider x:Name="LlmMaxTokensSlider" Minimum="256" Maximum="8192" Value="1024" TickFrequency="128" IsSnapToTickEnabled="True" Style="{StaticResource CapriTerminalSlider}" ValueChanged="OnLlmMaxTokensSliderChanged" />
                                         </StackPanel>
                                     </Grid>
 
@@ -1578,7 +1468,7 @@
                         <TabItem Header="{DynamicResource Str.Settings.TabVoice}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="TtsEnabledCheck" Content="{DynamicResource Str.Settings.TtsEnabled}" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="TtsEnabledCheck" Content="{DynamicResource Str.Settings.TtsEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,10" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -1614,7 +1504,7 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="WakeWordCheck" Content="{DynamicResource Str.Settings.WakeWord}" Margin="0,2,0,6" />
+                                    <CheckBox x:Name="WakeWordCheck" Content="{DynamicResource Str.Settings.WakeWord}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,2,0,6" />
                                     <Border Background="#0B0F1A" BorderBrush="#1F2A40" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel>
                                             <DockPanel>
@@ -1644,7 +1534,7 @@
                                                          BorderThickness="0" />
                                         </StackPanel>
                                     </Border>
-                                    <CheckBox x:Name="BargeInCheck" Content="{DynamicResource Str.Settings.BargeIn}" Margin="0,0,0,14" />
+                                    <CheckBox x:Name="BargeInCheck" Content="{DynamicResource Str.Settings.BargeIn}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,12" />
 
                                     <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
                                     <PasswordBox x:Name="GroqApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,10" />
@@ -1671,7 +1561,7 @@
                         <TabItem Header="{DynamicResource Str.Settings.TabVision}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="VisionEnabledCheck" Content="{DynamicResource Str.Settings.VisionEnabled}" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="VisionEnabledCheck" Content="{DynamicResource Str.Settings.VisionEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,10" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -1719,7 +1609,7 @@
                                         <ComboBoxItem Content="playful" />
                                     </ComboBox>
 
-                                    <CheckBox x:Name="ProactiveCheck" Content="{DynamicResource Str.Settings.Proactive}" />
+                                    <CheckBox x:Name="ProactiveCheck" Content="{DynamicResource Str.Settings.Proactive}" Style="{StaticResource CapriTogglePillCheckBox}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
@@ -1760,13 +1650,13 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <UniformGrid Columns="2" Margin="0,0,0,12">
-                                        <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Margin="0,0,0,8" />
-                                        <CheckBox x:Name="GameModeCheck" Content="{DynamicResource Str.Settings.GameMode}" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="ReducedMotionCheck" Content="{DynamicResource Str.Settings.ReducedMotion}" Margin="0,0,0,8" />
-                                        <CheckBox x:Name="AutoPosesCheck" Content="{DynamicResource Str.Settings.AutoPoses}" Margin="0,0,8,8" />
-                                        <CheckBox x:Name="AutonomousCheck" Content="{DynamicResource Str.Settings.Autonomous}" Margin="0,0,0,8" />
+                                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                                        <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
+                                        <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
+                                        <CheckBox x:Name="GameModeCheck" Content="{DynamicResource Str.Settings.GameMode}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
+                                        <CheckBox x:Name="ReducedMotionCheck" Content="{DynamicResource Str.Settings.ReducedMotion}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
+                                        <CheckBox x:Name="AutoPosesCheck" Content="{DynamicResource Str.Settings.AutoPoses}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
+                                        <CheckBox x:Name="AutonomousCheck" Content="{DynamicResource Str.Settings.Autonomous}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
                                     </UniformGrid>
 
                                     <Separator Background="#232D42" Margin="0,4,0,12" />
@@ -1792,25 +1682,32 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Margin="0,0,0,8" />
-                                    <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Margin="0,0,0,8" />
-                                    <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" />
+                                    <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
+                                    <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
+                                    <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" Style="{StaticResource CapriTogglePillCheckBox}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
                     </TabControl>
 
-                    <Grid Grid.Row="2" Margin="0,14,0,0">
-                        <TextBlock x:Name="SettingsStatusText" VerticalAlignment="Center" Foreground="#94A3B8" FontSize="12" />
+                    <Grid Grid.Row="2" Margin="0,10,0,0">
+                        <TextBlock x:Name="SettingsStatusText" VerticalAlignment="Center" Foreground="#ABA2CC" FontSize="11.5" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="{DynamicResource Str.Settings.ReloadBtn}" MinWidth="100" Height="35" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
-                            <Button x:Name="SaveSettingsButton" Content="{DynamicResource Str.Settings.SaveBtn}" MinWidth="168" Height="35" Padding="16,0" Style="{StaticResource CapriPrimaryButton}" Click="OnSaveSettingsClick" />
+                            <Button Content="{DynamicResource Str.Settings.ReloadBtn}" MinWidth="84" Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
+                            <Button x:Name="SaveSettingsButton" Content="{DynamicResource Str.Settings.SaveBtn}" MinWidth="112" Height="32" Padding="16,0" Style="{StaticResource CapriCyanPrimaryButton}" Click="OnSaveSettingsClick" />
                         </StackPanel>
                     </Grid>
                 </Grid>
 
-            </Grid>
         </Grid>
+
+        <!-- Row 4: Terminal Bottom Status Bar -->
+        <Border Grid.Row="4" Background="#B00D091A" BorderBrush="#2E2450" BorderThickness="0,1,0,0" Padding="16,0,18,4">
+            <DockPanel VerticalAlignment="Center">
+                <TextBlock x:Name="TermFooterRightText" DockPanel.Dock="Right" Text="Controls" FontFamily="Consolas" FontSize="10.5" Foreground="#7B719E" VerticalAlignment="Center" />
+                <TextBlock x:Name="TermFooterStatusText" Text="Ready" FontFamily="Consolas" FontSize="10.5" Foreground="#00E5FF" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
     </Grid>
         </controls:ChamferedBorder>
     </Grid>

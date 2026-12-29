@@ -62,6 +62,18 @@ public partial class MainWindow
         }
     }
 
+    private void OnLlmTempSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_applyingSettingsUi || LlmTempBox is null) return;
+        LlmTempBox.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
+    }
+
+    private void OnLlmMaxTokensSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_applyingSettingsUi || LlmMaxTokensBox is null) return;
+        LlmMaxTokensBox.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture);
+    }
+
     private void OnLlmProviderSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_applyingSettingsUi || !IsLoaded) return;
@@ -198,6 +210,8 @@ public partial class MainWindow
             PopulateLlmModelChoices(snap.LlmProvider, snap.LlmModel);
             LlmTempBox.Text = snap.LlmTemperature.ToString(CultureInfo.InvariantCulture);
             LlmMaxTokensBox.Text = snap.LlmMaxTokens.ToString(CultureInfo.InvariantCulture);
+            if (LlmTempSlider is not null) LlmTempSlider.Value = Math.Clamp(snap.LlmTemperature, 0.0, 2.0);
+            if (LlmMaxTokensSlider is not null) LlmMaxTokensSlider.Value = Math.Clamp(snap.LlmMaxTokens, 256, 8192);
 
         TtsEnabledCheck.IsChecked = snap.TtsEnabled;
         SelectComboValue(TtsEngineCombo, snap.TtsEngine);
