@@ -1026,8 +1026,10 @@ impl AvatarRenderer {
             visual.glitch_frame
         } else if use_wake_idx {
             visual.wake_frame
-        } else if is_grabbed && active_slot == "drag" {
-            // Always start drag loop cleanly from neutral frame 0 using exact 60Hz-stepped elapsed grab time
+        } else if active_slot == "drag"
+            && matches!(physics.state, PhysicsState::Grabbed | PhysicsState::Falling)
+        {
+            // Seamless frame continuity across Grabbed -> Falling using exact 60Hz-stepped flail_phase
             (physics.flail_phase * 16.0).floor().max(0.0) as usize
         } else {
             (visual.tick_count / div) as usize

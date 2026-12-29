@@ -107,25 +107,25 @@ pub struct PhysicsConfig {
 impl Default for PhysicsConfig {
     fn default() -> Self {
         Self {
-            gravity: 1650.0,
+            gravity: 1550.0,
             air_drag: 0.992,
-            restitution: 0.28,
-            wall_restitution: 0.35,
-            min_bounce_vy: 210.0,
+            restitution: 0.16,
+            wall_restitution: 0.30,
+            min_bounce_vy: 950.0,
             min_throw_speed: 180.0,
             max_throw_speed: 1450.0,
             throw_scale: 0.85,
             pause_zero_window: 0.09,
-            wall_splat_speed: 720.0,
+            wall_splat_speed: 760.0,
             wall_splat_duration: 0.14,
-            landing_duration: 0.22,
+            landing_duration: 0.26,
             perch_seat_offset: 97.0,
             shelf_snap_margin: 24.0,
-            pendulum_stiffness: 36.0,
-            pendulum_damping: 10.0,
+            pendulum_stiffness: 32.0,
+            pendulum_damping: 10.5,
             max_tilt_deg: 8.0,
-            squash_stiffness: 120.0,
-            squash_damping: 16.0,
+            squash_stiffness: 85.0,
+            squash_damping: 15.5,
             edge_pad_x: 52.0,
             edge_pad_top: 74.0,
         }
@@ -364,8 +364,8 @@ impl AvatarPhysics2D {
                 self.active_surface = Some(best.clone());
                 self.state = PhysicsState::Landing;
                 self.state_timer = self.cfg.landing_duration;
-                self.scale_x = 1.10;
-                self.scale_y = 0.90;
+                self.scale_x = 1.05;
+                self.scale_y = 0.95;
                 return;
             }
         }
@@ -451,8 +451,8 @@ impl AvatarPhysics2D {
         self.ignored_until = 0.0;
         self.state = PhysicsState::Landing;
         self.state_timer = self.cfg.landing_duration;
-        self.scale_x = 1.14;
-        self.scale_y = 0.86;
+        self.scale_x = 1.07;
+        self.scale_y = 0.93;
         if let Some(surf) = target_surface {
             self.perched = true;
             self.perch_rel_x = Some(tx - surf.x_min);
@@ -608,8 +608,17 @@ impl AvatarPhysics2D {
                 }
             }
             PhysicsState::Landing => {
+                // Smooth horizontal deceleration slide on floor landing (never stops dead on a single frame)
+                if !self.perched && self.vx.abs() > 1.0 {
+                    self.x += self.vx * dt;
+                    self.vx *= (-14.0 * dt).exp();
+                    self.clamp_to_area(area);
+                } else {
+                    self.vx = 0.0;
+                }
                 self.state_timer -= dt;
                 if self.state_timer <= 0.0 {
+                    self.vx = 0.0;
                     self.state = PhysicsState::Idle;
                 }
             }
@@ -643,7 +652,8 @@ impl AvatarPhysics2D {
                 }
             }
             PhysicsState::Falling => {
-                self.flail_phase += dt * 16.0;
+                // Keep flail_phase in exact seconds so Grabbed -> Falling continues seamlessly on the same frame
+                self.flail_phase += dt;
                 let prev_y = self.y;
                 self.vy += self.cfg.gravity * dt;
                 self.vx *= self.cfg.air_drag.powf(dt * 60.0);
@@ -712,6 +722,7 @@ impl AvatarPhysics2D {
                             sa.total_cmp(&sb)
                         })
                     {
+                        let impact_k = (self.vy.abs() / 900.0).clamp(0.25, 1.0);
                         self.x = shelf.clamp_avatar_x(self.x, self.avatar_w);
                         self.y = self.y_for_surface(shelf, area);
                         self.vx = 0.0;
@@ -721,8 +732,8 @@ impl AvatarPhysics2D {
                         self.active_surface = Some(shelf.clone());
                         self.state = PhysicsState::Landing;
                         self.state_timer = self.cfg.landing_duration;
-                        self.scale_x = 1.14;
-                        self.scale_y = 0.86;
+                        self.scale_x = 1.0 + 0.07 * impact_k;
+                        self.scale_y = 1.0 - 0.07 * impact_k;
                         events.landed = true;
                         events.perched = true;
                         return events;
@@ -734,14 +745,16 @@ impl AvatarPhysics2D {
                 if self.y >= floor_y {
                     self.y = floor_y;
                     let impact_vy = self.vy.abs();
-                    if impact_vy >= self.cfg.min_bounce_vy && self.bounce_count < 2 {
+                    let impact_k = (impact_vy / 900.0).clamp(0.22, 1.0);
+                    if impact_vy >= self.cfg.min_bounce_vy && self.bounce_count < 1 {
                         self.vy = -impact_vy * self.cfg.restitution;
-                        self.vx *= 0.65;
+                        self.vx *= 0.55;
                         self.bounce_count += 1;
-                        self.scale_x = 1.14;
-                        self.scale_y = 0.86;
+                        self.scale_x = 1.0 + 0.09 * impact_k;
+                        self.scale_y = 1.0 - 0.09 * impact_k;
                     } else {
-                        self.vx = 0.0;
+                        // Preserve a gentle fraction of horizontal momentum for a soft landing slide
+                        self.vx = (self.vx * 0.32).clamp(-220.0, 220.0);
                         self.vy = 0.0;
                         self.perched = false;
                         self.active_surface = Some(LandingSurface {
@@ -754,8 +767,8 @@ impl AvatarPhysics2D {
                         });
                         self.state = PhysicsState::Landing;
                         self.state_timer = self.cfg.landing_duration;
-                        self.scale_x = 1.16;
-                        self.scale_y = 0.84;
+                        self.scale_x = 1.0 + 0.08 * impact_k;
+                        self.scale_y = 1.0 - 0.08 * impact_k;
                         events.landed = true;
                     }
                 }
