@@ -119,7 +119,7 @@ impl Default for PhysicsConfig {
             wall_splat_speed: 760.0,
             wall_splat_duration: 0.14,
             landing_duration: 0.26,
-            perch_seat_offset: 97.0,
+            perch_seat_offset: 112.0,
             shelf_snap_margin: 24.0,
             pendulum_stiffness: 32.0,
             pendulum_damping: 10.5,
@@ -240,17 +240,17 @@ impl AvatarPhysics2D {
             SurfaceKind::Floor => self.cfg.edge_pad_top,
         };
         let min_y = area.top - pad_top;
-        let max_y = area.bottom() - self.avatar_h + 14.0;
+        let max_y = area.bottom() - self.avatar_h + 2.0;
         let raw = match surface.kind {
             SurfaceKind::WindowTop => surface.y - (self.avatar_h - self.cfg.perch_seat_offset),
-            SurfaceKind::Floor => surface.y - self.avatar_h + 14.0,
+            SurfaceKind::Floor => surface.y - self.avatar_h + 2.0,
         };
         raw.clamp(min_y, max_y.max(min_y))
     }
 
     pub fn home_position(&self, area: MonitorWorkArea) -> (f64, f64) {
         let hx = area.right() - self.avatar_w + self.cfg.edge_pad_x - 24.0;
-        let hy = area.bottom() - self.avatar_h + 10.0;
+        let hy = area.bottom() - self.avatar_h + 2.0;
         (hx, hy)
     }
 
@@ -549,7 +549,7 @@ impl AvatarPhysics2D {
             self.cfg.edge_pad_top
         };
         let min_y = area.top - pad_top;
-        let max_y = area.bottom() - self.avatar_h + 14.0;
+        let max_y = area.bottom() - self.avatar_h + 2.0;
         self.x = self.x.clamp(min_x, max_x.max(min_x));
         self.y = self.y.clamp(min_y, max_y.max(min_y));
     }
@@ -741,7 +741,7 @@ impl AvatarPhysics2D {
                 }
 
                 // Floor collision
-                let floor_y = area.bottom() - self.avatar_h + 14.0;
+                let floor_y = area.bottom() - self.avatar_h + 2.0;
                 if self.y >= floor_y {
                     self.y = floor_y;
                     let impact_vy = self.vy.abs();

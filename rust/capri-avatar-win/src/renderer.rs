@@ -1114,8 +1114,8 @@ impl AvatarRenderer {
             // Smooth upper-torso pivot so dragging tilts naturally without whipping her legs
             draw_y + (DEFAULT_TARGET_H as f32) * 0.32
         } else if is_perched_pose {
-            // Anchor perch breathing/sway at her sitting seat so hips stay planted on the window edge
-            draw_y + 266.0 * (DEFAULT_TARGET_H as f32 / 384.0)
+            // Anchor perch breathing/sway at her sitting seat (y=252/384 on new sit sprite)
+            draw_y + 252.0 * (DEFAULT_TARGET_H as f32 / 384.0)
         } else {
             draw_y + (DEFAULT_TARGET_H as f32) * 0.5
         };

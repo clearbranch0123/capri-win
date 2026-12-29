@@ -35,7 +35,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     SystemParametersInfoW, GWL_EXSTYLE, SPI_GETWORKAREA, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 #[cfg(not(windows))]
@@ -44,12 +44,15 @@ const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
 const WS_EX_TOPMOST: u32 = 0x0000_0008;
 #[cfg(not(windows))]
 const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+#[cfg(not(windows))]
+const WS_EX_TRANSPARENT: u32 = 0x0000_0020;
 
 /// Pure filter deciding whether a desktop window should be excluded as a perch shelf.
-/// Filters out transient overlays (`WS_EX_TOPMOST`, `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE`),
-/// system desktop shells, empty-title helper windows, and Capri's own host surfaces.
+/// Filters out transient/click-through overlays (`WS_EX_TOPMOST`, `WS_EX_TOOLWINDOW`,
+/// `WS_EX_NOACTIVATE`, `WS_EX_TRANSPARENT`), system desktop shells, empty-title helper windows,
+/// and Capri's own host surfaces.
 pub fn is_excluded_shelf_window(title: &str, class_name: &str, ex_style: u32) -> bool {
-    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) != 0 {
+    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0 {
         return true;
     }
     let trimmed = title.trim();
@@ -341,7 +344,7 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
     }
 
     let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE)) != 0 {
+    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0 {
         return 1;
     }
 
@@ -391,14 +394,19 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
     let mid_x = (x0 + x1) * 0.5;
     let mon = select_monitor_for_point(&ctx.monitors, mid_x, (y0 + y1) * 0.5);
 
-    // Top edge must leave enough headroom on the window's own monitor for Capri to perch visibly
-    let valid_top = y0 >= (mon.top + 60.0) && y0 <= (mon.bottom() - 80.0);
+    // Top edge must leave enough headroom above AND room below for Capri's dangling legs (~130px)
+    let valid_top = y0 >= (mon.top + 80.0) && y0 <= (mon.bottom() - 180.0);
 
     if valid_top {
-        let occluded = ctx
-            .occluders
-            .iter()
-            .any(|&(ox0, oy0, ox1, oy1)| mid_x >= ox0 && mid_x <= ox1 && y0 >= oy0 && y0 <= oy1);
+        let probe_y = y0 + 8.0;
+        let is_pt_occluded = |px: f64| {
+            ctx.occluders
+                .iter()
+                .any(|&(ox0, oy0, ox1, oy1)| px >= ox0 && px <= ox1 && probe_y >= oy0 && probe_y <= oy1)
+        };
+        let p_left = x0 + w * 0.25;
+        let p_right = x0 + w * 0.75;
+        let occluded = is_pt_occluded(mid_x) || (is_pt_occluded(p_left) && is_pt_occluded(p_right));
         if !occluded {
             let prio = 100 - (ctx.shelves.len() as i32);
             ctx.shelves.push(LandingSurface {

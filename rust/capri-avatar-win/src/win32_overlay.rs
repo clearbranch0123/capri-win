@@ -501,7 +501,7 @@ impl OverlayApp {
                 self.work_area.left - (CANVAS_W as f64) * 0.45
             };
             let min_y = self.work_area.top + 24.0;
-            let max_y = (self.work_area.bottom() - CANVAS_H as f64 + 10.0).max(min_y);
+            let max_y = (self.work_area.bottom() - CANVAS_H as f64 + 2.0).max(min_y);
             let ty = self.physics.y.clamp(min_y, max_y);
 
             self.visual.peeking = true;
@@ -573,7 +573,7 @@ impl OverlayApp {
                     let min_x = area.left - self.physics.cfg.edge_pad_x;
                     let max_x = (area.right() - CANVAS_W as f64 + self.physics.cfg.edge_pad_x).max(min_x);
                     let min_y = area.top - self.physics.cfg.edge_pad_top;
-                    let max_y = (area.bottom() - CANVAS_H as f64 + 14.0).max(min_y);
+                    let max_y = (area.bottom() - CANVAS_H as f64 + 2.0).max(min_y);
                     self.visual.start_teleport(
                         raw_x.clamp(min_x, max_x),
                         raw_y.clamp(min_y, max_y),
@@ -1181,7 +1181,7 @@ pub fn run_win32_overlay(
         let title = to_wide_null("Capri Avatar");
         let work_area = get_primary_work_area();
         let init_x = (work_area.right() - CANVAS_W as f64 + 38.0).round() as i32;
-        let init_y = (work_area.bottom() - CANVAS_H as f64 + 10.0).round() as i32;
+        let init_y = (work_area.bottom() - CANVAS_H as f64 + 2.0).round() as i32;
 
         let hwnd = CreateWindowExW(
             ex_style,
