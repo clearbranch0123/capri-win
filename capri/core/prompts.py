@@ -93,17 +93,18 @@ RU_APPRAISAL_TEMPLATE = (
     "Перед ответом выводи валидный JSON в `<appraisal>...</appraisal>` (текстом, не tool_call):\n"
     "<appraisal>\n"
     "{{\n"
-    '  "category": "TASK"|"CHAT"|"WARM"|"ROAST"|"RUDE"|"APOLOGY",\n'
+    '  "category": "CHAT",\n'
     '  "intent": "суть запроса {user_name}",\n'
     '  "confidence": 0.95,\n'
     '  "delta_trust": 0,\n'
     '  "delta_irritation": 0,\n'
-    '  "mood": "playful"|"warm"|"sarcastic"|"annoyed"|"neutral",\n'
+    '  "mood": "playful",\n'
     '  "strategy": "тактика ответа",\n'
     '  "chat_title": "тема чата (2–4 слова)",\n'
     '  "memory_candidates": []\n'
     "}}\n"
     "</appraisal>\n"
+    "- Допустимые значения: `category` ∈ `TASK|CHAT|WARM|ROAST|RUDE|APOLOGY`, `mood` ∈ `playful|warm|sarcastic|annoyed|neutral`.\n"
     "- TASK/CHAT/ROAST (дружеский подкол): дельты 0 (ROAST -> mood: sarcastic); WARM/APOLOGY: trust +1..+2, irritation <= 0; "
     "RUDE (оскорбления, «тупая», «впитывай», хамство, прессинг, «плачу — терпи»): ОБЯЗАТЕЛЬНО category: \"RUDE\", mood: \"annoyed\", delta_trust: -3..-6, delta_irritation: +10..+20.\n"
     "- memory_candidates (0–2): только явные факты от {user_name} ({{\"key\",\"fact\",\"category\",\"retention\",\"source_quote\"}}); пароли/токены/ключи ЗАПРЕЩЕНЫ.\n"
@@ -178,17 +179,18 @@ EN_APPRAISAL_TEMPLATE = (
     "Before replying, output valid JSON inside `<appraisal>...</appraisal>` (plain text, NOT a tool call):\n"
     "<appraisal>\n"
     "{{\n"
-    '  "category": "TASK"|"CHAT"|"WARM"|"ROAST"|"RUDE"|"APOLOGY",\n'
+    '  "category": "CHAT",\n'
     '  "intent": "brief user intent",\n'
     '  "confidence": 0.95,\n'
     '  "delta_trust": 0,\n'
     '  "delta_irritation": 0,\n'
-    '  "mood": "playful"|"warm"|"sarcastic"|"annoyed"|"neutral",\n'
+    '  "mood": "playful",\n'
     '  "strategy": "short reply angle",\n'
     '  "chat_title": "2-4 word topic title in English",\n'
     '  "memory_candidates": []\n'
     "}}\n"
     "</appraisal>\n"
+    "- Allowed values: `category` ∈ `TASK|CHAT|WARM|ROAST|RUDE|APOLOGY`, `mood` ∈ `playful|warm|sarcastic|annoyed|neutral`.\n"
     "- TASK/CHAT/ROAST (friendly banter): deltas 0 (ROAST -> mood: sarcastic); WARM/APOLOGY: trust +1..+2, irritation <= 0; "
     "RUDE (insults, mockery, 'you're dumb', 'cope/take it', hostility): MUST set category: \"RUDE\", mood: \"annoyed\", delta_trust: -3..-6, delta_irritation: +10..+20.\n"
     "- memory_candidates (0–2): explicit facts stated by {user_name} only ({{\"key\",\"fact\",\"category\",\"retention\",\"source_quote\"}}); NEVER propose passwords, API keys, or tokens.\n"

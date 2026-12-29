@@ -264,12 +264,13 @@ def test_sync_music_pose_exits_unconditionally_across_interruptions(monkeypatch)
         assert avatar_calls == [(None, None, {"pose": "normal", "pose_auto": True})]
         assert ctrl._music_pose_engaged is False
 
-    # 4. companion.mode switches to focus while music is playing
-    _engage()
-    svc.config.companion.mode = "focus"
-    ctrl.sync_music_pose(True)
-    assert avatar_calls == [(None, None, {"pose": "normal", "pose_auto": True})]
-    assert ctrl._music_pose_engaged is False
+    # 4. companion.mode switches to focus or quiet while music is playing
+    for low_noise_mode in ("focus", "quiet"):
+        _engage()
+        svc.config.companion.mode = low_noise_mode
+        ctrl.sync_music_pose(True)
+        assert avatar_calls == [(None, None, {"pose": "normal", "pose_auto": True})]
+        assert ctrl._music_pose_engaged is False
 
 
 @pytest.mark.asyncio

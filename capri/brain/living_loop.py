@@ -197,7 +197,7 @@ class LivingCompanionController:
         should_engage = (
             is_playing
             and auto_poses
-            and mode != "focus"
+            and mode not in ("focus", "quiet")
             and not self.snapshot.game_mode_active
             and self.snapshot.perched
             and self.snapshot.avatar_state in ("idle", "landing")

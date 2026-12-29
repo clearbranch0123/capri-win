@@ -545,9 +545,9 @@ def test_trusted_usability_game_mode_v2_and_relic_win11(monkeypatch):
     ):
         assert eng_trusted.evaluate("run_bash", {"command": bad}).action == "ask", f"TRUSTED leaked: {bad}"
 
-    # 2. TRUSTED allows remember/update_memory_entry, keeps forget_memory gated; session approval works safely
-    assert eng_trusted.evaluate("remember", {"key": "k", "fact": "v"}).action == "allow"
-    assert eng_trusted.evaluate("update_memory_entry", {"key": "k", "fact": "v2"}).action == "allow"
+    # 2. All direct memory mutations require explicit confirmation in both ASK and TRUSTED (SECURITY.md)
+    assert eng_trusted.evaluate("remember", {"key": "k", "fact": "v"}).action == "ask"
+    assert eng_trusted.evaluate("update_memory_entry", {"key": "k", "fact": "v2"}).action == "ask"
     assert eng_trusted.evaluate("forget_memory", {"key": "k"}).action == "ask"
     assert eng_ask.evaluate("remember", {"key": "k", "fact": "v"}).action == "ask"
     assert eng_safe.evaluate("remember", {"key": "k", "fact": "v"}).action == "deny"

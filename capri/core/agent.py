@@ -1258,7 +1258,7 @@ class CapriAgent:
                             if raw_title and not suggested_chat_title:
                                 suggested_chat_title = raw_title
                             raw_candidates = extract_memory_candidates_from_appraisal(parsed_arg)
-                            if any(k in parsed_arg for k in ("category", "mood", "intent", "strategy")):
+                            if not appraisal_applied_via_tool and any(k in parsed_arg for k in ("category", "mood", "intent", "strategy")):
                                 self.emotions.apply_appraisal(parsed_arg, user_message, user_name=self._user_name())
                                 appraisal_applied_via_tool = True
                                 turn_thought = _format_appraisal_thought(parsed_arg)
@@ -1344,7 +1344,7 @@ class CapriAgent:
                 logger.info("Empty visible text from %s (reasoning=%d chars); retrying once", provider, len(reasoning_content))
                 continue
 
-            if appraisal_data:
+            if appraisal_data and not appraisal_applied_via_tool:
                 raw_title = str(appraisal_data.pop("chat_title", "") or "").strip()
                 if raw_title and not suggested_chat_title:
                     suggested_chat_title = raw_title
@@ -1353,8 +1353,11 @@ class CapriAgent:
                     turn_thought = _format_appraisal_thought(appraisal_data)
                     yield AgentEvent("thought", turn_thought, appraisal_data)
             elif appraisal_applied_via_tool:
-                # Appraisal was already silently applied from the intercepted tool call
-                pass
+                # Appraisal was already silently applied from the intercepted tool call (still harvest chat_title if present)
+                if appraisal_data:
+                    raw_title = str(appraisal_data.pop("chat_title", "") or "").strip()
+                    if raw_title and not suggested_chat_title:
+                        suggested_chat_title = raw_title
             elif reasoning_content:
                 cot_preview = reasoning_content.split("\n")[0][:120]
                 turn_thought = f"[DEEPSEEK] {cot_preview}"

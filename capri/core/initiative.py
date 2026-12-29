@@ -151,7 +151,11 @@ class InitiativeEngine:
     def record_user_activity(self):
         """Регистрирует активность пользователя D (сообщение, команда, клик), сбрасывая таймер простоя."""
         self._sync_disk()
-        self.last_user_activity = time.time()
+        now = time.time()
+        # Если пользователь вернулся после длинного простоя — начинаем отсчёт непрерывной сессии заново
+        if now - self.last_user_activity >= self.get_effective_idle_threshold():
+            self.session_start_time = now
+        self.last_user_activity = now
         self.save()
 
     def add_proposal(self, kind: str, suggestion: str, context_ref: Optional[str] = None):
@@ -392,11 +396,17 @@ class InitiativeEngine:
             phrase = self.generate_phrase(kind, stage, mood, {"proposal": content}, user_name=user_name)
             return self._commit_initiative(kind, phrase, context_ref=context_ref, now=ts)
 
-        # 2. Непрерывная сессия > 2.5 часов (focus_break)
+        # 2. Непрерывная сессия > 2.5 часов (focus_break) — только если текущий простой < 1 часа
+        # (иначе пользователь уже отдохнул, а не сидит без перерыва)
+        idle_gap = ts - self.last_user_activity
         session_duration = ts - self.session_start_time
         last_break = [r for r in self.history if r.kind == "focus_break"]
         last_break_time = last_break[-1].timestamp if last_break else 0.0
-        if session_duration >= 9000 and (ts - last_break_time >= 7200):
+        if (
+            idle_gap < 3600
+            and session_duration >= 9000
+            and (ts - last_break_time >= 7200)
+        ):
             phrase = self.generate_phrase("focus_break", stage, mood, user_name=user_name)
             return self._commit_initiative("focus_break", phrase, now=ts)
 

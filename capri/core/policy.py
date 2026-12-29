@@ -282,8 +282,6 @@ SAFE_READONLY_BINARIES: frozenset[str] = frozenset({
     "ipconfig",
     "where",
     "nvidia-smi",
-    "fastfetch",
-    "neofetch",
 })
 
 SAFE_GIT_SUBCOMMANDS: frozenset[str] = frozenset({
@@ -432,6 +430,8 @@ SENSITIVE_PATH_FRAGMENTS: tuple[str, ...] = (
     "/id_rsa",
     "/id_ed25519",
     "/id_ecdsa",
+    "/.git/",
+    "/.git/config",
     "/.git/hooks",
     # Capri own config & secrets
     "/appdata/roaming/capri",
@@ -925,6 +925,62 @@ def _validate_ipconfig_args(args: list[str]) -> bool:
     return all(a.lower() in _SAFE_IPCONFIG_FLAGS for a in args)
 
 
+_SAFE_NVIDIA_SMI_BARE_FLAGS: frozenset[str] = frozenset({
+    "-q",
+    "--query",
+    "-l",
+    "--list-gpus",
+    "-h",
+    "--help",
+    "--version",
+})
+
+_SAFE_NVIDIA_SMI_VALUE_FLAGS: frozenset[str] = frozenset({
+    "-i",
+    "--id",
+    "-d",
+    "--display",
+})
+
+_SAFE_NVIDIA_SMI_EQ_PREFIXES: tuple[str, ...] = (
+    "--query-gpu=",
+    "--query-compute-apps=",
+    "--format=",
+    "--id=",
+    "--display=",
+)
+
+
+def _validate_nvidia_smi_args(args: list[str]) -> bool:
+    """Strict read-only allowlist validator for `nvidia-smi` (blocks -f/--filename, -pl, --gpu-reset, etc.)."""
+    i = 0
+    while i < len(args):
+        raw = args[i]
+        low = raw.lower()
+        if raw in ("-L", "--list-gpus") or low in _SAFE_NVIDIA_SMI_BARE_FLAGS:
+            # Note: lowercase -l is loop interval in nvidia-smi, only -L/--list-gpus is one-shot list
+            if raw == "-l":
+                return False
+            i += 1
+            continue
+        if any(low.startswith(pref) for pref in _SAFE_NVIDIA_SMI_EQ_PREFIXES):
+            val = raw.split("=", 1)[1].strip()
+            if not val:
+                return False
+            i += 1
+            continue
+        if low in _SAFE_NVIDIA_SMI_VALUE_FLAGS:
+            if i + 1 >= len(args):
+                return False
+            val = args[i + 1]
+            if not val or val.startswith("-"):
+                return False
+            i += 2
+            continue
+        return False
+    return True
+
+
 def _arg_has_unsafe_or_sensitive_value(arg: str, *, check_write_targets: bool = False) -> bool:
     """Check raw argument plus `=` and PowerShell `-Param:Value` right-hand sides for unsafe/sensitive paths."""
     if arg == "--%" or arg.startswith("@"):
@@ -969,6 +1025,9 @@ def _is_trusted_shell_segment(tokens: list[str]) -> bool:
     if exe == "ipconfig":
         return _validate_ipconfig_args(args)
 
+    if exe == "nvidia-smi":
+        return _validate_nvidia_smi_args(args)
+
     if exe in _ENUM_COMMANDS:
         return _validate_enum_args(args)
 
@@ -977,9 +1036,6 @@ def _is_trusted_shell_segment(tokens: list[str]) -> bool:
 
     if exe == "sort":
         return not any(a.split("=", 1)[0].lower() in _DANGEROUS_SORT_FLAGS for a in args)
-
-    if exe == "curl":
-        return not any(a.split("=", 1)[0] in _DANGEROUS_CURL_FLAGS for a in args)
 
     return exe in SAFE_READONLY_BINARIES or exe in TRUSTED_EXTRA_SHELL_BINARIES
 
@@ -1120,7 +1176,7 @@ def is_safe_readonly_shell_command(command: str) -> bool:
     args = tokens[1:]
 
     for arg in args:
-        if _arg_has_unsafe_or_sensitive_value(arg, check_write_targets=False):
+        if _arg_has_unsafe_or_sensitive_value(arg, check_write_targets=True):
             return False
 
     if exe == "git":
@@ -1131,6 +1187,9 @@ def is_safe_readonly_shell_command(command: str) -> bool:
 
     if exe == "ipconfig":
         return _validate_ipconfig_args(args)
+
+    if exe == "nvidia-smi":
+        return _validate_nvidia_smi_args(args)
 
     if exe in _ENUM_COMMANDS:
         return _validate_enum_args(args)
@@ -1439,13 +1498,6 @@ class ToolPolicyEngine:
                     "deny",
                     "memory",
                     f"Режим SAFE строго read-only: изменение памяти '{tool_name}' запрещено.",
-                    summary,
-                )
-            if self.mode == "trusted" and tool_name in ("remember", "update_memory_entry"):
-                return PolicyDecision(
-                    "allow",
-                    "memory",
-                    f"Сохранение факта в память ('{tool_name}') разрешено в режиме TRUSTED.",
                     summary,
                 )
             return PolicyDecision(
