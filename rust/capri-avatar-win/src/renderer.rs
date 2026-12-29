@@ -1,8 +1,8 @@
 //! 2D Canvas Renderer (`tiny-skia` + `fontdue`) and 60Hz Time-Driven Animation State Machine.
 //!
-//! Renders Capri's 300x420 logical avatar frame:
+//! Renders Capri's 264x380 logical avatar frame:
 //! - Radial holographic ground aura, rising energy motes, Pomodoro progress ring & audio rings
-//! - Landing shockwave ripple & tap bounce squash-and-stretch
+//! - Tap bounce squash-and-stretch
 //! - Sprite composite (`idle` + `blink`/`blink_glitch` + `mouth` lip-sync or active pose)
 //! - Invisible `alpha = 1/255` catch hitbox during flight (`Falling`/`Grabbed`/`WallSplat`)
 //! - Crimson Graphite rounded speech bubble with Cyrillic Windows font support (`segoeui.ttf`)
@@ -93,7 +93,6 @@ pub struct AvatarVisualState {
     ambient_glitch_timer: i64,
     pub waking_active: bool,
     pub wake_frame: usize,
-    dance_burst_ticks: u64,
 
     pub mouth_envelope: Vec<u8>,
     pub mouth_env_pos: usize,
@@ -122,17 +121,6 @@ pub struct AvatarVisualState {
     pub focus_progress: f32,
     focus_started_at: Option<Instant>,
     focus_duration_secs: f64,
-
-    pub gaze_x: f32,
-    pub gaze_y: f32,
-    gaze_target_x: f32,
-    gaze_target_y: f32,
-    last_gaze_input_x: f32,
-    last_gaze_input_y: f32,
-    gaze_idle_secs: f32,
-    auto_glance_x: f32,
-    auto_glance_y: f32,
-    auto_glance_timer: f32,
 
     motes: [HoloMote; 7],
     rng_state: u64,
@@ -178,7 +166,6 @@ impl Default for AvatarVisualState {
             ambient_glitch_timer: 60 * 18,
             waking_active: false,
             wake_frame: 0,
-            dance_burst_ticks: 0,
             mouth_envelope: Vec::new(),
             mouth_env_pos: 0,
             current_mouth_idx: 0,
@@ -204,16 +191,6 @@ impl Default for AvatarVisualState {
             focus_progress: 0.0,
             focus_started_at: None,
             focus_duration_secs: 25.0 * 60.0,
-            gaze_x: 0.0,
-            gaze_y: 0.0,
-            gaze_target_x: 0.0,
-            gaze_target_y: 0.0,
-            last_gaze_input_x: 0.0,
-            last_gaze_input_y: 0.0,
-            gaze_idle_secs: 0.0,
-            auto_glance_x: 0.0,
-            auto_glance_y: 0.0,
-            auto_glance_timer: 2.8,
             motes,
             rng_state: 0x5EED_CAFE_1234_5678,
         }
@@ -238,22 +215,6 @@ impl AvatarVisualState {
 
     pub fn is_teleporting(&self) -> bool {
         self.teleport_phase != TeleportPhase::None
-    }
-
-    pub fn set_gaze_target(&mut self, gx: f32, gy: f32) {
-        if gx.is_finite() && gy.is_finite() {
-            let cx = gx.clamp(-1.0, 1.0);
-            let cy = gy.clamp(-1.0, 1.0);
-            if (cx - self.last_gaze_input_x).abs() > 0.025
-                || (cy - self.last_gaze_input_y).abs() > 0.025
-            {
-                self.last_gaze_input_x = cx;
-                self.last_gaze_input_y = cy;
-                self.gaze_idle_secs = 0.0;
-            }
-            self.gaze_target_x = cx;
-            self.gaze_target_y = cy;
-        }
     }
 
     pub fn start_spawn_materialize(&mut self, sprites: &mut SpriteStore) {
@@ -368,11 +329,9 @@ impl AvatarVisualState {
                 // Let the 13-frame `wake.png` animation play out cleanly without glitch overwriting it
                 physics.scale_x = 1.06;
                 physics.scale_y = 0.94;
-                physics.impact_ripple = 0.65;
             } else {
                 physics.scale_x = 1.11;
                 physics.scale_y = 0.89;
-                physics.impact_ripple = 0.9;
                 if self.next_rand_f32() < 0.45 {
                     self.trigger_glitch(sprites);
                 } else {
@@ -446,7 +405,6 @@ impl AvatarVisualState {
                         if !self.reduced_motion && !self.power_saver_active && self.pose != "sleep" {
                             physics.scale_x = 1.045;
                             physics.scale_y = 0.955;
-                            physics.impact_ripple = physics.impact_ripple.max(0.35);
                         }
                     }
                     "home" => {
@@ -672,8 +630,6 @@ impl AvatarVisualState {
                 || self.blink_active
                 || self.glitch_active
                 || self.waking_active
-                || self.dance_burst_ticks > 0
-                || self.pose == "dance"
                 || self.pose == "perch"
                 || self.pose == "perch_music"
                 || self.audio_energy > 0.03)
@@ -724,36 +680,6 @@ impl AvatarVisualState {
                     mote.height_frac -= 1.0;
                 }
             }
-            // Smoothly ease visor eye gaze toward pointer (or natural micro-glances when pointer rests)
-            let dt_f = dt_clamped as f32;
-            self.gaze_idle_secs = (self.gaze_idle_secs + dt_f).min(60.0);
-            let (tx, ty) = if self.state == "thinking" {
-                (0.72f32, -0.52f32)
-            } else if self.gaze_idle_secs > 3.2 && self.state == "idle" {
-                self.auto_glance_timer -= dt_f;
-                if self.auto_glance_timer <= 0.0 {
-                    self.auto_glance_timer = 2.4 + self.next_rand_f32() * 2.8;
-                    let r1 = self.next_rand_f32();
-                    let r2 = self.next_rand_f32();
-                    if r1 < 0.35 {
-                        // Look back toward the user / center
-                        self.auto_glance_x = 0.0;
-                        self.auto_glance_y = 0.0;
-                    } else {
-                        self.auto_glance_x = (r1 * 2.0 - 1.0) * 0.72;
-                        self.auto_glance_y = (r2 * 2.0 - 1.0) * 0.45;
-                    }
-                }
-                (self.auto_glance_x, self.auto_glance_y)
-            } else {
-                (self.gaze_target_x, self.gaze_target_y)
-            };
-            let alpha = 1.0 - (-10.0 * dt_f).exp();
-            self.gaze_x += (tx - self.gaze_x) * alpha;
-            self.gaze_y += (ty - self.gaze_y) * alpha;
-        } else {
-            self.gaze_x = 0.0;
-            self.gaze_y = 0.0;
         }
 
         self.tick_accum += dt_clamped * 60.0;
@@ -888,10 +814,6 @@ impl AvatarVisualState {
             }
         }
 
-        if self.dance_burst_ticks > 0 {
-            self.dance_burst_ticks = self.dance_burst_ticks.saturating_sub(step_ticks);
-        }
-
         if self.pose == "perch_music"
             && self.manual_pose_override.is_none()
             && (!physics.perched || !self.auto_poses_enabled)
@@ -899,7 +821,7 @@ impl AvatarVisualState {
             self.pose = "normal".to_string();
         }
 
-        // Calm in-place holographic presence: subtle ambient aura shimmer & blink-glitch
+        // Calm in-place holographic presence: subtle ambient blink-glitch
         // without ever moving, hopping, or teleporting across the user's screen uninvited.
         if self.autonomous_life_enabled
             && !self.reduced_motion
@@ -914,15 +836,9 @@ impl AvatarVisualState {
             self.auto_life_timer -= step_ticks as i64;
             if self.auto_life_timer <= 0 {
                 self.auto_life_timer = 60 * (28 + (self.next_rand_f32() * 22.0) as i64);
-                let roll = self.next_rand_f32();
-                if roll < 0.55 {
-                    physics.impact_ripple = physics.impact_ripple.max(0.45);
-                } else {
-                    self.blink_active = true;
-                    self.blink_frame = 0;
-                    self.blink_is_glitch = true;
-                    physics.impact_ripple = physics.impact_ripple.max(0.32);
-                }
+                self.blink_active = true;
+                self.blink_frame = 0;
+                self.blink_is_glitch = true;
             }
         }
 
@@ -1004,8 +920,6 @@ impl AvatarRenderer {
                     ("glitch", 3u64, true, false)
                 } else if visual.waking_active {
                     ("wake", 3u64, false, true)
-                } else if visual.pose == "dance" || visual.dance_burst_ticks > 0 {
-                    ("dance", 3u64, false, false)
                 } else if visual.pose == "sleep" {
                     ("sleep", 8u64, false, false)
                 } else if visual.pose == "perch_music"
@@ -1071,8 +985,8 @@ impl AvatarRenderer {
             TeleportPhase::None => (1.0, 0.0, 1.0),
         };
 
-        let rx = 71.0 + audio_e * 23.0;
-        let ry = 16.0 + audio_e * 5.2;
+        let rx = 56.0 + audio_e * 20.0;
+        let ry = 13.0 + audio_e * 4.5;
         let glow_alpha = ((base_alpha as f32 + audio_e * 72.0).min(195.0) * tele_opacity) as u8;
 
         if !is_perched_pose && glow_alpha > 2 {
@@ -1248,27 +1162,6 @@ impl AvatarRenderer {
                     pixmap.draw_pixmap(0, 0, frame.as_ref(), &ghost_paint, sprite_ts.post_translate(-jx * 0.7, 1.5), None);
                 }
                 pixmap.draw_pixmap(0, 0, frame.as_ref(), &paint, sprite_ts, None);
-            }
-        }
-
-        // 3b-live. Live cursor-tracking glowing pupils & mood eyelids inside the green visor
-        if !visual.glitch_active
-            && !visual.is_teleporting()
-            && matches!(resolved_slot, "idle" | "drag" | "perch" | "perch_music")
-        {
-            let perch_baked_blink = matches!(resolved_slot, "perch" | "perch_music")
-                && (44..=47).contains(&(base_frame_idx % 60));
-            let idle_blink = resolved_slot == "idle" && visual.blink_active;
-            if !perch_baked_blink && !idle_blink {
-                draw_live_visor_eyes(
-                    pixmap,
-                    sprite_ts,
-                    resolved_slot,
-                    base_frame_idx,
-                    visual,
-                    physics,
-                    tele_opacity,
-                );
             }
         }
 
@@ -1597,204 +1490,7 @@ fn draw_focus_arc(pixmap: &mut Pixmap, cx: f32, cy: f32, rx: f32, ry: f32, progr
 }
 
 fn sprite_frame_body_dy(_slot: &str, _frame_idx: usize) -> f32 {
-    // Body & visor stay 100% locked inside idle/perch/perch_music sprite frames;
-    // Rust applies smooth 60fps floating-point breathing/hover so live eyes have 0.0px jitter.
     0.0
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_live_visor_eyes(
-    pixmap: &mut Pixmap,
-    sprite_ts: Transform,
-    slot: &str,
-    frame_idx: usize,
-    visual: &AvatarVisualState,
-    physics: &AvatarPhysics2D,
-    opacity: f32,
-) {
-    let alpha_u8 = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-    if alpha_u8 < 8 {
-        return;
-    }
-
-    let dy = sprite_frame_body_dy(slot, frame_idx);
-    // Canonical 240x384 sprite-cell anchors scaled uniformly to DEFAULT_TARGET_W x DEFAULT_TARGET_H
-    let k = DEFAULT_TARGET_W as f32 / 240.0;
-    let (l_eye, r_eye, eye_r, tilt) = match slot {
-        "idle" | "drag" => (
-            (110.45f32 * k, 149.91f32 * k + dy),
-            (125.36f32 * k, 146.43f32 * k + dy),
-            2.45f32 * k,
-            -0.2294f32,
-        ),
-        _ => (
-            (110.20f32 * k, 152.50f32 * k + dy),
-            (125.08f32 * k, 147.33f32 * k + dy),
-            2.40f32 * k,
-            -0.3341f32,
-        ),
-    };
-
-    let cos_t = tilt.cos();
-    let sin_t = tilt.sin();
-    let rot_pt = |cx: f32, cy: f32, lx: f32, ly: f32| -> (f32, f32) {
-        (cx + lx * cos_t - ly * sin_t, cy + lx * sin_t + ly * cos_t)
-    };
-
-    // Convert world gaze into slight pixel shift strictly inside the dark eye socket
-    let max_shift = eye_r * 0.46;
-    let gx = visual.gaze_x.clamp(-1.0, 1.0) * max_shift;
-    let gy = visual.gaze_y.clamp(-1.0, 1.0) * max_shift;
-
-    let grabbed = physics.state == PhysicsState::Grabbed;
-    let speaking = visual.state == "speaking";
-    let annoyed = !grabbed && !speaking && visual.mood == "annoyed";
-    let thinking = !grabbed && visual.state == "thinking";
-    let warm = !grabbed
-        && !annoyed
-        && !thinking
-        && (speaking || matches!(visual.mood.as_str(), "warm" | "playful"));
-    let alert = !grabbed
-        && !annoyed
-        && !thinking
-        && (physics.state == PhysicsState::Falling || visual.state == "listening");
-
-    let mut dark_paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    dark_paint.set_color_rgba8(9, 6, 18, alpha_u8);
-
-    let mut iris_outer = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    if warm {
-        iris_outer.set_color_rgba8(0, 168, 255, alpha_u8);
-    } else {
-        iris_outer.set_color_rgba8(0, 146, 255, alpha_u8);
-    }
-
-    let mut iris_inner = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    if alert {
-        iris_inner.set_color_rgba8(120, 244, 255, alpha_u8);
-    } else if warm {
-        iris_inner.set_color_rgba8(92, 232, 255, alpha_u8);
-    } else {
-        iris_inner.set_color_rgba8(56, 206, 255, alpha_u8);
-    }
-
-    let mut core_paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    core_paint.set_color_rgba8(9, 18, 42, alpha_u8);
-
-    let mut spec_paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    spec_paint.set_color_rgba8(255, 255, 255, alpha_u8);
-
-    let mut lid_paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
-    lid_paint.set_color_rgba8(0, 238, 152, alpha_u8);
-
-    let lash_stroke = Stroke {
-        width: (eye_r * 0.40).max(0.9),
-        line_cap: LineCap::Round,
-        ..Stroke::default()
-    };
-
-    for (eye_idx, (ex, ey)) in [l_eye, r_eye].into_iter().enumerate() {
-        // 1. Clean obsidian eye interior (eye_r * 1.36 covers 100% of static iris on both idle and perch)
-        if let Some(bg_c) = PathBuilder::from_circle(ex, ey, eye_r * 1.36) {
-            pixmap.fill_path(&bg_c, &dark_paint, tiny_skia::FillRule::Winding, sprite_ts, None);
-        }
-
-        // 2. Cursor-tracking electric-blue iris + deep core + crisp specular dot (always open & vivid when speaking!)
-        let (px, py) = rot_pt(ex, ey, gx, gy);
-        let iris_r = if alert {
-            eye_r * 0.98
-        } else if warm {
-            eye_r * 0.93
-        } else {
-            eye_r * 0.88
-        };
-        if let Some(c) = PathBuilder::from_circle(px, py, iris_r) {
-            pixmap.fill_path(&c, &iris_outer, tiny_skia::FillRule::Winding, sprite_ts, None);
-        }
-        if let Some(c) = PathBuilder::from_circle(px, py, iris_r * 0.72) {
-            pixmap.fill_path(&c, &iris_inner, tiny_skia::FillRule::Winding, sprite_ts, None);
-        }
-        if let Some(c) = PathBuilder::from_circle(px, py, iris_r * 0.44) {
-            pixmap.fill_path(&c, &core_paint, tiny_skia::FillRule::Winding, sprite_ts, None);
-        }
-        let (sx, sy) = rot_pt(px, py, -iris_r * 0.24, -iris_r * 0.24);
-        if let Some(c) = PathBuilder::from_circle(sx, sy, (iris_r * 0.28).max(0.55)) {
-            pixmap.fill_path(&c, &spec_paint, tiny_skia::FillRule::Winding, sprite_ts, None);
-        }
-
-        // 3. Subtle upper-brow accents strictly for `annoyed` and `thinking` (NEVER pinch eyes during speaking/warm!)
-        let w_lid = eye_r * 1.48;
-        let top_y = -eye_r * 1.38;
-        if annoyed {
-            // Crisp high-angle Trigger brow for genuine annoyance (keeps pupils 100% open & readable)
-            let inner_drop = -eye_r * 0.28;
-            let outer_drop = -eye_r * 0.76;
-            let (left_y, right_y) = if eye_idx == 0 {
-                (outer_drop, inner_drop)
-            } else {
-                (inner_drop, outer_drop)
-            };
-            let p1 = rot_pt(ex, ey, -w_lid, top_y);
-            let p2 = rot_pt(ex, ey, w_lid, top_y);
-            let p3 = rot_pt(ex, ey, w_lid, right_y);
-            let p4 = rot_pt(ex, ey, -w_lid, left_y);
-            let mut pb = PathBuilder::new();
-            pb.move_to(p1.0, p1.1);
-            pb.line_to(p2.0, p2.1);
-            pb.line_to(p3.0, p3.1);
-            pb.line_to(p4.0, p4.1);
-            pb.close();
-            if let Some(poly) = pb.finish() {
-                pixmap.fill_path(&poly, &lid_paint, tiny_skia::FillRule::Winding, sprite_ts, None);
-            }
-            let mut edge = PathBuilder::new();
-            edge.move_to(p4.0, p4.1);
-            edge.line_to(p3.0, p3.1);
-            if let Some(line) = edge.finish() {
-                pixmap.stroke_path(&line, &dark_paint, &lash_stroke, sprite_ts, None);
-            }
-        } else if grabbed || thinking {
-            // Playful unimpressed half-lid when grabbed ("put me down") / analytical brow when thinking
-            let lid_y = if grabbed { -eye_r * 0.34 } else { -eye_r * 0.42 };
-            let p1 = rot_pt(ex, ey, -w_lid, top_y);
-            let p2 = rot_pt(ex, ey, w_lid, top_y);
-            let p3 = rot_pt(ex, ey, w_lid, lid_y);
-            let p4 = rot_pt(ex, ey, -w_lid, lid_y);
-            let mut pb = PathBuilder::new();
-            pb.move_to(p1.0, p1.1);
-            pb.line_to(p2.0, p2.1);
-            pb.line_to(p3.0, p3.1);
-            pb.line_to(p4.0, p4.1);
-            pb.close();
-            if let Some(poly) = pb.finish() {
-                pixmap.fill_path(&poly, &lid_paint, tiny_skia::FillRule::Winding, sprite_ts, None);
-            }
-            let mut edge = PathBuilder::new();
-            edge.move_to(p4.0, p4.1);
-            edge.line_to(p3.0, p3.1);
-            if let Some(line) = edge.finish() {
-                pixmap.stroke_path(&line, &dark_paint, &lash_stroke, sprite_ts, None);
-            }
-        }
-    }
 }
 
 fn draw_live_mouth(
@@ -2244,7 +1940,7 @@ mod tests {
             IpcCommand::StateUpdate {
                 state: None,
                 text: None,
-                pose: Some("dance".to_string()),
+                pose: Some("sleep".to_string()),
                 pose_auto: false,
                 mood: None,
                 mouth_envelope: None,
@@ -2252,8 +1948,8 @@ mod tests {
             &mut sprites,
             &mut physics,
         );
-        assert_eq!(visual.pose, "dance");
-        assert_eq!(visual.manual_pose_override.as_deref(), Some("dance"));
+        assert_eq!(visual.pose, "sleep");
+        assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
 
         for auto_pose in ["perch_music", "normal"] {
             visual.apply_ipc(
@@ -2268,8 +1964,8 @@ mod tests {
                 &mut sprites,
                 &mut physics,
             );
-            assert_eq!(visual.pose, "dance");
-            assert_eq!(visual.manual_pose_override.as_deref(), Some("dance"));
+            assert_eq!(visual.pose, "sleep");
+            assert_eq!(visual.manual_pose_override.as_deref(), Some("sleep"));
         }
     }
 
@@ -2283,7 +1979,7 @@ mod tests {
             .join("sprites_v2");
         let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
         let mut visual = AvatarVisualState::default();
-        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+        let mut physics = AvatarPhysics2D::new(CANVAS_W as f64, CANVAS_H as f64, 100.0, 100.0);
         visual.autonomous_life_enabled = true;
 
         let mut saw_micro_life = false;
@@ -2299,15 +1995,15 @@ mod tests {
                 PhysicsState::Idle,
                 "Autonomous life must never launch random floor hops"
             );
-            if visual.glitch_active || visual.blink_active || physics.impact_ripple > 0.05 {
+            if visual.glitch_active || visual.blink_active {
                 saw_micro_life = true;
             }
         }
-        assert!(saw_micro_life, "Calm micro-life (blinks/glitches/aura pulse) should run");
+        assert!(saw_micro_life, "Calm micro-life (blinks/glitches) should run");
     }
 
     #[test]
-    fn live_visor_eyes_track_gaze_and_express_moods() {
+    fn speaking_mouth_and_thinking_state_render_cleanly() {
         let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
@@ -2316,48 +2012,9 @@ mod tests {
             .join("sprites_v2");
         let mut sprites = SpriteStore::new(bundled, Some(PathBuf::from("__nonexistent__")));
         let mut visual = AvatarVisualState::default();
-        let mut physics = AvatarPhysics2D::new(300.0, 420.0, 100.0, 100.0);
+        let mut physics = AvatarPhysics2D::new(CANVAS_W as f64, CANVAS_H as f64, 100.0, 100.0);
         let renderer = AvatarRenderer::new();
         let mut pm = Pixmap::new(CANVAS_W, CANVAS_H).unwrap();
-
-        // Smooth gaze easing toward target
-        visual.set_gaze_target(1.0, -0.5);
-        for _ in 0..15 {
-            visual.tick(1.0 / 60.0, &mut sprites, &mut physics);
-        }
-        assert!(visual.gaze_x > 0.7, "gaze_x should smoothly ease toward target");
-        assert!(visual.gaze_y < -0.35, "gaze_y should smoothly ease toward target");
-
-        // Neutral vs sarcastic (visor eyes must stay open & identical!) vs annoyed (visibly furrowed brow)
-        let visor_slice = |data: &[u8]| -> Vec<u8> {
-            let mut out = Vec::new();
-            for y in 160..220usize {
-                let row = y * CANVAS_W as usize * 4;
-                out.extend_from_slice(&data[row + 96 * 4..row + 168 * 4]);
-            }
-            out
-        };
-        visual.blink_active = false;
-        visual.glitch_active = false;
-        visual.mood = "neutral".to_string();
-        renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        let neutral_eyes = visor_slice(pm.data());
-
-        visual.mood = "sarcastic".to_string();
-        renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        assert_eq!(
-            visor_slice(pm.data()),
-            neutral_eyes,
-            "Sarcastic mood must keep open visor eyes without frowning eyelids"
-        );
-
-        visual.mood = "annoyed".to_string();
-        renderer.render(&mut pm, &visual, &physics, &mut sprites);
-        assert_ne!(
-            visor_slice(pm.data()),
-            neutral_eyes,
-            "Annoyed eyelids must update visor rendering"
-        );
 
         // Live audio pause closes mouth cleanly to 0 during speaking
         visual.mood = "neutral".to_string();

@@ -81,7 +81,6 @@ const CMD_OPEN_SETTINGS: u32 = 1008;
 const CMD_POSE_NORMAL: u32 = 1010;
 const CMD_POSE_PERCH: u32 = 1011;
 const CMD_POSE_PERCH_MUSIC: u32 = 1012;
-const CMD_POSE_DANCE: u32 = 1013;
 const CMD_POSE_SLEEP: u32 = 1014;
 const CMD_LAYER_TOPMOST: u32 = 1020;
 const CMD_LAYER_NORMAL: u32 = 1021;
@@ -373,7 +372,7 @@ impl OverlayApp {
         let ww = (area.width.round() as i32).max(1);
         let wh = (area.height.round() as i32).max(1);
         let pose = match self.visual.pose.as_str() {
-            "normal" | "perch" | "perch_music" | "dance" | "sleep" => self.visual.pose.as_str(),
+            "normal" | "perch" | "perch_music" | "sleep" => self.visual.pose.as_str(),
             _ => "normal",
         };
         let layer = self.visual.avatar_layer.as_str();
@@ -477,7 +476,6 @@ impl OverlayApp {
             );
         } else {
             self.visual.trigger_glitch(&mut self.sprites);
-            self.physics.impact_ripple = 0.75;
             self.physics.scale_x = 1.08;
             self.physics.scale_y = 0.92;
         }
@@ -680,23 +678,6 @@ impl OverlayApp {
             return true;
         }
 
-        // Live pointer gaze tracking for visor pupils (lightweight Win32 cursor poll)
-        if !self.visual.power_saver_active && !self.visual.reduced_motion {
-            let mut cur_pt = POINT { x: 0, y: 0 };
-            unsafe {
-                GetCursorPos(&mut cur_pt);
-            }
-            let face_x = self.physics.x + 155.4;
-            let perched_pose = self.physics.perched
-                || matches!(self.visual.pose.as_str(), "perch" | "perch_music");
-            let face_y = self.physics.y + if perched_pose { 241.0 } else { 209.0 };
-            let nx = ((cur_pt.x as f64 - face_x) / 340.0) as f32;
-            let ny = ((cur_pt.y as f64 - face_y) / 260.0) as f32;
-            let gx = nx / (1.0 + nx.abs());
-            let gy = ny / (1.0 + ny.abs());
-            self.visual.set_gaze_target(gx, gy);
-        }
-
         // If cursor-follow is enabled, steer gently toward cursor (multi-monitor aware)
         if self.visual.follow_cursor && !self.dragging && !self.visual.power_saver_active {
             let mut pt = POINT { x: 0, y: 0 };
@@ -809,7 +790,6 @@ impl OverlayApp {
                 add_item(poses, CMD_POSE_NORMAL, tr("Обычная", "Normal"), self.visual.pose == "normal");
                 add_item(poses, CMD_POSE_PERCH, tr("Сидеть", "Perch"), self.visual.pose == "perch");
                 add_item(poses, CMD_POSE_PERCH_MUSIC, tr("Вайб под музыку", "Music Vibe"), self.visual.pose == "perch_music");
-                add_item(poses, CMD_POSE_DANCE, tr("Танец", "Dance"), self.visual.pose == "dance");
                 add_item(poses, CMD_POSE_SLEEP, tr("Сон", "Sleep"), self.visual.pose == "sleep");
                 let lbl = to_wide_null(tr("Поза", "Pose"));
                 AppendMenuW(menu, MF_POPUP, poses as usize, lbl.as_ptr());
@@ -927,9 +907,6 @@ impl OverlayApp {
             }
             CMD_POSE_PERCH_MUSIC => {
                 self.visual.request_manual_pose("perch_music", &mut self.sprites);
-            }
-            CMD_POSE_DANCE => {
-                self.visual.request_manual_pose("dance", &mut self.sprites);
             }
             CMD_POSE_SLEEP => {
                 self.visual.request_manual_pose("sleep", &mut self.sprites);

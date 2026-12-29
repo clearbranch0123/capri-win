@@ -31,7 +31,6 @@ const CORE_SPECS: &[(&str, &str, u32, u32)] = &[
     ("blink_glitch", "blink_glitch.png", 4, 240),
     ("mouth", "mouth.png", 5, 240),
     ("glitch", "glitch.png", 10, 240),
-    ("dance", "dance.png", 16, 240),
     ("sleep", "sleep.png", 16, 240),
     ("wake", "wake.png", 13, 240),
     ("perch", "perch.png", 60, 240),

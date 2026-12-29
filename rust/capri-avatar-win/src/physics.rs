@@ -119,14 +119,14 @@ impl Default for PhysicsConfig {
             wall_splat_speed: 720.0,
             wall_splat_duration: 0.14,
             landing_duration: 0.22,
-            perch_seat_offset: 119.0,
+            perch_seat_offset: 97.0,
             shelf_snap_margin: 24.0,
             pendulum_stiffness: 36.0,
             pendulum_damping: 10.0,
             max_tilt_deg: 8.0,
             squash_stiffness: 120.0,
             squash_damping: 16.0,
-            edge_pad_x: 66.0,
+            edge_pad_x: 52.0,
             edge_pad_top: 74.0,
         }
     }
@@ -162,7 +162,6 @@ pub struct AvatarPhysics2D {
     scale_vx: f64,
     scale_vy: f64,
     pub canvas_offset_y: f64,
-    pub impact_ripple: f64,
 
     state_timer: f64,
     bounce_count: u8,
@@ -202,7 +201,6 @@ impl AvatarPhysics2D {
             scale_vx: 0.0,
             scale_vy: 0.0,
             canvas_offset_y: 0.0,
-            impact_ripple: 0.0,
             state_timer: 0.0,
             bounce_count: 0,
             sim_clock: 0.0,
@@ -223,7 +221,6 @@ impl AvatarPhysics2D {
             || self.tilt_deg.abs() > 0.15
             || (self.scale_x - 1.0).abs() > 0.005
             || (self.scale_y - 1.0).abs() > 0.005
-            || self.impact_ripple > 0.01
     }
 
     pub fn foot_x(&self) -> f64 {
@@ -370,7 +367,6 @@ impl AvatarPhysics2D {
                 self.state_timer = self.cfg.landing_duration;
                 self.scale_x = 1.10;
                 self.scale_y = 0.90;
-                self.impact_ripple = 1.0;
                 return;
             }
         }
@@ -458,7 +454,6 @@ impl AvatarPhysics2D {
         self.state_timer = self.cfg.landing_duration;
         self.scale_x = 1.14;
         self.scale_y = 0.86;
-        self.impact_ripple = 1.0;
         if let Some(surf) = target_surface {
             self.perched = true;
             self.perch_rel_x = Some(tx - surf.x_min);
@@ -569,11 +564,6 @@ impl AvatarPhysics2D {
         let dt = dt.clamp(0.001, 0.05);
         self.sim_clock += dt;
         let mut events = PhysicsStepEvents::default();
-
-        // Decay impact ripple
-        if self.impact_ripple > 0.0 {
-            self.impact_ripple = (self.impact_ripple - dt * 2.8).max(0.0);
-        }
 
         // Spring-return tilt & squash
         if self.state != PhysicsState::Grabbed {
@@ -734,7 +724,6 @@ impl AvatarPhysics2D {
                         self.state_timer = self.cfg.landing_duration;
                         self.scale_x = 1.14;
                         self.scale_y = 0.86;
-                        self.impact_ripple = 1.0;
                         events.landed = true;
                         events.perched = true;
                         return events;
@@ -752,7 +741,6 @@ impl AvatarPhysics2D {
                         self.bounce_count += 1;
                         self.scale_x = 1.14;
                         self.scale_y = 0.86;
-                        self.impact_ripple = 0.8;
                     } else {
                         self.vx = 0.0;
                         self.vy = 0.0;
@@ -769,7 +757,6 @@ impl AvatarPhysics2D {
                         self.state_timer = self.cfg.landing_duration;
                         self.scale_x = 1.16;
                         self.scale_y = 0.84;
-                        self.impact_ripple = 1.0;
                         events.landed = true;
                     }
                 }
