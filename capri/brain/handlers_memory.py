@@ -265,6 +265,10 @@ class MemoryHandlersMixin:
 
             # Hot-reload in-memory state from restored files so UI reflects them immediately
             try:
+                if res.restored_secrets and (self._cfg_dir / ".env").exists():
+                    from dotenv import load_dotenv
+
+                    load_dotenv(self._cfg_dir / ".env", override=True)
                 self.config = load_config(self._cfg_dir / "config.yaml")
                 if hasattr(self.agent, "update_config"):
                     self.agent.update_config(self.config)
@@ -277,9 +281,11 @@ class MemoryHandlersMixin:
                 ctx = getattr(self.agent, "context_store", None)
                 if ctx is not None and hasattr(ctx, "load"):
                     ctx.load()
-                org = getattr(self.agent, "organizer", None)
-                if org is not None and hasattr(org, "load"):
-                    org.load()
+                # Reset cached OrganizerStore instances so restored organizer.db is opened fresh
+                if hasattr(self, "_rpc_organizer_store"):
+                    self._rpc_organizer_store = None
+                if hasattr(self, "living") and hasattr(self.living, "_organizer_store"):
+                    self.living._organizer_store = None
                 self.agent.current_session_id = ""
                 self.agent.clear_history()
             except Exception as exc:

@@ -34,7 +34,7 @@ public static class CapriUpdater
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Capri-Desktop", "0.8.0"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
@@ -120,6 +120,16 @@ public static class CapriUpdater
             || host == "release-assets.githubusercontent.com";
     }
 
+    public static bool IsTrustedGitHubWebUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static (ReleaseAssetInfo? Asset, ReleaseAssetInfo? Checksums) SelectReleaseAssets(
         IReadOnlyList<ReleaseAssetInfo> assets,
         CapriInstallFlavor flavor)
@@ -128,18 +138,26 @@ public static class CapriUpdater
             a.Name.StartsWith("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
             && a.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
 
-        string? prefix = flavor switch
+        static bool MatchesFlavor(string name, CapriInstallFlavor flv) => flv switch
         {
-            CapriInstallFlavor.InstallerSelfContained => "Capri-Setup-win-x64-sc-",
-            CapriInstallFlavor.InstallerFrameworkDependent => "Capri-Setup-win-x64-fd-",
-            CapriInstallFlavor.PortableSelfContained => "Capri-Portable-win-x64-sc-",
-            CapriInstallFlavor.PortableFrameworkDependent => "Capri-Portable-win-x64-fd-",
-            _ => null,
+            CapriInstallFlavor.InstallerSelfContained =>
+                (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-sc-Setup.exe", StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith("Capri-Setup-win-x64-sc-", StringComparison.OrdinalIgnoreCase),
+            CapriInstallFlavor.InstallerFrameworkDependent =>
+                (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-fd-Setup.exe", StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith("Capri-Setup-win-x64-fd-", StringComparison.OrdinalIgnoreCase),
+            CapriInstallFlavor.PortableSelfContained =>
+                (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-sc-Portable.zip", StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith("Capri-Portable-win-x64-sc-", StringComparison.OrdinalIgnoreCase),
+            CapriInstallFlavor.PortableFrameworkDependent =>
+                (name.StartsWith("Capri-Win-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("-fd-Portable.zip", StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith("Capri-Portable-win-x64-fd-", StringComparison.OrdinalIgnoreCase),
+            _ => false,
         };
 
-        ReleaseAssetInfo? matched = prefix is null
+        ReleaseAssetInfo? matched = flavor == CapriInstallFlavor.DevSource
             ? null
-            : assets.FirstOrDefault(a => a.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            : assets.FirstOrDefault(a => MatchesFlavor(a.Name, flavor));
 
         return (matched, checksums);
     }
@@ -190,9 +208,11 @@ public static class CapriUpdater
         var tag = root.TryGetProperty("tag_name", out var tagP) && tagP.ValueKind == JsonValueKind.String
             ? (tagP.GetString() ?? string.Empty).Trim()
             : string.Empty;
-        var htmlUrl = root.TryGetProperty("html_url", out var urlP) && urlP.ValueKind == JsonValueKind.String
+        const string defaultReleasesUrl = "https://github.com/clearbranch0123/capri-win/releases";
+        var rawHtmlUrl = root.TryGetProperty("html_url", out var urlP) && urlP.ValueKind == JsonValueKind.String
             ? (urlP.GetString() ?? string.Empty).Trim()
-            : "https://github.com/clearbranch0123/capri-win/releases";
+            : defaultReleasesUrl;
+        var htmlUrl = IsTrustedGitHubWebUrl(rawHtmlUrl) ? rawHtmlUrl : defaultReleasesUrl;
         var body = root.TryGetProperty("body", out var bodyP) && bodyP.ValueKind == JsonValueKind.String
             ? (bodyP.GetString() ?? string.Empty).Trim()
             : string.Empty;

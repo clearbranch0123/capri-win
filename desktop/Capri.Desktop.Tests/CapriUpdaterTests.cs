@@ -63,10 +63,10 @@ public class CapriUpdaterTests
           "html_url": "https://github.com/clearbranch0123/capri-win/releases/tag/v0.8.0",
           "body": "Big update!",
           "assets": [
-            { "name": "Capri-Setup-win-x64-sc-v0.8.0.exe", "browser_download_url": "https://github.com/clearbranch0123/capri-win/releases/download/v0.8.0/Capri-Setup-win-x64-sc-v0.8.0.exe", "size": 12345 },
-            { "name": "Capri-Portable-win-x64-fd-v0.8.0.zip", "browser_download_url": "https://github.com/clearbranch0123/capri-win/releases/download/v0.8.0/Capri-Portable-win-x64-fd-v0.8.0.zip", "size": 6789 },
+            { "name": "Capri-Win-v0.8.0-sc-Setup.exe", "browser_download_url": "https://github.com/clearbranch0123/capri-win/releases/download/v0.8.0/Capri-Win-v0.8.0-sc-Setup.exe", "size": 12345 },
+            { "name": "Capri-Win-v0.8.0-fd-Portable.zip", "browser_download_url": "https://github.com/clearbranch0123/capri-win/releases/download/v0.8.0/Capri-Win-v0.8.0-fd-Portable.zip", "size": 6789 },
             { "name": "SHA256SUMS-v0.8.0.txt", "browser_download_url": "https://github.com/clearbranch0123/capri-win/releases/download/v0.8.0/SHA256SUMS-v0.8.0.txt", "size": 300 },
-            { "name": "Capri-Setup-win-x64-fd-v0.8.0.exe", "browser_download_url": "http://evil.example.com/payload.exe", "size": 999 }
+            { "name": "Capri-Win-v0.8.0-fd-Setup.exe", "browser_download_url": "http://evil.example.com/payload.exe", "size": 999 }
           ]
         }
         """;
@@ -74,12 +74,20 @@ public class CapriUpdaterTests
         var sc = CapriUpdater.ParseReleaseJson(json, "0.7.2", CapriInstallFlavor.InstallerSelfContained);
         Assert.True(sc.UpdateAvailable);
         Assert.Equal("v0.8.0", sc.LatestVersion);
-        Assert.Equal("Capri-Setup-win-x64-sc-v0.8.0.exe", sc.MatchedAsset?.Name);
+        Assert.Equal("Capri-Win-v0.8.0-sc-Setup.exe", sc.MatchedAsset?.Name);
         Assert.Equal("SHA256SUMS-v0.8.0.txt", sc.ChecksumsAsset?.Name);
+
+        var portFd = CapriUpdater.ParseReleaseJson(json, "0.7.2", CapriInstallFlavor.PortableFrameworkDependent);
+        Assert.Equal("Capri-Win-v0.8.0-fd-Portable.zip", portFd.MatchedAsset?.Name);
 
         // Untrusted http://evil.example.com asset must be rejected!
         var fd = CapriUpdater.ParseReleaseJson(json, "0.7.2", CapriInstallFlavor.InstallerFrameworkDependent);
         Assert.Null(fd.MatchedAsset);
+
+        // Untrusted html_url scheme must fall back to official GitHub releases page
+        const string badUrlJson = """{ "tag_name": "v0.8.0", "html_url": "file:///C:/Windows/System32/calc.exe", "assets": [] }""";
+        var safeCheck = CapriUpdater.ParseReleaseJson(badUrlJson, "0.7.2", CapriInstallFlavor.DevSource);
+        Assert.Equal("https://github.com/clearbranch0123/capri-win/releases", safeCheck.ReleaseUrl);
     }
 
     [Fact]

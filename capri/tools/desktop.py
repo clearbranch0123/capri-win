@@ -499,7 +499,7 @@ async def focus_window(target: str = "capri") -> str:
         return f"Ошибка при переводе фокуса: {e}"
 
 
-@tool(description="Самоуправление Capri. action: 'focus', 'maximize', 'minimize', 'snap_left', 'snap_right', 'set_mode' (value: 'focus'|'normal'|'playful'|'quiet'), 'avatar_action' (value: 'normal'|'perch'|'perch_music'|'dance'|'sleep'|'glitch'|'toggle'), 'mood'.")
+@tool(description="Самоуправление Capri. action: 'focus', 'maximize', 'minimize', 'snap_left', 'snap_right', 'set_mode' (value: 'focus'|'normal'|'playful'|'quiet'), 'avatar_action' (value: 'normal'|'perch'|'perch_music'|'sleep'|'glitch'|'toggle'), 'mood'.")
 async def capri_self_control(action: str, value: str = "") -> str:
     action_clean = (action or "").strip().lower()
     val_clean = (value or "").strip().lower()

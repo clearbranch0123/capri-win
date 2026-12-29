@@ -77,8 +77,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAppNow}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent and ShouldLaunchAfterSilent
 
 [Code]
+function ShouldLaunchAfterSilent(): Boolean;
+begin
+  Result := Pos('/LAUNCHAFTER', Uppercase(GetCmdTail())) > 0;
+end;
 function HasDotNet10InRegKey(const RootKey: Integer; const SubKey: String): Boolean;
 var
   Names: TArrayOfString;

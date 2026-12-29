@@ -174,6 +174,7 @@ public partial class App : System.Windows.Application
             }
         };
         _mainWindow.SetupWizardRequested += () => _ = OpenOnboardingWizardSafeAsync();
+        _mainWindow.UpdateInstallerLaunched += () => _ = QuitHostAsync();
         _mainWindow.SettingsSaved += SyncHotkeys;
         _mainWindow.UiLanguageApplied += ApplyUiLanguage;
         _mainWindow.GameModeOverrideChanged += ov =>
@@ -242,7 +243,7 @@ public partial class App : System.Windows.Application
         _trayService.GameModeToggleRequested += active => Dispatcher.Invoke(() => SetManualGameMode(active));
         _trayService.RunDoctorRequested += () => Dispatcher.Invoke(() =>
         {
-            ShowMainWindow(CyberdeckSection.Chat);
+            ShowMainWindow(CyberdeckSection.Hub);
             _ = _mainWindow.RunDoctorFromHostAsync();
         });
         _trayService.RestartBrainRequested += () => _ = RestartBrainFromHostAsync();

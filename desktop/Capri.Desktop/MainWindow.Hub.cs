@@ -859,6 +859,7 @@ public partial class MainWindow
     }
 
     private UpdateCheckResult? _lastUpdateCheck;
+    public event Action? UpdateInstallerLaunched;
 
     private static string GetCurrentAppVersion()
     {
@@ -903,6 +904,10 @@ public partial class MainWindow
 
         if (check.Flavor == CapriInstallFlavor.DevSource || check.MatchedAsset is null)
         {
+            if (!CapriUpdater.IsTrustedGitHubWebUrl(check.ReleaseUrl))
+            {
+                return;
+            }
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -931,9 +936,14 @@ public partial class MainWindow
                 try { await _brain.ExportProfileBackupAsync(includeSecrets: false).ConfigureAwait(true); } catch { }
             }
 
+            var safeTag = string.Concat(check.LatestVersion.Where(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_'));
+            if (string.IsNullOrWhiteSpace(safeTag))
+            {
+                safeTag = "latest";
+            }
             var updatesDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Capri", "updates", check.LatestVersion);
+                "Capri", "updates", safeTag);
             var prog = new Progress<int>(pct =>
             {
                 HubUpdateProgress.Value = pct;
@@ -946,9 +956,11 @@ public partial class MainWindow
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = verifiedFile,
-                    Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS",
+                    Arguments = "/SILENT /CLOSEAPPLICATIONS /LAUNCHAFTER",
                     UseShellExecute = true,
                 });
+                UpdateInstallerLaunched?.Invoke();
+                return;
             }
             else
             {

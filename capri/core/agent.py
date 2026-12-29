@@ -952,15 +952,33 @@ class CapriAgent:
 
                 yield AgentEvent("done", final_response_text)
                 if speak and self.config.voice.tts_enabled and final_response_text and not self._abort_requested:
+                    self._tts_gen = getattr(self, "_tts_gen", 0) + 1
+                    my_fast_gen = self._tts_gen
+
                     async def _speak_fast() -> None:
                         try:
                             await asyncio.wait_for(self.tts.speak(final_response_text), timeout=25.0)
                         except Exception as e:
                             logger.error(f"Fast-command TTS error: {e}")
+                        finally:
+                            if not await_tts:
+                                if self._bg_tts_task is asyncio.current_task():
+                                    self._bg_tts_task = None
+                                if my_fast_gen == getattr(self, "_tts_gen", my_fast_gen):
+                                    self._tts_active = False
+                                    self._emit_tts_state(False)
+                                    try:
+                                        from ..ui.client import notify_avatar
+                                        mood_now = str(getattr(getattr(self, "emotions", None), "mood", "neutral") or "neutral")
+                                        await asyncio.to_thread(notify_avatar, "idle", None, {"mood": mood_now})
+                                    except Exception:
+                                        pass
 
                     if await_tts:
                         await _speak_fast()
                     else:
+                        self._tts_active = True
+                        self._emit_tts_state(True)
                         self._bg_tts_task = asyncio.create_task(_speak_fast(), name="capri-bg-tts-fast")
                 return
 

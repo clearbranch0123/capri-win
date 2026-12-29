@@ -29,17 +29,21 @@ from .. import __version__
 from .config import USER_CONFIG_DIR, scrub_config_secrets
 
 BACKUP_SCHEMA_VERSION = 1
+MAX_ARCHIVE_ENTRY_BYTES = 256 * 1024 * 1024
 
+PROFILE_SQLITE_FILES: tuple[str, ...] = (
+    "sessions.db",
+    "organizer.db",
+)
 PROFILE_JSON_FILES: tuple[str, ...] = (
     "memory.json",
     "emotion.json",
     "context.json",
     "initiative.json",
-    "organizer.json",
     "desktop_v03.json",
 )
 ALLOWED_ARCHIVE_FILES: frozenset[str] = frozenset(
-    {"manifest.json", "sessions.db", "config.yaml", ".env", *PROFILE_JSON_FILES}
+    {"manifest.json", "config.yaml", ".env", "organizer.json", *PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES}
 )
 
 
@@ -100,6 +104,11 @@ def export_profile_backup(
         output_path = backups_dir / f"capri_profile_v{__version__}_{stamp}.capri-backup.zip"
 
     output_path = Path(output_path)
+    raw_out_str = str(output_path).strip()
+    if raw_out_str.startswith("\\\\") or output_path.suffix.lower() != ".zip":
+        raise ValueError("Путь резервной копии должен быть безопасным локальным файлом с расширением .zip.")
+    if output_path.exists() and output_path.is_symlink():
+        raise ValueError("Отказ записи резервной копии поверх символической ссылки.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     files_checksums: dict[str, str] = {}
@@ -109,12 +118,13 @@ def export_profile_backup(
         tmp_dir = Path(tmp)
         staged: dict[str, Path] = {}
 
-        # 1. SQLite sessions database (online consistent backup)
-        sessions_src = src_dir / "sessions.db"
-        if sessions_src.exists():
-            snap_db = tmp_dir / "sessions.db"
-            _sqlite_safe_snapshot(sessions_src, snap_db)
-            staged["sessions.db"] = snap_db
+        # 1. SQLite databases (sessions.db + organizer.db — online consistent backup)
+        for db_name in PROFILE_SQLITE_FILES:
+            db_src = src_dir / db_name
+            if db_src.exists() and db_src.is_file():
+                snap_db = tmp_dir / db_name
+                _sqlite_safe_snapshot(db_src, snap_db)
+                staged[db_name] = snap_db
 
         # 2. JSON state files (memory, emotion, context, initiative)
         for fname in PROFILE_JSON_FILES:
@@ -193,13 +203,19 @@ def restore_profile_backup(
             raise ValueError(f"Повреждённый ZIP-архив: {e}") from e
 
         with zf:
-            names = zf.namelist()
-            # Path traversal / unexpected entry protection
-            for name in names:
+            infos = zf.infolist()
+            if len(infos) > 32:
+                raise ValueError("Архив содержит слишком много файлов.")
+            names = [info.filename for info in infos]
+            # Path traversal / zip-bomb / unexpected entry protection
+            for info in infos:
+                name = info.filename
                 if name.startswith("/") or ".." in Path(name).parts or "\\" in name:
                     raise ValueError(f"Небезопасный путь в архиве: {name}")
                 if name not in ALLOWED_ARCHIVE_FILES:
                     raise ValueError(f"Недопустимый файл в архиве профиля: {name}")
+                if info.file_size > MAX_ARCHIVE_ENTRY_BYTES:
+                    raise ValueError(f"Файл '{name}' превышает допустимый размер резервной копии.")
 
             if "manifest.json" not in names:
                 raise ValueError("Архив не содержит manifest.json.")
@@ -249,8 +265,8 @@ def restore_profile_backup(
                     if fname == ".env":
                         restored_secrets = True
 
-                if fname == "sessions.db" and not _verify_sqlite_integrity(staged_file):
-                    raise ValueError("Файл sessions.db в архиве не прошёл SQLite PRAGMA integrity_check.")
+                if fname in PROFILE_SQLITE_FILES and not _verify_sqlite_integrity(staged_file):
+                    raise ValueError(f"Файл {fname} в архиве не прошёл SQLite PRAGMA integrity_check.")
                 if fname.endswith(".json"):
                     try:
                         json.loads(staged_file.read_text(encoding="utf-8"))
@@ -261,25 +277,23 @@ def restore_profile_backup(
 
         # Create safety snapshot of current profile before overwriting
         pre_snap: Optional[Path] = None
-        if create_pre_restore_snapshot and any((target_dir / f).exists() for f in ("sessions.db", *PROFILE_JSON_FILES)):
+        if create_pre_restore_snapshot and any((target_dir / f).exists() for f in (*PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES)):
             pre_dir = target_dir / "backups"
             pre_dir.mkdir(parents=True, exist_ok=True)
             pre_path = pre_dir / f"pre_restore_{int(time.time())}.capri-backup.zip"
             pre_snap = export_profile_backup(output_path=pre_path, profile_dir=target_dir).archive_path
 
-        # Atomic-style replacement into target_dir
+        # Atomic-style replacement into target_dir (use SQLite online backup API for DBs to avoid WinError 32 on WAL locks)
         restored: list[str] = []
         for fname, staged_file in extracted.items():
             dst = target_dir / fname
-            if fname == "sessions.db":
-                # Clean stale WAL/SHM sidecars before swapping DB
-                for sidecar in (target_dir / "sessions.db-wal", target_dir / "sessions.db-shm"):
-                    if sidecar.exists():
-                        try:
-                            sidecar.unlink()
-                        except OSError:
-                            pass
-            shutil.copy2(staged_file, dst)
+            if fname in PROFILE_SQLITE_FILES:
+                if dst.exists():
+                    _sqlite_safe_snapshot(staged_file, dst)
+                else:
+                    shutil.copy2(staged_file, dst)
+            else:
+                shutil.copy2(staged_file, dst)
             restored.append(fname)
 
     return RestoreResult(

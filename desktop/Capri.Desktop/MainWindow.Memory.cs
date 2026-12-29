@@ -289,7 +289,11 @@ public partial class MainWindow
                 : 0;
             _activeSessionId = null;
             _messages.Clear();
+            _latestTurnId = null;
+            _latestTurnText = string.Empty;
+            EmitActiveChatPreview();
             await LoadMemorySnapshotAsync().ConfigureAwait(true);
+            await LoadOrganizerAsync().ConfigureAwait(true);
             await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
             await SafeLoadSettingsAsync().ConfigureAwait(true);
             MemoryStatusText.Text = UiStrings.F("Memory.BackupImportOk", count);

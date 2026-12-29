@@ -15,22 +15,39 @@ from capri.core.backup import export_profile_backup, restore_profile_backup
 from capri.core.config import AppConfig
 
 
-def test_backup_excludes_env_by_default_and_includes_organizer_and_desktop(tmp_path: Path):
+def test_backup_excludes_env_by_default_and_includes_organizer_db_and_desktop(tmp_path: Path):
+    from capri.core.organizer import OrganizerStore
+
     prof = tmp_path / "profile"
     prof.mkdir()
     (prof / "memory.json").write_text(json.dumps({"entries": {"k1": {"fact": "likes rust"}}}), encoding="utf-8")
-    (prof / "organizer.json").write_text(json.dumps({"todos": [{"id": "t1", "title": "Ship 0.8.0"}]}), encoding="utf-8")
+    org = OrganizerStore(prof / "organizer.db")
+    org.add_note("Ship 0.8.0", kind="todo")
     (prof / "desktop_v03.json").write_text(json.dumps({"GlobalHotkeysEnabled": True}), encoding="utf-8")
     (prof / ".env").write_text("DEEPSEEK_API_KEY=sk-secret-123\n", encoding="utf-8")
+
+    # Non-.zip output path must be rejected
+    with pytest.raises(ValueError):
+        export_profile_backup(output_path=tmp_path / "evil.exe", profile_dir=prof)
 
     out = tmp_path / "safe.capri-backup.zip"
     res = export_profile_backup(output_path=out, profile_dir=prof)
     assert res.includes_secrets is False
     assert ".env" not in res.included_files
-    assert "organizer.json" in res.included_files
+    assert "organizer.db" in res.included_files
     assert "desktop_v03.json" in res.included_files
     with zipfile.ZipFile(out, "r") as zf:
         assert ".env" not in zf.namelist()
+        assert "organizer.db" in zf.namelist()
+
+    # Verify live SQLite restore of organizer.db
+    dst = tmp_path / "restored"
+    dst.mkdir()
+    OrganizerStore(dst / "organizer.db")  # pre-existing DB with WAL
+    r = restore_profile_backup(out, profile_dir=dst, create_pre_restore_snapshot=False)
+    assert "organizer.db" in r.restored_files
+    restored_items = OrganizerStore(dst / "organizer.db").list_notes(include_done=True)
+    assert any(it.title == "Ship 0.8.0" for it in restored_items)
 
 
 def test_backup_opt_in_env_roundtrip_respects_restore_secrets_flag(tmp_path: Path):
