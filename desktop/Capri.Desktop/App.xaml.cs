@@ -549,7 +549,16 @@ public partial class App : System.Windows.Application
         {
             owner._avatarPinned = menu.Pinned;
             owner._manualGameModeActive = menu.GameMode;
-            owner._avatarMenuWindow?.ShowAt(menu, owner.GetLastAvatarBounds());
+            Rect? avoid = null;
+            if (owner._mainWindow is { IsVisible: true } mw && mw.ActualWidth > 40)
+            {
+                avoid = new Rect(mw.Left, mw.Top, mw.ActualWidth, mw.ActualHeight);
+            }
+            else if (owner._quickAskWindow is { IsVisible: true } qa && qa.ActualWidth > 40)
+            {
+                avoid = new Rect(qa.Left, qa.Top, qa.ActualWidth, qa.ActualHeight);
+            }
+            owner._avatarMenuWindow?.ShowAt(menu, owner.GetLastAvatarBounds(), avoid);
         });
         public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => owner.UpdateAvatarBounds(bounds);
         public void OnAvatarInteraction(AvatarInteractionEvent interaction) => owner.HandleAvatarInteraction(interaction);

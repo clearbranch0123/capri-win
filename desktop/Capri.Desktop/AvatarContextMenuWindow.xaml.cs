@@ -55,7 +55,7 @@ public partial class AvatarContextMenuWindow : Window
         _outsideClickTimer.Tick += OnOutsideClickTick;
     }
 
-    public void ShowAt(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? avatarBounds = null)
+    public void ShowAt(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? avatarBounds = null, Rect? avoidRect = null)
     {
         _snapshot = menu;
         _closing = false;
@@ -64,32 +64,15 @@ public partial class AvatarContextMenuWindow : Window
         StateBadgeBorder.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
 
-        // Keep layered window alpha at 0 until layout and final clamped coordinates are ready
-        // so Windows DWM never flashes a stale bitmap frame on Show().
-        BeginAnimation(OpacityProperty, null);
-        Opacity = 0.0;
-
         double dpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
-        PositionClamped(menu, avatarBounds, dpi);
+        PositionClamped(menu, avatarBounds, dpi, avoidRect);
         Show();
         UpdateLayout();
         var winDpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        PositionClamped(menu, avatarBounds, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi);
+        PositionClamped(menu, avatarBounds, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi, avoidRect);
         Activate();
         Mouse.Synchronize();
         _outsideClickTimer.Start();
-
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
-        {
-            if (_closing || !IsVisible)
-            {
-                return;
-            }
-            BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(115))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            });
-        });
     }
 
     private void OnOutsideClickTick(object? sender, EventArgs e)
@@ -123,7 +106,7 @@ public partial class AvatarContextMenuWindow : Window
         }
     }
 
-    private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double dpi)
+    private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double dpi, Rect? avoidRect = null)
     {
         double mw = ActualWidth > 40 ? ActualWidth : Width;
         double mh = ActualHeight > 40 ? ActualHeight : 168.0;
@@ -134,36 +117,64 @@ public partial class AvatarContextMenuWindow : Window
         double waBottom = ((bounds is { WorkHeight: > 100 } ? bounds.WorkTop + bounds.WorkHeight : menu.WorkTop + menu.WorkHeight)) / dpi;
 
         const double margin = 6.0;
+        double maxLeft = Math.Max(waLeft + margin, waRight - mw - margin);
+        double maxTop = Math.Max(waTop + margin, waBottom - mh - margin);
         double targetX;
         double targetY;
 
+        bool OverlapsAvoid(double x, double y) =>
+            avoidRect is { Width: > 1, Height: > 1 } av
+            && new Rect(x + 8, y + 8, Math.Max(1, mw - 16), Math.Max(1, mh - 16)).IntersectsWith(av);
+
         if (bounds is { Width: > 20, Height: > 20 })
         {
-            // Fixed deterministic anchor relative to Capri's body:
-            // Prefer left side beside her upper torso; flip to right side if near left screen edge.
             double avLeft = bounds.X / dpi;
             double avRight = (bounds.X + bounds.Width) / dpi;
             double avTop = bounds.Y / dpi;
             double avHeight = bounds.Height / dpi;
 
-            const double shadowOverlap = 4.0; // MenuRoot has 10px shadow margin
-            double leftCandidate = avLeft - mw + shadowOverlap;
-            double rightCandidate = avRight - shadowOverlap;
+            const double shadowOverlap = 4.0;
+            double leftX = avLeft - mw + shadowOverlap;
+            double rightX = avRight - shadowOverlap;
+            double sideY = Math.Clamp(avTop + Math.Max(0.0, avHeight * 0.14), waTop + margin, maxTop);
+            double aboveX = Math.Clamp((avLeft + avRight - mw) * 0.5, waLeft + margin, maxLeft);
+            double aboveY = avTop - mh + shadowOverlap;
 
-            if (leftCandidate >= waLeft + margin)
+            bool leftFits = leftX >= waLeft + margin;
+            bool rightFits = rightX + mw <= waRight - margin;
+            bool aboveFits = aboveY >= waTop + margin;
+
+            // Prefer left -> right -> above, avoiding overlap with open Cyberdeck / Micro-HUD
+            if (leftFits && !OverlapsAvoid(leftX, sideY))
             {
-                targetX = leftCandidate;
+                targetX = leftX;
+                targetY = sideY;
             }
-            else if (rightCandidate + mw <= waRight - margin)
+            else if (rightFits && !OverlapsAvoid(rightX, sideY))
             {
-                targetX = rightCandidate;
+                targetX = rightX;
+                targetY = sideY;
+            }
+            else if (aboveFits && !OverlapsAvoid(aboveX, aboveY))
+            {
+                targetX = aboveX;
+                targetY = aboveY;
+            }
+            else if (leftFits)
+            {
+                targetX = leftX;
+                targetY = sideY;
+            }
+            else if (rightFits)
+            {
+                targetX = rightX;
+                targetY = sideY;
             }
             else
             {
-                targetX = (waRight - avRight) >= (avLeft - waLeft) ? rightCandidate : leftCandidate;
+                targetX = (waRight - avRight) >= (avLeft - waLeft) ? rightX : leftX;
+                targetY = sideY;
             }
-
-            targetY = avTop + Math.Max(0.0, avHeight * 0.14);
         }
         else
         {
@@ -179,8 +190,6 @@ public partial class AvatarContextMenuWindow : Window
             }
         }
 
-        double maxLeft = Math.Max(waLeft + margin, waRight - mw - margin);
-        double maxTop = Math.Max(waTop + margin, waBottom - mh - margin);
         Left = Math.Clamp(targetX, waLeft + margin, maxLeft);
         Top = Math.Clamp(targetY, waTop + margin, maxTop);
     }
@@ -195,8 +204,6 @@ public partial class AvatarContextMenuWindow : Window
         _closing = true;
         Keyboard.ClearFocus();
         Mouse.Capture(null);
-        BeginAnimation(OpacityProperty, null);
-        Opacity = 0.0;
         Hide();
     }
 
