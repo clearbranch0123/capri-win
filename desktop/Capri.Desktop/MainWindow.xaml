@@ -165,7 +165,7 @@
             <RowDefinition Height="34" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="32" />
+            <RowDefinition Height="38" />
         </Grid.RowDefinitions>
 
         <!-- Hidden compatibility anchors for legacy code-behind references (Chat lives in Micro-HUD) -->
@@ -1714,11 +1714,11 @@
         </Grid>
 
         <!-- Row 4: Terminal Bottom Status Bar -->
-        <Border Grid.Row="4" Background="#B00D091A" BorderBrush="#2E2450" BorderThickness="0,1,0,0" Padding="28,0,26,6">
-            <DockPanel VerticalAlignment="Center">
-                <TextBlock x:Name="TermFooterRightText" DockPanel.Dock="Right" Text="Controls" FontFamily="Consolas" FontSize="10.5" Foreground="#7B719E" VerticalAlignment="Center" />
-                <TextBlock x:Name="TermFooterStatusText" Text="Ready" FontFamily="Consolas" FontSize="10.5" Foreground="#00E5FF" VerticalAlignment="Center" />
-            </DockPanel>
+        <Border Grid.Row="4" Background="#B00D091A" BorderBrush="#2E2450" BorderThickness="0,1,0,0" Padding="24,5,24,15">
+            <Grid VerticalAlignment="Center">
+                <TextBlock x:Name="TermFooterStatusText" Text="Ready" HorizontalAlignment="Left" FontFamily="Consolas" FontSize="10.5" Foreground="#00E5FF" VerticalAlignment="Center" />
+                <TextBlock x:Name="TermFooterRightText" Text="Controls" HorizontalAlignment="Right" FontFamily="Consolas" FontSize="10.5" Foreground="#7B719E" VerticalAlignment="Center" />
+            </Grid>
         </Border>
     </Grid>
         </controls:ChamferedBorder>
