@@ -1392,39 +1392,41 @@
                 <!-- ========================================================= -->
                 <!-- SECTION 4: EMBEDDED SETTINGS WORKSPACE                     -->
                 <!-- ========================================================= -->
-                <Grid x:Name="SettingsSectionView" Visibility="Collapsed" Margin="16,6,16,4">
+                <Grid x:Name="SettingsSectionView" Visibility="Collapsed" Margin="16,4,16,4">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Ellipse Width="8" Height="8" Fill="#D9466E" Margin="0,0,9,0" VerticalAlignment="Center" />
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="7" Height="7" Fill="#D9466E" Margin="0,0,8,0" VerticalAlignment="Center" />
                             <TextBlock Text="{DynamicResource Str.Settings.Title}"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       FontSize="18"
+                                       FontSize="15.5"
                                        FontWeight="Bold"
                                        Foreground="#F8FAFC" />
                         </StackPanel>
                         <TextBlock Text="{DynamicResource Str.Settings.Subtitle}"
-                                   Foreground="#64748B" FontSize="12.5" />
-                    </StackPanel>
+                                   Foreground="#64748B" FontSize="11.5"
+                                   Margin="10,0,0,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
 
                     <TabControl x:Name="SettingsTabControl" Grid.Row="1">
                         <TabItem Header="{DynamicResource Str.Settings.TabLlm}">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
-                                    <Grid Margin="0,0,0,12">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Provider}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="LlmProviderCombo" Height="34" SelectionChanged="OnLlmProviderSelectionChanged">
+                                            <TextBlock Text="{DynamicResource Str.Settings.Provider}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="LlmProviderCombo" Height="30" SelectionChanged="OnLlmProviderSelectionChanged">
                                                 <ComboBoxItem Content="groq" />
                                                 <ComboBoxItem Content="deepseek" />
                                                 <ComboBoxItem Content="gemini" />
@@ -1438,54 +1440,58 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Model}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="LlmModelBox" Height="34" IsEditable="True" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Model}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="LlmModelBox" Height="30" IsEditable="True" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.BaseUrl}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                    <TextBox x:Name="LlmBaseUrlBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,12" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.BaseUrl}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                    <TextBox x:Name="LlmBaseUrlBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,8" />
 
-                                    <Grid Margin="0,0,0,12">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Temperature}" Foreground="#ABA2CC" FontSize="11.5" Margin="0,0,0,4" />
-                                            <TextBox x:Name="LlmTempBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.Temperature}" Foreground="#ABA2CC" FontSize="11" Margin="0,0,0,3" />
+                                            <TextBox x:Name="LlmTempBox" MinHeight="28" Height="28" Padding="8,3" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,3" />
                                             <Slider x:Name="LlmTempSlider" Minimum="0.0" Maximum="2.0" Value="0.75" TickFrequency="0.05" IsSnapToTickEnabled="True" Style="{StaticResource CapriTerminalSlider}" ValueChanged="OnLlmTempSliderChanged" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.MaxTokens}" Foreground="#ABA2CC" FontSize="11.5" Margin="0,0,0,4" />
-                                            <TextBox x:Name="LlmMaxTokensBox" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,4" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.MaxTokens}" Foreground="#ABA2CC" FontSize="11" Margin="0,0,0,3" />
+                                            <TextBox x:Name="LlmMaxTokensBox" MinHeight="28" Height="28" Padding="8,3" Style="{StaticResource CapriDarkTextBox}" Margin="0,0,0,3" />
                                             <Slider x:Name="LlmMaxTokensSlider" Minimum="256" Maximum="8192" Value="1024" TickFrequency="128" IsSnapToTickEnabled="True" Style="{StaticResource CapriTerminalSlider}" ValueChanged="OnLlmMaxTokensSliderChanged" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                    <PasswordBox x:Name="LlmApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                    <PasswordBox x:Name="LlmApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
                         <TabItem Header="{DynamicResource Str.Settings.TabVoice}">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="TtsEnabledCheck" Content="{DynamicResource Str.Settings.TtsEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,10" />
+                                    <UniformGrid Columns="3" Margin="0,0,0,8">
+                                        <CheckBox x:Name="TtsEnabledCheck" Content="{DynamicResource Str.Settings.TtsEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,0" />
+                                        <CheckBox x:Name="WakeWordCheck" Content="{DynamicResource Str.Settings.WakeWord}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,0" />
+                                        <CheckBox x:Name="BargeInCheck" Content="{DynamicResource Str.Settings.BargeIn}" Style="{StaticResource CapriTogglePillCheckBox}" />
+                                    </UniformGrid>
 
-                                    <Grid Margin="0,0,0,12">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.TtsEngine}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="TtsEngineCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.TtsEngine}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="TtsEngineCombo" Height="30">
                                                 <ComboBoxItem Content="fish" />
                                                 <ComboBoxItem Content="edge" />
                                                 <ComboBoxItem Content="elevenlabs" />
@@ -1494,37 +1500,36 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.SttMode}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="SttModeCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.SttMode}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="SttModeCombo" Height="30">
                                                 <ComboBoxItem Content="groq" />
                                                 <ComboBoxItem Content="local" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="4">
-                                            <TextBlock Text="{DynamicResource Str.Settings.SttLang}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="SttLangCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.SttLang}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="SttLangCombo" Height="30">
                                                 <ComboBoxItem Content="ru" />
                                                 <ComboBoxItem Content="en" />
                                             </ComboBox>
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="WakeWordCheck" Content="{DynamicResource Str.Settings.WakeWord}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,2,0,6" />
-                                    <Border Background="#0B0F1A" BorderBrush="#1F2A40" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                    <Border Background="#0B0F1A" BorderBrush="#1F2A40" BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,0,0,8">
                                         <StackPanel>
                                             <DockPanel>
                                                 <Button x:Name="DownloadVoskButton"
                                                         DockPanel.Dock="Right"
                                                         Content="{DynamicResource Str.Settings.VoskDownloadBtn}"
-                                                        Height="26"
-                                                        Padding="10,0"
-                                                        FontSize="11"
+                                                        Height="24"
+                                                        Padding="9,0"
+                                                        FontSize="10.5"
                                                         Style="{StaticResource CapriGhostButton}"
                                                         Click="OnDownloadVoskClick" />
                                                 <TextBlock x:Name="VoskModelStatusText"
                                                            Text="{DynamicResource Str.Settings.VoskMissing}"
                                                            Foreground="#94A3B8"
-                                                           FontSize="11.5"
+                                                           FontSize="11"
                                                            VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
@@ -1533,30 +1538,29 @@
                                                          Minimum="0"
                                                          Maximum="100"
                                                          Height="4"
-                                                         Margin="0,7,0,0"
+                                                         Margin="0,5,0,0"
                                                          Background="#141B2D"
                                                          Foreground="#38BDF8"
                                                          BorderThickness="0" />
                                         </StackPanel>
                                     </Border>
-                                    <CheckBox x:Name="BargeInCheck" Content="{DynamicResource Str.Settings.BargeIn}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,12" />
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                    <PasswordBox x:Name="GroqApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                    <PasswordBox x:Name="GroqApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" />
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <PasswordBox x:Name="FishApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <PasswordBox x:Name="FishApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <PasswordBox x:Name="ElevenApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <PasswordBox x:Name="ElevenApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -1564,142 +1568,138 @@
                         </TabItem>
 
                         <TabItem Header="{DynamicResource Str.Settings.TabVision}">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
-                                    <CheckBox x:Name="VisionEnabledCheck" Content="{DynamicResource Str.Settings.VisionEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,10" />
+                                    <UniformGrid Columns="2" Margin="0,0,0,8">
+                                        <CheckBox x:Name="VisionEnabledCheck" Content="{DynamicResource Str.Settings.VisionEnabled}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,0" />
+                                        <CheckBox x:Name="ProactiveCheck" Content="{DynamicResource Str.Settings.Proactive}" Style="{StaticResource CapriTogglePillCheckBox}" />
+                                    </UniformGrid>
 
-                                    <Grid Margin="0,0,0,12">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.VisionProvider}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="VisionProviderCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.VisionProvider}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="VisionProviderCombo" Height="30">
                                                 <ComboBoxItem Content="gemini" />
                                                 <ComboBoxItem Content="ocr" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.VisionModel}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="VisionModelBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.VisionModel}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <TextBox x:Name="VisionModelBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkTextBox}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="{DynamicResource Str.Settings.CompanionMode}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="CompanionModeCombo" Height="30">
+                                                <ComboBoxItem Content="normal" />
+                                                <ComboBoxItem Content="focus" />
+                                                <ComboBoxItem Content="quiet" />
+                                                <ComboBoxItem Content="playful" />
+                                            </ComboBox>
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                    <PasswordBox x:Name="GeminiApiKeyBox" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,14" />
+                                    <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                    <PasswordBox x:Name="GeminiApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" />
 
-                                    <Grid Margin="0,0,0,12">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.CompanionName}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="CompanionNameBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.CompanionName}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CompanionNameBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.UserName}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="UserNameBox" Style="{StaticResource CapriDarkTextBox}" />
+                                            <TextBlock Text="{DynamicResource Str.Settings.UserName}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <TextBox x:Name="UserNameBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
-
-                                    <TextBlock Text="{DynamicResource Str.Settings.CompanionMode}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                    <ComboBox x:Name="CompanionModeCombo" Height="34" Margin="0,0,0,12">
-                                        <ComboBoxItem Content="normal" />
-                                        <ComboBoxItem Content="focus" />
-                                        <ComboBoxItem Content="quiet" />
-                                        <ComboBoxItem Content="playful" />
-                                    </ComboBox>
-
-                                    <CheckBox x:Name="ProactiveCheck" Content="{DynamicResource Str.Settings.Proactive}" Style="{StaticResource CapriTogglePillCheckBox}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
                         <TabItem Header="{DynamicResource Str.Settings.TabHost}">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
-                                    <Grid Margin="0,0,0,14">
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="0.8*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.UiLanguage}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="UiLangCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.UiLanguage}" Foreground="#94A3B8" FontSize="10.5" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="UiLangCombo" Height="28">
                                                 <ComboBoxItem Content="ru" />
                                                 <ComboBoxItem Content="en" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.ToolPolicy}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="PolicyCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.ToolPolicy}" Foreground="#94A3B8" FontSize="10.5" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="PolicyCombo" Height="28">
                                                 <ComboBoxItem Content="safe" />
                                                 <ComboBoxItem Content="ask" />
                                                 <ComboBoxItem Content="trusted" />
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Grid.Column="4">
-                                            <TextBlock Text="{DynamicResource Str.Settings.AvatarLayer}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="AvatarLayerCombo" Height="34">
+                                            <TextBlock Text="{DynamicResource Str.Settings.AvatarLayer}" Foreground="#94A3B8" FontSize="10.5" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="AvatarLayerCombo" Height="28">
                                                 <ComboBoxItem Content="topmost" />
                                                 <ComboBoxItem Content="normal" />
                                                 <ComboBoxItem Content="desktop" />
                                             </ComboBox>
                                         </StackPanel>
-                                    </Grid>
-
-                                    <UniformGrid Columns="2" Margin="0,0,0,10">
-                                        <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
-                                        <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
-                                        <CheckBox x:Name="GameModeCheck" Content="{DynamicResource Str.Settings.GameMode}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
-                                        <CheckBox x:Name="ReducedMotionCheck" Content="{DynamicResource Str.Settings.ReducedMotion}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
-                                        <CheckBox x:Name="AutoPosesCheck" Content="{DynamicResource Str.Settings.AutoPoses}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,6,6" />
-                                        <CheckBox x:Name="AutonomousCheck" Content="{DynamicResource Str.Settings.Autonomous}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
-                                    </UniformGrid>
-
-                                    <Separator Background="#232D42" Margin="0,4,0,12" />
-                                    <TextBlock Text="{DynamicResource Str.Settings.HostHeader}" Foreground="#FF5C8D" FontSize="11" FontWeight="Bold" Margin="0,0,0,10" />
-
-                                    <Grid Margin="0,0,0,12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Backdrop}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <ComboBox x:Name="BackdropCombo" Height="34">
+                                        <StackPanel Grid.Column="6">
+                                            <TextBlock Text="{DynamicResource Str.Settings.Backdrop}" Foreground="#94A3B8" FontSize="10.5" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="BackdropCombo" Height="28">
                                                 <ComboBoxItem Content="mica" />
                                                 <ComboBoxItem Content="acrylic" />
                                                 <ComboBoxItem Content="solid" />
                                             </ComboBox>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource Str.Settings.Heartbeat}" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="HeartbeatBox" Style="{StaticResource CapriDarkTextBox}" />
+                                        <StackPanel Grid.Column="8">
+                                            <TextBlock Text="{DynamicResource Str.Settings.Heartbeat}" Foreground="#94A3B8" FontSize="10.5" Margin="0,0,0,3" TextTrimming="CharacterEllipsis" />
+                                            <TextBox x:Name="HeartbeatBox" MinHeight="28" Height="28" Padding="6,2" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
-                                    <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,6" />
-                                    <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" Style="{StaticResource CapriTogglePillCheckBox}" />
+                                    <UniformGrid Columns="2">
+                                        <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
+                                        <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />
+                                        <CheckBox x:Name="GameModeCheck" Content="{DynamicResource Str.Settings.GameMode}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
+                                        <CheckBox x:Name="ReducedMotionCheck" Content="{DynamicResource Str.Settings.ReducedMotion}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />
+                                        <CheckBox x:Name="AutoPosesCheck" Content="{DynamicResource Str.Settings.AutoPoses}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
+                                        <CheckBox x:Name="AutonomousCheck" Content="{DynamicResource Str.Settings.Autonomous}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />
+                                        <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
+                                        <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />
+                                        <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,0" />
+                                    </UniformGrid>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
                     </TabControl>
 
-                    <Grid Grid.Row="2" Margin="0,10,0,0">
+                    <Grid Grid.Row="2" Margin="0,8,0,0">
                         <TextBlock x:Name="SettingsStatusText" VerticalAlignment="Center" Foreground="#ABA2CC" FontSize="11.5" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="{DynamicResource Str.Settings.ReloadBtn}" MinWidth="84" Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
-                            <Button x:Name="SaveSettingsButton" Content="{DynamicResource Str.Settings.SaveBtn}" MinWidth="112" Height="32" Padding="16,0" Style="{StaticResource CapriCyanPrimaryButton}" Click="OnSaveSettingsClick" />
+                            <Button Content="{DynamicResource Str.Settings.ReloadBtn}" MinWidth="84" Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnReloadSettingsClick" />
+                            <Button x:Name="SaveSettingsButton" Content="{DynamicResource Str.Settings.SaveBtn}" MinWidth="112" Height="30" Padding="16,0" Style="{StaticResource CapriCyanPrimaryButton}" Click="OnSaveSettingsClick" />
                         </StackPanel>
                     </Grid>
                 </Grid>
