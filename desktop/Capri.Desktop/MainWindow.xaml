@@ -899,10 +899,10 @@
                                     </Grid>
                                     <Button Grid.Column="1"
                                             Content="{DynamicResource Str.Hub.AddBtn}"
-                                            MinWidth="102"
+                                            MinWidth="96"
                                             Height="34"
                                             Padding="14,0"
-                                            Style="{StaticResource CapriPrimaryButton}"
+                                            Style="{StaticResource CapriCrimsonActionButton}"
                                             Click="OnHubAddTodoClick" />
                                 </Grid>
                                 <TextBlock x:Name="HubTodoEmptyText" Text="{DynamicResource Str.Hub.EmptyTodos}" Foreground="#6D7690" FontSize="12" Margin="2,0,0,2" Visibility="Visible" />
@@ -1218,7 +1218,7 @@
                         </TabItem>
                     </TabControl>
 
-                    <TextBlock x:Name="HubStatusText" Grid.Row="2" Text="{DynamicResource Str.Hub.StatusReady}" Foreground="#9099B2" FontSize="12" TextWrapping="Wrap" Margin="2,10,2,0" />
+                    <TextBlock x:Name="HubStatusText" Grid.Row="2" Visibility="Collapsed" Text="{DynamicResource Str.Hub.StatusReady}" />
                 </Grid>
 
                 <!-- ========================================================= -->
@@ -1341,7 +1341,7 @@
                                         <ComboBoxItem Content="people" />
                                     </ComboBox>
                                     <Button Grid.Column="2" Content="{DynamicResource Str.Memory.AddBtn}" Height="34" Padding="12,0"
-                                            Style="{StaticResource CapriPrimaryButton}" Click="OnAddMemoryClick" />
+                                            Style="{StaticResource CapriCrimsonActionButton}" Click="OnAddMemoryClick" />
                                 </Grid>
 
                                 <TextBlock x:Name="EmptyMemoryText"

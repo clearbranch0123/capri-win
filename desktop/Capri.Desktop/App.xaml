@@ -133,9 +133,6 @@
                                 <Setter TargetName="BtnBd" Property="BorderBrush" Value="#1B1F36" />
                                 <Setter Property="Foreground" Value="#55FFFFFF" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#99CBD5E1" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -229,9 +226,6 @@
                                 <Setter TargetName="BtnBd" Property="BorderBrush" Value="#4D2132" />
                                 <Setter Property="Foreground" Value="#77FFFFFF" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#EEFFFFFF" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -324,9 +318,6 @@
                                 <Setter TargetName="BtnBd" Property="Background" Value="#24151B" />
                                 <Setter TargetName="BtnBd" Property="BorderBrush" Value="#381D26" />
                                 <Setter Property="Foreground" Value="#55FFFFFF" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="BtnBd" Property="BorderBrush" Value="#CCFDA4AF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

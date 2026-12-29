@@ -370,7 +370,7 @@ public static class UiStrings
         ["Hub.StatusBrainRestarted"] = ("Brain перезапущен и подключён.", "Brain restarted and connected."),
         ["Hub.StatusBrainRestartError"] = ("Ошибка перезапуска Brain: {0}", "Brain restart failed: {0}"),
         ["Hub.StatusAvatarRestartRequested"] = ("Перезапуск Rust-аватара запрошен.", "Rust avatar restart requested."),
-        ["Hub.StatusDoctorDone"] = ("Диагностика завершена (отчёт открыт в чате).", "Diagnostics complete (report opened in Chat)."),
+        ["Hub.StatusDoctorDone"] = ("Диагностика завершена (отчёт скопирован в буфер).", "Diagnostics complete (report copied to clipboard)."),
         ["Hub.StatusBugCopied"] = ("Bug report скопирован в буфер обмена.", "Bug report copied to clipboard."),
         ["Hub.StatusBugCopiedSaved"] = ("Bug report скопирован и сохранён в {0}", "Bug report copied and saved to {0}"),
         ["Hub.StatusBugError"] = ("Ошибка Bug Report: {0}", "Bug Report error: {0}"),
