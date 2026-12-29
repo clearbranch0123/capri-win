@@ -140,7 +140,8 @@ def _is_model_incompatible_with_provider(provider: str, model: str) -> bool:
             or ":" in m
         )
     if p == "gemini":
-        return not m.startswith("gemini")
+        clean_gem = m.removeprefix("models/").lower()
+        return not clean_gem.startswith(("gemini", "gemma"))
     if p == "openai":
         return (
             m.startswith(("openai/", "deepseek", "gemini", "Meta-", "anthropic/", "qwen/"))

@@ -217,6 +217,10 @@ public partial class MainWindow
                     if (item.TryGetProperty("id", out var idP) && idP.ValueKind == JsonValueKind.String)
                     {
                         var id = (idP.GetString() ?? string.Empty).Trim();
+                        if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            id = id["models/".Length..];
+                        }
                         if (!string.IsNullOrEmpty(id)) ids.Add(id);
                     }
                 }
