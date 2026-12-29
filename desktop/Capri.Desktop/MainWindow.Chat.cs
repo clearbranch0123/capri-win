@@ -769,4 +769,117 @@ public partial class MainWindow
             UpdateSessionControlsEnabled();
         }
     }
+
+    public async Task EditTurnFromHudAsync(string turnId, string newText)
+    {
+        if (string.IsNullOrWhiteSpace(turnId)) return;
+        var item = _messages.FirstOrDefault(m =>
+            string.Equals(m.Role, "You", StringComparison.Ordinal)
+            && string.Equals(m.TurnId, turnId, StringComparison.Ordinal));
+        if (item is null) return;
+        item.EditDraft = newText;
+        await CommitEditAndResendAsync(item).ConfigureAwait(true);
+    }
+
+    public async Task RegenerateTurnFromHudAsync(string turnId)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null
+            || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrWhiteSpace(turnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        string cleanPrompt = string.Empty;
+        IReadOnlyList<ChatAttachment> resolvedAtts = Array.Empty<ChatAttachment>();
+        bool shouldResend = false;
+        try
+        {
+            var resp = await _brain.RewindSessionAsync(targetSessionId, turnId, inclusive: true).ConfigureAwait(true);
+            var targetPrompt = resp.Result.TryGetProperty("target_user_text", out var up) && up.ValueKind == JsonValueKind.String
+                ? (up.GetString() ?? string.Empty).Trim()
+                : string.Empty;
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+            if (!string.Equals(_activeSessionId, targetSessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+            (cleanPrompt, resolvedAtts) = ChatImageHelper.SplitUserTextAndMediaAttachments(targetPrompt);
+            if (string.IsNullOrEmpty(cleanPrompt) && resolvedAtts.Count == 0)
+            {
+                AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", "empty prompt"));
+                return;
+            }
+            shouldResend = true;
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+        if (shouldResend)
+        {
+            await StreamChatTurnAsync(cleanPrompt, source: "quick_ask", attachments: resolvedAtts, previewCallback: null).ConfigureAwait(true);
+        }
+    }
+
+    public async Task RewindTurnFromHudAsync(string turnId)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null
+            || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrWhiteSpace(turnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        try
+        {
+            var resp = await _brain.RewindSessionAsync(targetSessionId, turnId, inclusive: false).ConfigureAwait(true);
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+    }
+
+    public async Task DeleteTurnFromHudAsync(string turnId)
+    {
+        if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null
+            || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrWhiteSpace(turnId))
+        {
+            return;
+        }
+        var targetSessionId = _activeSessionId;
+        _isHistoryMutationInFlight = true;
+        UpdateSessionControlsEnabled();
+        try
+        {
+            var resp = await _brain.DeleteTurnAsync(targetSessionId, turnId).ConfigureAwait(true);
+            ApplyTurnsFromResult(resp.Result, targetSessionId);
+            await RefreshSessionsAsync(SessionSearchBox.Text.Trim()).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppendSystemNotice(UiStrings.F("Chat.MsgMutateError", ex.Message));
+        }
+        finally
+        {
+            _isHistoryMutationInFlight = false;
+            UpdateSessionControlsEnabled();
+        }
+    }
 }

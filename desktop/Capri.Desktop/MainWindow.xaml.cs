@@ -350,7 +350,10 @@ public partial class MainWindow : Window
             .TakeLast(cap)
             .Select(m => new MicroHudFeedEntry(
                 IsUser: string.Equals(m.Role, "You", StringComparison.Ordinal),
-                Text: m.Text.Trim()))
+                Text: m.Text.Trim(),
+                TurnId: m.TurnId ?? string.Empty,
+                CanRegenerate: m.CanRegenerateVisibility == Visibility.Visible,
+                CanRewind: m.CanMutateTurnVisibility == Visibility.Visible))
             .ToList();
         return filtered;
     }

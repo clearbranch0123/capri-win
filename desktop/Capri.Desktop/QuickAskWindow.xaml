@@ -5,8 +5,9 @@
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.QuickAsk}"
         Width="448"
-        SizeToContent="Height"
-        MaxHeight="440"
+        Height="456"
+        SizeToContent="Manual"
+        MaxHeight="456"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -414,7 +415,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -535,26 +536,31 @@
                     <!-- TAB 1: CHAT (Live Synced Mini-Feed + Passive Speech Island + Attachment Strip + Input Bar) -->
                     <Grid x:Name="ChatTabPanel">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <!-- Speech / Mini-Feed Area + Collapsible Sessions Switcher -->
-                        <StackPanel Grid.Row="0" Margin="0,0,0,9">
+                        <Grid Grid.Row="0" Margin="0,0,0,9">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
                             <Border x:Name="HudSessionsDrawer"
+                                    Grid.Row="0"
                                     Visibility="Collapsed"
                                     Background="#E6140F26"
                                     BorderBrush="#4A3B78"
                                     BorderThickness="1"
                                     CornerRadius="5"
-                                    Padding="6,5"
+                                    Padding="4,4"
                                     Margin="0,0,0,7">
-                                <ScrollViewer MaxHeight="135" VerticalScrollBarVisibility="Auto">
+                                <ScrollViewer MaxHeight="138" Padding="5,4,5,4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="HudSessionsList">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Grid Margin="0,1">
+                                                <Grid Margin="2,3,2,3">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
@@ -564,7 +570,7 @@
                                                             Tag="{Binding Id}"
                                                             HorizontalContentAlignment="Left"
                                                             Padding="8,3"
-                                                            Margin="0,0,4,0"
+                                                            Margin="0,0,5,0"
                                                             Style="{StaticResource HudChipButton}"
                                                             Click="OnHudSelectSessionClick" />
                                                     <Button Grid.Column="1"
@@ -582,7 +588,7 @@
                             </Border>
 
                             <ScrollViewer x:Name="ReplyScroll"
-                                          MaxHeight="265"
+                                          Grid.Row="1"
                                           Padding="0,0,4,0"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto"
@@ -609,15 +615,52 @@
                                                         <Border Grid.Column="0" Width="2" Margin="0,1,8,1" Background="{Binding AccentBrush}" />
                                                         <StackPanel Grid.Column="1">
                                                             <DockPanel Margin="0,0,0,3">
-                                                                <Button DockPanel.Dock="Right"
-                                                                        Content="⧉"
-                                                                        Tag="{Binding RawText}"
-                                                                        Width="20" Height="18" MinHeight="18"
-                                                                        Padding="0"
-                                                                        FontSize="9.5"
-                                                                        Opacity="0.65"
-                                                                        Style="{StaticResource HudChipButton}"
-                                                                        Click="OnCopyCodeClick" />
+                                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Button Content="⧉"
+                                                                            Tag="{Binding RawText}"
+                                                                            ToolTip="{DynamicResource Str.Chat.MsgCopy}"
+                                                                            Width="20" Height="18" MinHeight="18"
+                                                                            Padding="0" Margin="0,0,3,0"
+                                                                            FontSize="9.5" Opacity="0.72"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Click="OnCopyCodeClick" />
+                                                                    <Button Content="✎"
+                                                                            Tag="{Binding}"
+                                                                            ToolTip="{DynamicResource Str.Chat.MsgEdit}"
+                                                                            Visibility="{Binding CanEditVisibility}"
+                                                                            Width="20" Height="18" MinHeight="18"
+                                                                            Padding="0" Margin="0,0,3,0"
+                                                                            FontSize="9.5" Opacity="0.72"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Click="OnHudEditMsgClick" />
+                                                                    <Button Content="↻"
+                                                                            Tag="{Binding}"
+                                                                            ToolTip="{DynamicResource Str.Chat.MsgRegenerate}"
+                                                                            Visibility="{Binding CanRegenerateVisibility}"
+                                                                            Width="20" Height="18" MinHeight="18"
+                                                                            Padding="0" Margin="0,0,3,0"
+                                                                            FontSize="10" Opacity="0.72"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Click="OnHudRegenerateMsgClick" />
+                                                                    <Button Content="↶"
+                                                                            Tag="{Binding}"
+                                                                            ToolTip="{DynamicResource Str.Chat.MsgRewind}"
+                                                                            Visibility="{Binding CanRewindVisibility}"
+                                                                            Width="20" Height="18" MinHeight="18"
+                                                                            Padding="0" Margin="0,0,3,0"
+                                                                            FontSize="10" Opacity="0.72"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Click="OnHudRewindMsgClick" />
+                                                                    <Button Content="×"
+                                                                            Tag="{Binding}"
+                                                                            ToolTip="{DynamicResource Str.Chat.MsgDelete}"
+                                                                            Visibility="{Binding CanDeleteVisibility}"
+                                                                            Width="20" Height="18" MinHeight="18"
+                                                                            Padding="0"
+                                                                            FontSize="10" Opacity="0.72"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Click="OnHudDeleteMsgClick" />
+                                                                </StackPanel>
                                                                 <TextBlock Text="{Binding RoleLabel}"
                                                                            Foreground="{Binding RoleBrush}"
                                                                            FontFamily="Cascadia Mono, Consolas"
@@ -625,55 +668,81 @@
                                                                            FontWeight="Bold"
                                                                            VerticalAlignment="Center" />
                                                             </DockPanel>
-                                                            <ItemsControl ItemsSource="{Binding InlineImages}" Visibility="{Binding InlineImagesVisibility}" Margin="0,2,0,4">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <WrapPanel />
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Border Background="#090B14" BorderBrush="#44D9466E" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,5,4">
-                                                                            <Image Source="{Binding}" MaxWidth="280" MaxHeight="135" Stretch="Uniform" />
-                                                                        </Border>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                            <ItemsControl ItemsSource="{Binding Blocks}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <StackPanel>
-                                                                            <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
-                                                                                       Foreground="#E6EAF2"
-                                                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                                                       FontSize="{Binding FontSize}"
-                                                                                       FontWeight="{Binding FontWeight}"
-                                                                                       LineHeight="18.5"
-                                                                                       TextWrapping="Wrap"
-                                                                                       Margin="0,0,0,3"
-                                                                                       Visibility="{Binding TextVisibility}" />
-                                                                            <controls:ChamferedBorder Background="#060710"
-                                                                                                      BorderBrush="#2C3052"
-                                                                                                      BorderThickness="1"
-                                                                                                      TopLeftCut="5"
-                                                                                                      TopRightCut="0"
-                                                                                                      BottomRightCut="5"
-                                                                                                      BottomLeftCut="0"
-                                                                                                      Padding="8,5"
-                                                                                                      Margin="0,2,0,4"
-                                                                                                      Visibility="{Binding CodeVisibility}">
-                                                                                <StackPanel>
-                                                                                    <Grid Margin="0,0,0,3">
-                                                                                        <TextBlock Text="{Binding LanguageLabel}" Foreground="#4ADEB0" FontFamily="Cascadia Mono, Consolas" FontSize="10" VerticalAlignment="Center" />
-                                                                                        <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Height="20" MinHeight="20" Padding="6,0" FontSize="10" Style="{StaticResource HudChipButton}" Tag="{Binding Content}" Click="OnCopyCodeClick" />
-                                                                                    </Grid>
-                                                                                    <TextBox Text="{Binding Content, Mode=OneWay}" IsReadOnly="True" IsTabStop="False" BorderThickness="0" Background="Transparent" Foreground="#E2E8F0" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextWrapping="Wrap" Padding="0" />
-                                                                                </StackPanel>
-                                                                            </controls:ChamferedBorder>
-                                                                        </StackPanel>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
+                                                            <StackPanel Visibility="{Binding ReadPanelVisibility}">
+                                                                <ItemsControl ItemsSource="{Binding InlineImages}" Visibility="{Binding InlineImagesVisibility}" Margin="0,2,0,4">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate>
+                                                                            <WrapPanel />
+                                                                        </ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Border Background="#090B14" BorderBrush="#44D9466E" BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,0,5,4">
+                                                                                <Image Source="{Binding}" MaxWidth="280" MaxHeight="135" Stretch="Uniform" />
+                                                                            </Border>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                                <ItemsControl ItemsSource="{Binding Blocks}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <StackPanel>
+                                                                                <TextBlock local:MarkdownText.FormattedText="{Binding Content}"
+                                                                                           Foreground="#E6EAF2"
+                                                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                                           FontSize="{Binding FontSize}"
+                                                                                           FontWeight="{Binding FontWeight}"
+                                                                                           LineHeight="18.5"
+                                                                                           TextWrapping="Wrap"
+                                                                                           Margin="0,0,0,3"
+                                                                                           Visibility="{Binding TextVisibility}" />
+                                                                                <controls:ChamferedBorder Background="#060710"
+                                                                                                          BorderBrush="#2C3052"
+                                                                                                          BorderThickness="1"
+                                                                                                          TopLeftCut="5"
+                                                                                                          TopRightCut="0"
+                                                                                                          BottomRightCut="5"
+                                                                                                          BottomLeftCut="0"
+                                                                                                          Padding="8,5"
+                                                                                                          Margin="0,2,0,4"
+                                                                                                          Visibility="{Binding CodeVisibility}">
+                                                                                    <StackPanel>
+                                                                                        <Grid Margin="0,0,0,3">
+                                                                                            <TextBlock Text="{Binding LanguageLabel}" Foreground="#4ADEB0" FontFamily="Cascadia Mono, Consolas" FontSize="10" VerticalAlignment="Center" />
+                                                                                            <Button Content="{DynamicResource Str.Chat.CopyCode}" HorizontalAlignment="Right" Height="20" MinHeight="20" Padding="6,0" FontSize="10" Style="{StaticResource HudChipButton}" Tag="{Binding Content}" Click="OnCopyCodeClick" />
+                                                                                        </Grid>
+                                                                                        <TextBox Text="{Binding Content, Mode=OneWay}" IsReadOnly="True" IsTabStop="False" BorderThickness="0" Background="Transparent" Foreground="#E2E8F0" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextWrapping="Wrap" Padding="0" />
+                                                                                    </StackPanel>
+                                                                                </controls:ChamferedBorder>
+                                                                            </StackPanel>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                            <StackPanel Visibility="{Binding EditPanelVisibility}" Margin="0,2,0,0">
+                                                                <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
+                                                                         AcceptsReturn="True"
+                                                                         TextWrapping="Wrap"
+                                                                         MaxHeight="120"
+                                                                         VerticalScrollBarVisibility="Auto"
+                                                                         Background="#080B12"
+                                                                         Foreground="#F8FAFC"
+                                                                         BorderBrush="#3D4668"
+                                                                         BorderThickness="1"
+                                                                         Padding="6,4"
+                                                                         FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                         FontSize="12"
+                                                                         Tag="{Binding}"
+                                                                         PreviewKeyDown="OnHudEditKeyDown" />
+                                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0">
+                                                                    <Button Content="{DynamicResource Str.Chat.MsgCancelEdit}" Height="22" MinHeight="22" Padding="8,0" Margin="0,0,5,0" FontSize="10.5"
+                                                                            Style="{StaticResource HudChipButton}"
+                                                                            Tag="{Binding}" Click="OnHudCancelEditClick" />
+                                                                    <Button Content="{DynamicResource Str.Chat.MsgSaveSend}" Height="22" MinHeight="22" Padding="8,0" FontSize="10.5"
+                                                                            Style="{StaticResource HudSendButton}"
+                                                                            Tag="{Binding}" Click="OnHudSaveEditClick" />
+                                                                </StackPanel>
+                                                            </StackPanel>
                                                         </StackPanel>
                                                     </Grid>
                                                 </controls:ChamferedBorder>
@@ -756,7 +825,7 @@
                                     </Grid>
                                 </StackPanel>
                             </ScrollViewer>
-                        </StackPanel>
+                        </Grid>
 
                         <!-- Composer Attachment Strip (Thumbnails + Remove × Button) -->
                         <ItemsControl x:Name="HudAttachmentStrip"
@@ -896,7 +965,6 @@
 
                         <ScrollViewer x:Name="TasksScroll"
                                       Grid.Row="0"
-                                      MaxHeight="240"
                                       Padding="0,0,4,0"
                                       HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto">
@@ -1111,7 +1179,6 @@
                     <!-- TAB 3: INLINE COMPANION CONTROLS -->
                     <ScrollViewer x:Name="ControlsScroll"
                                   Visibility="Collapsed"
-                                  MaxHeight="300"
                                   Padding="0"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">

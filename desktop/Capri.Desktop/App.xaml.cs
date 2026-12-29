@@ -144,6 +144,10 @@ public partial class App : System.Windows.Application
         _quickAskWindow.ListSessionsRequested += () => _mainWindow.GetHudSessionsListAsync();
         _quickAskWindow.SwitchSessionRequested += sid => _mainWindow.SwitchSessionFromHudAsync(sid);
         _quickAskWindow.DeleteSessionRequested += sid => _mainWindow.DeleteSessionFromHudAsync(sid);
+        _quickAskWindow.EditTurnRequested += (tid, text) => _mainWindow.EditTurnFromHudAsync(tid, text);
+        _quickAskWindow.RegenerateTurnRequested += tid => _mainWindow.RegenerateTurnFromHudAsync(tid);
+        _quickAskWindow.RewindTurnRequested += tid => _mainWindow.RewindTurnFromHudAsync(tid);
+        _quickAskWindow.DeleteTurnRequested += tid => _mainWindow.DeleteTurnFromHudAsync(tid);
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();
         _quickAskWindow.SnipRequested += () => RunRegionCapture(attachToQuickAsk: true);
         _quickAskWindow.VoiceCaptureRequested += onState => _mainWindow.CaptureVoiceWithStatusAsync(onState);

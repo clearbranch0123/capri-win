@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -14,9 +15,17 @@ using Capri.Desktop.Core.Localization;
 
 namespace Capri.Desktop;
 
-public sealed class MicroHudFeedBubbleViewModel
+public sealed class MicroHudFeedBubbleViewModel : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private bool _isEditing;
+    private string _editDraft = string.Empty;
+
     public bool IsUser { get; init; }
+    public string TurnId { get; init; } = string.Empty;
+    public bool CanRegenerate { get; init; }
+    public bool CanRewind { get; init; }
     public string RoleLabel { get; set; } = string.Empty;
     public string RawText { get; init; } = string.Empty;
     public System.Windows.Media.Brush RoleBrush { get; init; } = System.Windows.Media.Brushes.White;
@@ -26,6 +35,38 @@ public sealed class MicroHudFeedBubbleViewModel
     public ObservableCollection<ChatBlockViewModel> Blocks { get; } = new();
     public ObservableCollection<BitmapSource> InlineImages { get; } = new();
     public Visibility InlineImagesVisibility => InlineImages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility CanEditVisibility => (IsUser && !string.IsNullOrEmpty(TurnId)) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CanRegenerateVisibility => (!IsUser && CanRegenerate && !string.IsNullOrEmpty(TurnId)) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CanRewindVisibility => (CanRewind && !string.IsNullOrEmpty(TurnId)) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CanDeleteVisibility => !string.IsNullOrEmpty(TurnId) ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool IsEditing
+    {
+        get => _isEditing;
+        set
+        {
+            if (_isEditing == value) return;
+            _isEditing = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEditing)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EditPanelVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ReadPanelVisibility)));
+        }
+    }
+
+    public string EditDraft
+    {
+        get => _editDraft;
+        set
+        {
+            if (_editDraft == value) return;
+            _editDraft = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EditDraft)));
+        }
+    }
+
+    public Visibility EditPanelVisibility => _isEditing ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ReadPanelVisibility => _isEditing ? Visibility.Collapsed : Visibility.Visible;
 }
 
 public partial class QuickAskWindow : Window
@@ -42,6 +83,12 @@ public partial class QuickAskWindow : Window
     public event Func<Task<IReadOnlyList<MicroHudSessionEntry>>>? ListSessionsRequested;
     public event Func<string, Task>? SwitchSessionRequested;
     public event Func<string, Task>? DeleteSessionRequested;
+    public event Func<string, string, Task>? EditTurnRequested;
+    public event Func<string, Task>? RegenerateTurnRequested;
+    public event Func<string, Task>? RewindTurnRequested;
+    public event Func<string, Task>? DeleteTurnRequested;
+
+    private const double InteractiveHudHeight = 456.0;
 
     private const int MaxAttachments = 6;
     private readonly TempAttachmentTracker _tempTracker;
@@ -179,6 +226,21 @@ public partial class QuickAskWindow : Window
 
     private void SetCompactPassiveVisuals(bool passive)
     {
+        if (passive)
+        {
+            SizeToContent = SizeToContent.Height;
+            Height = double.NaN;
+            MaxHeight = 320;
+            ReplyScroll.MaxHeight = 220;
+        }
+        else
+        {
+            SizeToContent = SizeToContent.Manual;
+            MaxHeight = InteractiveHudHeight;
+            Height = InteractiveHudHeight;
+            ReplyScroll.MaxHeight = double.PositiveInfinity;
+        }
+
         MicroHudTabBar.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         InputBarContainer.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
         HeaderActionsPanel.Visibility = passive ? Visibility.Collapsed : Visibility.Visible;
@@ -277,12 +339,20 @@ public partial class QuickAskWindow : Window
         }
     }
 
-    private static MicroHudFeedBubbleViewModel CreateFeedBubble(bool isUser, string text)
+    private static MicroHudFeedBubbleViewModel CreateFeedBubble(
+        bool isUser,
+        string text,
+        string turnId = "",
+        bool canRegenerate = false,
+        bool canRewind = false)
     {
         var (cleaned, imgs) = ChatImageHelper.ExtractInlineImages(text, decodePixelWidth: 320);
         var vm = new MicroHudFeedBubbleViewModel
         {
             IsUser = isUser,
+            TurnId = turnId,
+            CanRegenerate = canRegenerate,
+            CanRewind = canRewind,
             RawText = string.IsNullOrWhiteSpace(cleaned) ? text : cleaned,
             RoleLabel = UiStrings.T(isUser ? "MicroHud.RoleYou" : "MicroHud.RoleCapri"),
             RoleBrush = isUser ? UserRoleBrush : CapriRoleBrush,
@@ -306,7 +376,7 @@ public partial class QuickAskWindow : Window
         _feedItems.Clear();
         foreach (var entry in _syncedFeed)
         {
-            _feedItems.Add(CreateFeedBubble(entry.IsUser, entry.Text));
+            _feedItems.Add(CreateFeedBubble(entry.IsUser, entry.Text, entry.TurnId, entry.CanRegenerate, entry.CanRewind));
         }
         if (_liveStreamBubble is not null)
         {
@@ -365,6 +435,114 @@ public partial class QuickAskWindow : Window
         catch
         {
             // Ignore clipboard contention
+        }
+    }
+
+    private void OnHudEditMsgClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_busy || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } || string.IsNullOrEmpty(vm.TurnId))
+        {
+            return;
+        }
+        foreach (var item in _feedItems)
+        {
+            if (!ReferenceEquals(item, vm) && item.IsEditing)
+            {
+                item.IsEditing = false;
+            }
+        }
+        vm.EditDraft = ChatImageHelper.SplitUserTextAndMediaAttachments(vm.RawText).CleanPrompt;
+        vm.IsEditing = true;
+    }
+
+    private void OnHudCancelEditClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm })
+        {
+            vm.IsEditing = false;
+        }
+    }
+
+    private async void OnHudEditKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox { Tag: MicroHudFeedBubbleViewModel vm }) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            vm.IsEditing = false;
+        }
+        else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+        {
+            e.Handled = true;
+            await CommitHudEditAsync(vm).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnHudSaveEditClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm })
+        {
+            await CommitHudEditAsync(vm).ConfigureAwait(true);
+        }
+    }
+
+    private async Task CommitHudEditAsync(MicroHudFeedBubbleViewModel vm)
+    {
+        if (_busy || string.IsNullOrEmpty(vm.TurnId) || EditTurnRequested is null) return;
+        var draft = (vm.EditDraft ?? string.Empty).Trim();
+        vm.IsEditing = false;
+        await RunHudTurnMutationAsync(() => EditTurnRequested(vm.TurnId, draft)).ConfigureAwait(true);
+    }
+
+    private async void OnHudRegenerateMsgClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_busy || RegenerateTurnRequested is null || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } || string.IsNullOrEmpty(vm.TurnId))
+        {
+            return;
+        }
+        await RunHudTurnMutationAsync(() => RegenerateTurnRequested(vm.TurnId)).ConfigureAwait(true);
+    }
+
+    private async void OnHudRewindMsgClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_busy || RewindTurnRequested is null || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } || string.IsNullOrEmpty(vm.TurnId))
+        {
+            return;
+        }
+        await RunHudTurnMutationAsync(() => RewindTurnRequested(vm.TurnId)).ConfigureAwait(true);
+    }
+
+    private async void OnHudDeleteMsgClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_busy || DeleteTurnRequested is null || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } || string.IsNullOrEmpty(vm.TurnId))
+        {
+            return;
+        }
+        await RunHudTurnMutationAsync(() => DeleteTurnRequested(vm.TurnId)).ConfigureAwait(true);
+    }
+
+    private async Task RunHudTurnMutationAsync(Func<Task> action)
+    {
+        _busy = true;
+        SendButton.IsEnabled = false;
+        SetHudStatus(true);
+        UpdateStopButtonsVisibility();
+        try
+        {
+            await action().ConfigureAwait(true);
+        }
+        finally
+        {
+            _busy = false;
+            SendButton.IsEnabled = true;
+            SetHudStatus(_bgSpeechActive);
+            UpdateStopButtonsVisibility();
         }
     }
 

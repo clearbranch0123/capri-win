@@ -4,8 +4,8 @@
         xmlns:local="clr-namespace:Capri.Desktop"
         xmlns:controls="clr-namespace:Capri.Desktop.Controls"
         Title="{DynamicResource Str.Title.Cyberdeck}"
-        Width="580" Height="720"
-        MinWidth="460" MinHeight="520"
+        Width="616" Height="720"
+        MinWidth="560" MinHeight="540"
         WindowStyle="None"
         AllowsTransparency="True"
         ResizeMode="NoResize"
@@ -161,7 +161,7 @@
 
             <Grid x:Name="RootShellGrid" Background="{StaticResource CapriTerminalGridBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="44" />
+            <RowDefinition Height="54" />
             <RowDefinition Height="34" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -200,7 +200,7 @@
         </StackPanel>
 
         <!-- Row 0: Stitch Terminal Header -->
-        <Border Grid.Row="0" Background="#CC130E24" BorderBrush="#2E2450" BorderThickness="0,0,0,1" Padding="16,4,14,0">
+        <Border Grid.Row="0" Background="#CC130E24" BorderBrush="#2E2450" BorderThickness="0,0,0,1" Padding="18,14,18,6">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -215,7 +215,7 @@
                     <TextBlock Text="CAPRI" FontFamily="Consolas, Segoe UI Variable Display, Segoe UI" FontSize="13.5" FontWeight="Bold" Foreground="#F4F2FC" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,0">
                     <Button x:Name="HeaderTtsToggleBtn"
                             Content="● TTS"
                             Height="24"
@@ -1101,44 +1101,44 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
 
-                                        <Border Grid.Column="0" Style="{StaticResource CapriSurfaceCard}" Padding="13,10">
+                                        <Border Grid.Column="0" Style="{StaticResource CapriSurfaceCard}" Padding="11,10">
                                             <StackPanel>
                                                 <TextBlock Text="{DynamicResource Str.Hub.FocusTimer}" FontSize="10" FontWeight="Bold" Foreground="#9099B2" Margin="0,0,0,7" />
                                                 <UniformGrid Columns="4">
-                                                    <Button Content="{DynamicResource Str.Hub.Min15}" Tag="900" Height="30" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                                    <Button Content="{DynamicResource Str.Hub.Min25}" Tag="1500" Height="30" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                                    <Button Content="{DynamicResource Str.Hub.Min45}" Tag="2700" Height="30" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
-                                                    <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="30" Style="{StaticResource CapriDangerButton}" Click="OnHubFocusTimerClick" />
+                                                    <Button Content="{DynamicResource Str.Hub.Min15}" Tag="900" Height="30" Padding="4,0" FontSize="11.5" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                                    <Button Content="{DynamicResource Str.Hub.Min25}" Tag="1500" Height="30" Padding="4,0" FontSize="11.5" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                                    <Button Content="{DynamicResource Str.Hub.Min45}" Tag="2700" Height="30" Padding="4,0" FontSize="11.5" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubFocusTimerClick" />
+                                                    <Button Content="{DynamicResource Str.Hub.Stop}" Tag="0" Height="30" Padding="4,0" FontSize="11.5" Style="{StaticResource CapriDangerButton}" Click="OnHubFocusTimerClick" />
                                                 </UniformGrid>
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Grid.Column="2" Style="{StaticResource CapriSurfaceCard}" Padding="13,10">
+                                        <Border Grid.Column="2" Style="{StaticResource CapriSurfaceCard}" Padding="11,10">
                                             <StackPanel>
                                                 <TextBlock Text="{DynamicResource Str.Hub.GameMode}" FontSize="10" FontWeight="Bold" Foreground="#9099B2" Margin="0,0,0,7" />
                                                 <UniformGrid Columns="3">
-                                                    <Button x:Name="HubGmAutoBtn" Content="{DynamicResource Str.Hub.GmAuto}" Tag="auto" Height="30" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
-                                                    <Button x:Name="HubGmOnBtn" Content="{DynamicResource Str.Hub.GmHide}" Tag="on" Height="30" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
-                                                    <Button x:Name="HubGmOffBtn" Content="{DynamicResource Str.Hub.GmShow}" Tag="off" Height="30" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                                    <Button x:Name="HubGmAutoBtn" Content="{DynamicResource Str.Hub.GmAuto}" Tag="auto" Height="30" Padding="4,0" FontSize="11.5" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                                    <Button x:Name="HubGmOnBtn" Content="{DynamicResource Str.Hub.GmHide}" Tag="on" Height="30" Padding="4,0" FontSize="11.5" Margin="0,0,5,0" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
+                                                    <Button x:Name="HubGmOffBtn" Content="{DynamicResource Str.Hub.GmShow}" Tag="off" Height="30" Padding="4,0" FontSize="11.5" Style="{StaticResource CapriGhostButton}" Click="OnHubGameModeClick" />
                                                 </UniformGrid>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
 
                                     <!-- Avatar Quick Actions + Diagnostics -->
-                                    <Border Style="{StaticResource CapriSurfaceCard}" Padding="13,10">
+                                    <Border Style="{StaticResource CapriSurfaceCard}" Padding="11,10">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Str.Hub.AvatarAndSystem}" FontSize="10" FontWeight="Bold" Foreground="#9099B2" Margin="0,0,0,7" />
                                             <UniformGrid Columns="4" Margin="0,0,0,8">
-                                                <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="30" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
-                                                <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="30" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
-                                                <Button Content="{DynamicResource Str.Hub.RestartBrain}" Height="30" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartBrainClick" />
-                                                <Button Content="{DynamicResource Str.Hub.RestartAvatar}" Height="30" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartAvatarClick" />
+                                                <Button Content="{DynamicResource Str.Chat.ToWindowBtn}" Height="30" Padding="6,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubTeleportWindowClick" />
+                                                <Button Content="{DynamicResource Str.Chat.HomeBtn}" Height="30" Padding="6,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubHomeClick" />
+                                                <Button Content="{DynamicResource Str.Hub.RestartBrain}" Height="30" Padding="6,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartBrainClick" />
+                                                <Button Content="{DynamicResource Str.Hub.RestartAvatar}" Height="30" Padding="6,0" FontSize="11.5" Style="{StaticResource CapriGhostButton}" Click="OnHubRestartAvatarClick" />
                                             </UniformGrid>
                                             <UniformGrid Columns="3">
-                                                <Button Content="{DynamicResource Str.Hub.RunDoctor}" Height="32" Margin="0,0,8,0" Style="{StaticResource CapriPrimaryButton}" Click="OnHubDoctorClick" />
-                                                <Button Content="{DynamicResource Str.Hub.CopyBugReport}" Height="32" Margin="0,0,8,0" Style="{StaticResource CapriGhostButton}" Click="OnHubBugReportClick" />
-                                                <Button Content="{DynamicResource Str.Hub.SetupWizard}" Height="32" Style="{StaticResource CapriGhostButton}" Click="OnHubSetupWizardClick" />
+                                                <Button Content="{DynamicResource Str.Hub.RunDoctor}" Height="32" Padding="6,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriPrimaryButton}" Click="OnHubDoctorClick" />
+                                                <Button Content="{DynamicResource Str.Hub.CopyBugReport}" Height="32" Padding="6,0" FontSize="11.5" Margin="0,0,6,0" Style="{StaticResource CapriGhostButton}" Click="OnHubBugReportClick" />
+                                                <Button Content="{DynamicResource Str.Hub.SetupWizard}" Height="32" Padding="6,0" FontSize="11.5" Style="{StaticResource CapriGhostButton}" Click="OnHubSetupWizardClick" />
                                             </UniformGrid>
                                         </StackPanel>
                                     </Border>

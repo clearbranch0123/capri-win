@@ -135,7 +135,12 @@ public enum CyberdeckSection
     Settings,
 }
 
-public readonly record struct MicroHudFeedEntry(bool IsUser, string Text);
+public readonly record struct MicroHudFeedEntry(
+    bool IsUser,
+    string Text,
+    string TurnId = "",
+    bool CanRegenerate = false,
+    bool CanRewind = false);
 
 public readonly record struct MicroHudControlsSnapshot(
     string CompanionMode,
