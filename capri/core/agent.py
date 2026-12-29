@@ -1145,6 +1145,35 @@ class CapriAgent:
                         request_kwargs.pop("tool_choice", None)
                         request_kwargs.pop("tools", None)
                         response = await client.chat.completions.create(**request_kwargs)
+                    elif ("400" in err_low or "thought_signature" in err_low or "invalid_argument" in err_low) and (
+                        turn_tools or "tools" in request_kwargs
+                    ):
+                        # Gemini / OpenAI-compat reasoning endpoints return HTTP 400 when tool_calls lack
+                        # vendor-specific thought_signature or when a tool schema is rejected.
+                        # Synthesize cleanly from already-executed tool results without raw tool_calls/tools.
+                        request_kwargs.pop("tools", None)
+                        request_kwargs.pop("tool_choice", None)
+                        if turn_tools:
+                            clean_msgs = [
+                                m for m in (request_kwargs.get("messages") or [])
+                                if m.get("role") != "tool" and not m.get("tool_calls")
+                            ]
+                            summary_lines = [
+                                f"- {t.get('name', 'tool')}: {str(t.get('result', ''))[:1200]}"
+                                for t in turn_tools
+                            ]
+                            tool_summary_note = (
+                                "\n\n[EXECUTED TOOL RESULTS — reply concisely to the user based on these results]:\n"
+                                + "\n".join(summary_lines)
+                            )
+                            if clean_msgs and clean_msgs[0].get("role") == "system":
+                                sys_copy = dict(clean_msgs[0])
+                                sys_copy["content"] = f"{sys_copy.get('content', '')}{tool_summary_note}"
+                                clean_msgs[0] = sys_copy
+                            else:
+                                clean_msgs.insert(0, {"role": "system", "content": tool_summary_note.strip()})
+                            request_kwargs["messages"] = clean_msgs
+                        response = await client.chat.completions.create(**request_kwargs)
                     elif "tools" in request_kwargs and (
                         "does not support tools" in err_low
                         or "tool calling is not supported" in err_low
