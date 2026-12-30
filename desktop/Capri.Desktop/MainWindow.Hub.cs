@@ -1072,4 +1072,177 @@ public partial class MainWindow
     }
 
     // =========================================================================
+    // VISUAL MCP MANAGER (Hub -> MCP)
+    // =========================================================================
+
+    private sealed class McpServerRowViewModel
+    {
+        public string Name { get; init; } = string.Empty;
+        public string CommandLine { get; init; } = string.Empty;
+        public bool Enabled { get; init; } = true;
+        public string StatusLabel { get; init; } = string.Empty;
+        public System.Windows.Media.Brush StatusBrush { get; init; } = System.Windows.Media.Brushes.Gray;
+    }
+
+    private bool _applyingMcpUi;
+    private bool _savingMcp;
+    private readonly Dictionary<string, string> _lastMcpStatus = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ApplyMcpSnapshotToHub(JsonElement resultObj)
+    {
+        _lastMcpStatus.Clear();
+        if (resultObj.TryGetProperty("mcp_status", out var stObj) && stObj.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in stObj.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    _lastMcpStatus[prop.Name] = prop.Value.GetString() ?? string.Empty;
+                }
+            }
+        }
+        RefreshMcpServersList();
+    }
+
+    private void RefreshMcpServersList()
+    {
+        if (HubMcpEnabledCheck is null || HubMcpServersList is null) return;
+        _applyingMcpUi = true;
+        try
+        {
+            HubMcpEnabledCheck.IsChecked = _settingsSnap.McpEnabled;
+        }
+        finally
+        {
+            _applyingMcpUi = false;
+        }
+
+        var rows = new List<McpServerRowViewModel>();
+        foreach (var srv in _settingsSnap.McpServers)
+        {
+            string cmdLine = srv.Args.Count > 0 ? $"{srv.Command} {string.Join(" ", srv.Args)}" : srv.Command;
+            string statusText;
+            System.Windows.Media.Brush statusBrush;
+            if (!_settingsSnap.McpEnabled || !srv.Enabled)
+            {
+                statusText = UiStrings.T("Hub.McpStatusDisabled");
+                statusBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x7F, 0x88, 0xA3));
+            }
+            else if (_lastMcpStatus.TryGetValue(srv.Name, out var liveSt) && string.Equals(liveSt, "connected", StringComparison.OrdinalIgnoreCase))
+            {
+                statusText = UiStrings.T("Hub.McpStatusConnected");
+                statusBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0));
+            }
+            else if (!string.IsNullOrWhiteSpace(liveSt))
+            {
+                statusText = liveSt.Length > 36 ? liveSt[..36] + "…" : liveSt;
+                statusBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71));
+            }
+            else
+            {
+                statusText = UiStrings.T("Hub.McpStatusIdle");
+                statusBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+            }
+            rows.Add(new McpServerRowViewModel
+            {
+                Name = srv.Name,
+                CommandLine = cmdLine,
+                Enabled = srv.Enabled,
+                StatusLabel = statusText,
+                StatusBrush = statusBrush,
+            });
+        }
+        HubMcpServersList.ItemsSource = rows;
+        HubMcpEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task PersistMcpConfigAsync()
+    {
+        if (!_brain.IsConnected || _savingMcp) return;
+        _savingMcp = true;
+        HubMcpAddBtn.IsEnabled = false;
+        try
+        {
+            var serverPayloads = _settingsSnap.McpServers.Select(s => new Dictionary<string, object?>
+            {
+                ["name"] = s.Name,
+                ["command"] = s.Command,
+                ["args"] = s.Args,
+                ["enabled"] = s.Enabled,
+            }).ToList();
+
+            var patch = new Dictionary<string, object?>
+            {
+                ["mcp"] = new Dictionary<string, object?>
+                {
+                    ["enabled"] = _settingsSnap.McpEnabled,
+                    ["servers"] = serverPayloads,
+                },
+            };
+            var resp = await _brain.UpdateConfigAsync(patch).ConfigureAwait(true);
+            if (resp.Result.TryGetProperty("config", out var cfgEl))
+            {
+                _settingsSnap = ConfigPatchBuilder.FromBrainConfig(cfgEl);
+            }
+            ApplyMcpSnapshotToHub(resp.Result);
+            HubMcpStatusText.Text = UiStrings.T("Hub.McpSaved");
+        }
+        catch (Exception ex)
+        {
+            HubMcpStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            _savingMcp = false;
+            HubMcpAddBtn.IsEnabled = true;
+        }
+    }
+
+    private async void OnHubMcpEnabledChanged(object sender, RoutedEventArgs e)
+    {
+        if (_applyingMcpUi || !IsLoaded) return;
+        _settingsSnap.McpEnabled = HubMcpEnabledCheck.IsChecked == true;
+        await PersistMcpConfigAsync().ConfigureAwait(true);
+    }
+
+    private async void OnHubMcpAddClick(object sender, RoutedEventArgs e)
+    {
+        var name = (HubMcpNameBox.Text ?? string.Empty).Trim();
+        var cmd = (HubMcpCmdBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(cmd)) return;
+
+        var rawArgs = (HubMcpArgsBox.Text ?? string.Empty).Trim();
+        var args = string.IsNullOrWhiteSpace(rawArgs)
+            ? new List<string>()
+            : rawArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+        _settingsSnap.McpServers.RemoveAll(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        _settingsSnap.McpServers.Add(new McpServerSnapshot
+        {
+            Name = name,
+            Command = cmd,
+            Args = args,
+            Enabled = true,
+        });
+        HubMcpNameBox.Text = string.Empty;
+        HubMcpCmdBox.Text = string.Empty;
+        HubMcpArgsBox.Text = string.Empty;
+        await PersistMcpConfigAsync().ConfigureAwait(true);
+    }
+
+    private async void OnHubMcpToggleServerClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.CheckBox { Tag: string name } cb) return;
+        var found = _settingsSnap.McpServers.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (found is null) return;
+        found.Enabled = cb.IsChecked == true;
+        await PersistMcpConfigAsync().ConfigureAwait(true);
+    }
+
+    private async void OnHubMcpDeleteServerClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string name }) return;
+        _settingsSnap.McpServers.RemoveAll(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        await PersistMcpConfigAsync().ConfigureAwait(true);
+    }
 }

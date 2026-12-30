@@ -256,6 +256,7 @@ class MCPServerConfig(_ForwardCompatModel):
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     enabled: bool = True
+    enabled: bool = True
     timeout: float = 20.0
 
 

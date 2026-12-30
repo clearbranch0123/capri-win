@@ -1236,6 +1236,75 @@
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
+
+                        <TabItem Header="{DynamicResource Str.Hub.TabMcp}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,8,8,8">
+                                <StackPanel MaxWidth="820">
+                                    <Border Style="{StaticResource CapriTerminalCard}" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <TextBlock x:Name="HubMcpStatusText" DockPanel.Dock="Right" FontSize="11" Foreground="#7F88A3" VerticalAlignment="Center" />
+                                                <CheckBox x:Name="HubMcpEnabledCheck"
+                                                          Content="{DynamicResource Str.Hub.McpEnable}"
+                                                          Style="{StaticResource CapriTogglePillCheckBox}"
+                                                          Checked="OnHubMcpEnabledChanged"
+                                                          Unchecked="OnHubMcpEnabledChanged" />
+                                            </DockPanel>
+                                            <Grid Margin="2,0,4,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="HubMcpNameBox" Grid.Column="0" MinHeight="28" Height="28" Padding="7,2" Style="{StaticResource CapriDarkTextBox}" ToolTip="{DynamicResource Str.Hub.McpNameHint}" />
+                                                <TextBox x:Name="HubMcpCmdBox" Grid.Column="2" MinHeight="28" Height="28" Padding="7,2" Style="{StaticResource CapriDarkTextBox}" ToolTip="{DynamicResource Str.Hub.McpCmdHint}" />
+                                                <TextBox x:Name="HubMcpArgsBox" Grid.Column="4" MinHeight="28" Height="28" Padding="7,2" Style="{StaticResource CapriDarkTextBox}" ToolTip="{DynamicResource Str.Hub.McpArgsHint}" />
+                                                <Button x:Name="HubMcpAddBtn" Grid.Column="6" Height="28" Padding="10,0" FontSize="11"
+                                                        Content="{DynamicResource Str.Hub.McpAddBtn}"
+                                                        Style="{StaticResource CapriPrimaryButton}"
+                                                        Click="OnHubMcpAddClick" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock x:Name="HubMcpEmptyText"
+                                               Text="{DynamicResource Str.Hub.McpEmpty}"
+                                               Foreground="#7F88A3" FontSize="11.5" TextWrapping="Wrap" Margin="4,4,4,8" />
+
+                                    <ItemsControl x:Name="HubMcpServersList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource CapriTerminalCard}" Padding="10,7" Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox Grid.Column="0" IsChecked="{Binding Enabled, Mode=OneWay}" Tag="{Binding Name}"
+                                                                  VerticalAlignment="Center" Margin="0,0,8,0"
+                                                                  Click="OnHubMcpToggleServerClick" />
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding Name}" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="12" />
+                                                            <TextBlock Text="{Binding CommandLine}" Foreground="#8E9BB5" FontFamily="Consolas" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}"
+                                                                   FontFamily="Consolas" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                        <Button Grid.Column="3" Content="×" Tag="{Binding Name}" Width="24" Height="24" Padding="0"
+                                                                Style="{StaticResource CapriGhostButton}" Click="OnHubMcpDeleteServerClick" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
                     </TabControl>
 
                     <TextBlock x:Name="HubStatusText" Grid.Row="2" Visibility="Collapsed" Text="{DynamicResource Str.Hub.StatusReady}" />

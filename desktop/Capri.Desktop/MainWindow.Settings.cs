@@ -397,6 +397,7 @@ public partial class MainWindow
                 _continuousVoiceActive = cvaP.GetBoolean();
             }
             ApplySecretBadgesFromConfig(cfgResp.Result);
+            ApplyMcpSnapshotToHub(cfgResp.Result);
 
             bool firstRunFallbackKeepEn = false;
             if (_autoDetectFirstRunEnglish && !_firstRunLangChecked)

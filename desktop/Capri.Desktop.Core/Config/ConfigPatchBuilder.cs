@@ -2,6 +2,14 @@ using System.Text.Json;
 
 namespace Capri.Desktop.Core.Config;
 
+public sealed class McpServerSnapshot
+{
+    public string Name { get; set; } = string.Empty;
+    public string Command { get; set; } = string.Empty;
+    public List<string> Args { get; set; } = new();
+    public bool Enabled { get; set; } = true;
+}
+
 public sealed class SharedSettingsSnapshot
 {
     public string LlmProvider { get; set; } = "groq";
@@ -39,6 +47,9 @@ public sealed class SharedSettingsSnapshot
 
     public string ToolPolicy { get; set; } = "ask";
     public bool AllowShellReadOnly { get; set; } = true;
+
+    public bool McpEnabled { get; set; }
+    public List<McpServerSnapshot> McpServers { get; set; } = new();
 }
 
 /// <summary>
@@ -131,6 +142,40 @@ public static class ConfigPatchBuilder
         {
             snap.ToolPolicy = GetStr(safety, "tool_policy", snap.ToolPolicy);
             snap.AllowShellReadOnly = GetBool(safety, "allow_shell_read_only", snap.AllowShellReadOnly);
+        }
+
+        if (cfgObj.TryGetProperty("mcp", out var mcp) && mcp.ValueKind == JsonValueKind.Object)
+        {
+            snap.McpEnabled = GetBool(mcp, "enabled", false);
+            snap.McpServers.Clear();
+            if (mcp.TryGetProperty("servers", out var srvArr) && srvArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in srvArr.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var entry = new McpServerSnapshot
+                    {
+                        Name = GetStr(item, "name", string.Empty),
+                        Command = GetStr(item, "command", string.Empty),
+                        Enabled = GetBool(item, "enabled", true),
+                    };
+                    if (item.TryGetProperty("args", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var a in argsEl.EnumerateArray())
+                        {
+                            if (a.ValueKind == JsonValueKind.String)
+                            {
+                                var sv = a.GetString();
+                                if (!string.IsNullOrEmpty(sv)) entry.Args.Add(sv);
+                            }
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(entry.Name) && !string.IsNullOrWhiteSpace(entry.Command))
+                    {
+                        snap.McpServers.Add(entry);
+                    }
+                }
+            }
         }
 
         return snap;

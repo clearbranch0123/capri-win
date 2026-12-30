@@ -76,6 +76,13 @@ class ConfigHandlersMixin:
 
             model_dir = self._cfg_dir / "models" / wake_mod.VOSK_MODEL_NAME
             piper_st = piper_mod.get_piper_status(self._cfg_dir / "models")
+            mcp_mgr = getattr(self.agent, "mcp_manager", None)
+            mcp_status: dict[str, str] = {}
+            if mcp_mgr is not None:
+                for sname in getattr(mcp_mgr, "clients", {}):
+                    mcp_status[sname] = "connected"
+                for sname, serr in getattr(mcp_mgr, "errors", {}).items():
+                    mcp_status[sname] = f"error: {serr}"
             send_fn(
                 make_response(
                     request_id,
@@ -84,6 +91,7 @@ class ConfigHandlersMixin:
                         "providers": list(PROVIDER_DEFAULTS.keys()),
                         "vosk_model_ready": bool(wake_mod.is_vosk_model_ready(model_dir)),
                         **piper_st,
+                        "mcp_status": mcp_status,
                         "continuous_voice_active": bool(
                             self._wake_listener is not None and getattr(self._wake_listener, "running", False)
                         ),
@@ -167,11 +175,23 @@ class ConfigHandlersMixin:
 
             self.config = reloaded
             self.agent.reload_config(reloaded)
+            mcp_status_after: dict[str, str] = {}
+            if "mcp" in patch:
+                mcp_mgr = getattr(self.agent, "mcp_manager", None)
+                if mcp_mgr is not None:
+                    try:
+                        await mcp_mgr.connect_from_config(reloaded.mcp)
+                        for sname in getattr(mcp_mgr, "clients", {}):
+                            mcp_status_after[sname] = "connected"
+                        for sname, serr in getattr(mcp_mgr, "errors", {}).items():
+                            mcp_status_after[sname] = f"error: {serr}"
+                    except Exception as exc:
+                        logger.warning("MCP reload failed: %s", exc)
             if not getattr(reloaded.voice, "wake_word_enabled", True) and (
                 self._wake_listener is not None or self._wake_starting
             ):
                 await self._stop_wake_listener(broadcast_idle=True)
-            send_fn(make_response(request_id, {"config": scrub_config_secrets(self.config.model_dump())}))
+            send_fn(make_response(request_id, {"config": scrub_config_secrets(self.config.model_dump()), "mcp_status": mcp_status_after}))
             return True
 
         if method == "secrets.set":
