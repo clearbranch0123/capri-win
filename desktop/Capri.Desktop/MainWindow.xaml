@@ -1563,6 +1563,7 @@
                                             <TextBlock Text="{DynamicResource Str.Settings.TtsEngine}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
                                             <ComboBox x:Name="TtsEngineCombo" Height="30">
                                                 <ComboBoxItem Content="fish" />
+                                                <ComboBoxItem Content="piper" />
                                                 <ComboBoxItem Content="edge" />
                                                 <ComboBoxItem Content="elevenlabs" />
                                                 <ComboBoxItem Content="gemini" />
@@ -1611,6 +1612,32 @@
                                                          Margin="0,5,0,0"
                                                          Background="#141B2D"
                                                          Foreground="#38BDF8"
+                                                         BorderThickness="0" />
+                                            <Border BorderBrush="#1A2236" BorderThickness="0,1,0,0" Margin="0,6,0,5" />
+                                            <DockPanel>
+                                                <Button x:Name="DownloadPiperButton"
+                                                        DockPanel.Dock="Right"
+                                                        Content="{DynamicResource Str.Settings.PiperDownloadBtn}"
+                                                        Height="24"
+                                                        Padding="9,0"
+                                                        FontSize="10.5"
+                                                        Style="{StaticResource CapriGhostButton}"
+                                                        Click="OnDownloadPiperClick" />
+                                                <TextBlock x:Name="PiperModelStatusText"
+                                                           Text="{DynamicResource Str.Settings.PiperMissing}"
+                                                           Foreground="#94A3B8"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <ProgressBar x:Name="PiperDownloadProgress"
+                                                         Visibility="Collapsed"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Height="4"
+                                                         Margin="0,5,0,0"
+                                                         Background="#141B2D"
+                                                         Foreground="#00F5A0"
                                                          BorderThickness="0" />
                                         </StackPanel>
                                     </Border>

@@ -1250,6 +1250,26 @@ class VoiceSynthesizer:
                 print(f"[Gemini Audio Error]: {ex}")
             return None
 
+    async def _synthesize_piper_file(self, text: str) -> Optional[str]:
+        if self._is_stopped:
+            return None
+        from .piper_tts import synthesize_piper_wav
+
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            tmp_path = tmp.name
+        try:
+            ok = await asyncio.to_thread(synthesize_piper_wav, text, Path(tmp_path))
+            if ok and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 44:
+                return tmp_path
+        except Exception as ex:
+            print(f"[Piper TTS Error]: {ex}")
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        return None
+
     async def _synthesize_chunk_file(self, clean_text: str) -> Optional[str]:
         """Synthesize a single cleaned sentence with automatic fallback chain."""
         if self._is_stopped or not clean_text:
@@ -1264,6 +1284,8 @@ class VoiceSynthesizer:
             path = await self._synthesize_gemini_file(clean_text)
         elif engine in ("xtts", "clone"):
             path = await self._synthesize_xtts_file(clean_text)
+        elif engine == "piper":
+            path = await self._synthesize_piper_file(clean_text)
         elif engine in ("silero", "baya"):
             path = await self._synthesize_silero_file(clean_text)
         else:

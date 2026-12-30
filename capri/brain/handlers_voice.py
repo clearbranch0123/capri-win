@@ -322,16 +322,43 @@ class VoiceHandlersMixin:
             return True
 
         if method == "voice.model_download":
+            from ..voice import piper_tts as piper_mod
             from ..voice import wake as wake_mod
 
             model_id = str(params.get("model_id") or wake_mod.VOSK_MODEL_NAME).strip()
+            if model_id in piper_mod.SUPPORTED_PIPER_MODELS:
+                if self._active_model_download is not None and not self._active_model_download[2].done():
+                    send_fn(
+                        make_error(
+                            request_id,
+                            "download_in_progress",
+                            "Model download is already running",
+                            retryable=True,
+                        )
+                    )
+                    return True
+                cancel_ev = threading.Event()
+                task = asyncio.create_task(
+                    self._run_piper_download(
+                        client_id=client_id,
+                        request_id=request_id,
+                        model_id=model_id,
+                        models_root=(self._cfg_dir / "models").resolve(),
+                        cancel_ev=cancel_ev,
+                        send_fn=send_fn,
+                    ),
+                    name=f"capri-piper-dl-{request_id[:8]}",
+                )
+                self._active_model_download = (client_id, cancel_ev, task)
+                return True
+
             spec = wake_mod.SUPPORTED_VOSK_MODELS.get(model_id)
             if spec is None:
                 send_fn(
                     make_error(
                         request_id,
                         "unknown_model",
-                        f"Unsupported Vosk model '{model_id}'",
+                        f"Unsupported voice model '{model_id}'",
                         retryable=False,
                     )
                 )
@@ -483,6 +510,104 @@ class VoiceHandlersMixin:
                 "message": str(exc),
             }
             send_fn(make_event(request_id, "voice.state", err_payload))
+            send_fn(make_error(request_id, "model_download_failed", str(exc), retryable=True))
+        finally:
+            if self._active_model_download is not None and self._active_model_download[1] is cancel_ev:
+                self._active_model_download = None
+
+    async def _run_piper_download(
+        self,
+        *,
+        client_id: str,
+        request_id: str,
+        model_id: str,
+        models_root: Path,
+        cancel_ev: threading.Event,
+        send_fn: Callable[[dict[str, Any]], bool],
+    ) -> None:
+        from ..voice import piper_tts as piper_mod
+
+        loop = asyncio.get_running_loop()
+        last_ts = 0.0
+        last_pct = -1
+
+        def _emit_progress(dl_bytes: int, total_bytes: int) -> None:
+            nonlocal last_ts, last_pct
+            now = time.monotonic()
+            total = max(int(total_bytes), 1)
+            pct = min(100, int((int(dl_bytes) * 100) / total))
+            if pct < 100 and last_pct >= 0 and (now - last_ts) < 0.2 and (pct - last_pct) < 5:
+                return
+            last_ts = now
+            last_pct = pct
+            payload = {
+                "state": "downloading_model",
+                "source": "model_download",
+                "model_id": model_id,
+                "downloaded_bytes": int(dl_bytes),
+                "total_bytes": int(total_bytes),
+                "percent": pct,
+            }
+
+            def _send() -> None:
+                send_fn(make_event(request_id, "voice.state", payload))
+                self.broadcast_event("voice.state", payload, exclude_client_id=client_id)
+
+            try:
+                loop.call_soon_threadsafe(_send)
+            except RuntimeError:
+                pass
+
+        try:
+            ok, status = await asyncio.to_thread(
+                piper_mod.download_piper_pack,
+                model_id,
+                models_root=models_root,
+                progress_cb=_emit_progress,
+                cancel_event=cancel_ev,
+            )
+            if ok:
+                ready_payload = {
+                    "state": "idle",
+                    "source": "model_download",
+                    "model_id": model_id,
+                    "piper_ready": True,
+                }
+                send_fn(make_event(request_id, "voice.state", ready_payload))
+                self.broadcast_event("voice.state", ready_payload, exclude_client_id=client_id)
+                send_fn(
+                    make_response(
+                        request_id,
+                        {
+                            "model_id": model_id,
+                            "status": status,
+                            "ready": True,
+                            "path": str(piper_mod.get_piper_dir(models_root)),
+                        },
+                    )
+                )
+            else:
+                err_payload = {
+                    "state": "error",
+                    "source": "model_download",
+                    "model_id": model_id,
+                    "message": status,
+                }
+                send_fn(make_event(request_id, "voice.state", err_payload))
+                self.broadcast_event("voice.state", err_payload, exclude_client_id=client_id)
+                send_fn(
+                    make_error(
+                        request_id,
+                        "model_download_failed",
+                        f"Piper voice download failed: {status}",
+                        retryable=status not in ("insecure_url", "insecure_redirect", "archive_too_large"),
+                    )
+                )
+        except asyncio.CancelledError:
+            cancel_ev.set()
+            send_fn(make_error(request_id, "model_download_failed", "Piper download cancelled", retryable=True))
+        except Exception as exc:
+            logger.exception("Piper voice download failed (%s): %s", request_id, exc)
             send_fn(make_error(request_id, "model_download_failed", str(exc), retryable=True))
         finally:
             if self._active_model_download is not None and self._active_model_download[1] is cancel_ev:

@@ -50,6 +50,9 @@ public partial class MainWindow
         }
     }
 
+    private bool _piperModelReady;
+    private bool _piperDownloadInFlight;
+
     private void UpdateWakeAndVoskUi()
     {
         HeaderWakeToggleBtn.Content = _continuousVoiceActive ? UiStrings.T("Header.WakeOn") : UiStrings.T("Header.WakeOff");
@@ -67,7 +70,18 @@ public partial class MainWindow
             DownloadVoskButton.IsEnabled = !_voskModelReady;
             DownloadVoskButton.Visibility = _voskModelReady ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (!_continuousVoiceActive && !_voiceActive && !_voskDownloadInFlight)
+        if (!_piperDownloadInFlight)
+        {
+            PiperModelStatusText.Text = _piperModelReady
+                ? UiStrings.T("Settings.PiperReady")
+                : UiStrings.T("Settings.PiperMissing");
+            PiperModelStatusText.Foreground = _piperModelReady
+                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0))
+                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+            DownloadPiperButton.IsEnabled = !_piperModelReady;
+            DownloadPiperButton.Visibility = _piperModelReady ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (!_continuousVoiceActive && !_voiceActive && !_voskDownloadInFlight && !_piperDownloadInFlight)
         {
             MicIndicatorPill.Visibility = Visibility.Collapsed;
         }
@@ -128,13 +142,29 @@ public partial class MainWindow
                     && pctP.TryGetInt32(out var pv)
                     ? Math.Clamp(pv, 0, 100)
                     : 0;
-                VoskDownloadProgress.Visibility = Visibility.Visible;
-                VoskDownloadProgress.Value = pct;
-                VoskModelStatusText.Text = UiStrings.F("Settings.VoskDownloading", pct);
-                SetMicIndicator(
-                    $"VOSK {pct}%",
-                    System.Windows.Media.Color.FromRgb(0x38, 0xBD, 0xF8),
-                    UiStrings.F("Settings.VoskDownloading", pct));
+                string dlModelId = data.TryGetProperty("model_id", out var midP) && midP.ValueKind == JsonValueKind.String
+                    ? midP.GetString() ?? string.Empty
+                    : string.Empty;
+                if (dlModelId.StartsWith("piper-", StringComparison.OrdinalIgnoreCase))
+                {
+                    PiperDownloadProgress.Visibility = Visibility.Visible;
+                    PiperDownloadProgress.Value = pct;
+                    PiperModelStatusText.Text = UiStrings.F("Settings.PiperDownloading", pct);
+                    SetMicIndicator(
+                        $"PIPER {pct}%",
+                        System.Windows.Media.Color.FromRgb(0x00, 0xF5, 0xA0),
+                        UiStrings.F("Settings.PiperDownloading", pct));
+                }
+                else
+                {
+                    VoskDownloadProgress.Visibility = Visibility.Visible;
+                    VoskDownloadProgress.Value = pct;
+                    VoskModelStatusText.Text = UiStrings.F("Settings.VoskDownloading", pct);
+                    SetMicIndicator(
+                        $"VOSK {pct}%",
+                        System.Windows.Media.Color.FromRgb(0x38, 0xBD, 0xF8),
+                        UiStrings.F("Settings.VoskDownloading", pct));
+                }
                 break;
 
             case "wake_ready":
@@ -169,6 +199,11 @@ public partial class MainWindow
                     && (vmP.ValueKind == JsonValueKind.True || vmP.ValueKind == JsonValueKind.False))
                 {
                     _voskModelReady = vmP.GetBoolean();
+                }
+                if (data.TryGetProperty("piper_ready", out var prmP)
+                    && (prmP.ValueKind == JsonValueKind.True || prmP.ValueKind == JsonValueKind.False))
+                {
+                    _piperModelReady = prmP.GetBoolean();
                 }
                 if (string.Equals(source, "wake", StringComparison.Ordinal))
                 {
@@ -301,6 +336,52 @@ public partial class MainWindow
             VoskDownloadProgress.Visibility = Visibility.Collapsed;
             UpdateWakeAndVoskUi();
             if (!_continuousVoiceActive && !_voiceActive)
+            {
+                MicIndicatorPill.Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
+    private async void OnDownloadPiperClick(object sender, RoutedEventArgs e)
+    {
+        if (!_brain.IsConnected || _piperDownloadInFlight || _voskDownloadInFlight) return;
+        _piperDownloadInFlight = true;
+        DownloadPiperButton.IsEnabled = false;
+        PiperDownloadProgress.Visibility = Visibility.Visible;
+        PiperDownloadProgress.Value = 0;
+        PiperModelStatusText.Text = UiStrings.F("Settings.PiperDownloading", 0);
+        try
+        {
+            string targetId = string.Equals(UiStrings.NormalizeLanguage(_settingsSnap.UiLanguage), "en", StringComparison.Ordinal)
+                ? "piper-en"
+                : "piper-ru";
+            var resp = await _brain.DownloadVoiceModelAsync(
+                modelId: targetId,
+                onEvent: ev =>
+                {
+                    if (ev.EventType == "voice.state")
+                    {
+                        var payload = ev.Data.Clone();
+                        Dispatcher.InvokeAsync(() => HandleVoiceStateEvent(payload));
+                    }
+                }).ConfigureAwait(true);
+            bool ready = resp.Result.TryGetProperty("ready", out var rP) && rP.ValueKind == JsonValueKind.True;
+            _piperModelReady = ready;
+            if (ready)
+            {
+                SettingsStatusText.Text = UiStrings.T("Settings.PiperDownloadOk");
+            }
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.PiperDownloadErr", ex.Message);
+        }
+        finally
+        {
+            _piperDownloadInFlight = false;
+            PiperDownloadProgress.Visibility = Visibility.Collapsed;
+            UpdateWakeAndVoskUi();
+            if (!_continuousVoiceActive && !_voiceActive && !_voskDownloadInFlight)
             {
                 MicIndicatorPill.Visibility = Visibility.Collapsed;
             }

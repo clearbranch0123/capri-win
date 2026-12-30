@@ -71,9 +71,11 @@ class ConfigHandlersMixin:
         send_fn: Callable[[dict[str, Any]], bool],
     ) -> bool:
         if method == "config.get":
+            from ..voice import piper_tts as piper_mod
             from ..voice import wake as wake_mod
 
             model_dir = self._cfg_dir / "models" / wake_mod.VOSK_MODEL_NAME
+            piper_st = piper_mod.get_piper_status(self._cfg_dir / "models")
             send_fn(
                 make_response(
                     request_id,
@@ -81,6 +83,7 @@ class ConfigHandlersMixin:
                         "config": scrub_config_secrets(self.config.model_dump()),
                         "providers": list(PROVIDER_DEFAULTS.keys()),
                         "vosk_model_ready": bool(wake_mod.is_vosk_model_ready(model_dir)),
+                        **piper_st,
                         "continuous_voice_active": bool(
                             self._wake_listener is not None and getattr(self._wake_listener, "running", False)
                         ),

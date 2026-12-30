@@ -321,6 +321,11 @@ public partial class MainWindow
             {
                 _voskModelReady = vmrP.GetBoolean();
             }
+            if (cfgResp.Result.TryGetProperty("piper_ready", out var pmrP)
+                && (pmrP.ValueKind == JsonValueKind.True || pmrP.ValueKind == JsonValueKind.False))
+            {
+                _piperModelReady = pmrP.GetBoolean();
+            }
             if (cfgResp.Result.TryGetProperty("continuous_voice_active", out var cvaP)
                 && (cvaP.ValueKind == JsonValueKind.True || cvaP.ValueKind == JsonValueKind.False))
             {

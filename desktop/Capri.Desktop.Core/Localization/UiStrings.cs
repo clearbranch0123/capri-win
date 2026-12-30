@@ -490,6 +490,12 @@ public static class UiStrings
         ["Settings.VoskDownloading"] = ("Загрузка Vosk... {0}%", "Downloading Vosk... {0}%"),
         ["Settings.VoskDownloadOk"] = ("Оффлайн-модель Vosk загружена и проверена (SHA-256).", "Offline Vosk model downloaded and verified (SHA-256)."),
         ["Settings.VoskDownloadErr"] = ("Ошибка загрузки Vosk: {0}", "Vosk download failed: {0}"),
+        ["Settings.PiperReady"] = ("Офлайн-голос Piper TTS: установлен", "Offline Piper TTS: ready"),
+        ["Settings.PiperMissing"] = ("Офлайн-голос Piper TTS: не установлен (~80 МБ)", "Offline Piper TTS: not installed (~80 MB)"),
+        ["Settings.PiperDownloadBtn"] = ("Скачать Piper", "Download Piper"),
+        ["Settings.PiperDownloading"] = ("Загрузка Piper TTS: {0}%...", "Downloading Piper TTS: {0}%..."),
+        ["Settings.PiperDownloadOk"] = ("Офлайн-голос Piper TTS установлен!", "Offline Piper TTS installed!"),
+        ["Settings.PiperDownloadErr"] = ("Ошибка загрузки Piper: {0}", "Piper download failed: {0}"),
         ["Settings.BargeIn"] = ("Перебивание", "Barge-In"),
         ["Settings.GroqApiKey"] = (
             "Groq API Key (.env — нужен для STT в режиме groq)",
