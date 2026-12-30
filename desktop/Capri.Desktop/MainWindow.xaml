@@ -1517,19 +1517,35 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Margin="0,0,0,7">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2">
-                            <Ellipse Width="7" Height="7" Fill="#D80F4C" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{DynamicResource Str.Settings.Title}"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       FontSize="15.5"
-                                       FontWeight="Bold"
-                                       Foreground="#F8FAFC" />
+                    <Grid Grid.Row="0" Margin="0,0,0,7">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2">
+                                <Ellipse Width="7" Height="7" Fill="#D80F4C" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Str.Settings.Title}"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                                           FontSize="15.5"
+                                           FontWeight="Bold"
+                                           Foreground="#F8FAFC" />
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Str.Settings.Subtitle}"
+                                       Foreground="#7F88A3" FontSize="11.5"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="{DynamicResource Str.Settings.Subtitle}"
-                                   Foreground="#7F88A3" FontSize="11.5"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
+                        <Button x:Name="ManageKeysButton"
+                                Grid.Column="1"
+                                Content="{DynamicResource Str.Settings.ManageKeysBtn}"
+                                Height="28"
+                                Padding="11,0"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                Margin="10,0,0,0"
+                                Style="{StaticResource CapriGhostButton}"
+                                Click="OnManageApiKeysClick" />
+                    </Grid>
 
                     <TabControl x:Name="SettingsTabControl" Grid.Row="1"
                                 TextBoxBase.TextChanged="OnSettingsFieldDirty"
@@ -1601,12 +1617,9 @@
                                     </Grid>
 
                                     <DockPanel Margin="0,0,0,3">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border x:Name="LlmKeySetBadge" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                                <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
-                                            </Border>
-                                            <Button x:Name="LlmKeyClearBtn" Visibility="Collapsed" Tag="llm" Content="{DynamicResource Str.Settings.KeyClearBtn}" ToolTip="{DynamicResource Str.Settings.KeyClearTip}" Height="18" Padding="6,0" Margin="5,0,0,0" FontSize="9.5" Style="{StaticResource CapriGhostButton}" Foreground="#FF759F" Click="OnClearApiKeyClick" />
-                                        </StackPanel>
+                                        <Border x:Name="LlmKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
                                         <TextBlock Text="{DynamicResource Str.Settings.ProviderApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <PasswordBox x:Name="LlmApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
@@ -1715,12 +1728,9 @@
                                     </Border>
 
                                     <DockPanel Margin="0,0,0,3">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border x:Name="GroqKeySetBadge" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                                <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
-                                            </Border>
-                                            <Button x:Name="GroqKeyClearBtn" Visibility="Collapsed" Tag="groq" Content="{DynamicResource Str.Settings.KeyClearBtn}" ToolTip="{DynamicResource Str.Settings.KeyClearTip}" Height="18" Padding="6,0" Margin="5,0,0,0" FontSize="9.5" Style="{StaticResource CapriGhostButton}" Foreground="#FF759F" Click="OnClearApiKeyClick" />
-                                        </StackPanel>
+                                        <Border x:Name="GroqKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
                                         <TextBlock Text="{DynamicResource Str.Settings.GroqApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <PasswordBox x:Name="GroqApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" PasswordChanged="OnSettingsFieldDirty" />
@@ -1733,24 +1743,18 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <DockPanel Margin="0,0,0,3">
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="FishKeySetBadge" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                                        <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
-                                                    </Border>
-                                                    <Button x:Name="FishKeyClearBtn" Visibility="Collapsed" Tag="fish" Content="{DynamicResource Str.Settings.KeyClearBtn}" ToolTip="{DynamicResource Str.Settings.KeyClearTip}" Height="18" Padding="6,0" Margin="5,0,0,0" FontSize="9.5" Style="{StaticResource CapriGhostButton}" Foreground="#FF759F" Click="OnClearApiKeyClick" />
-                                                </StackPanel>
+                                                <Border x:Name="FishKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                                    <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                                </Border>
                                                 <TextBlock Text="{DynamicResource Str.Settings.FishApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                             <PasswordBox x:Name="FishApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <DockPanel Margin="0,0,0,3">
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="ElevenKeySetBadge" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                                        <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
-                                                    </Border>
-                                                    <Button x:Name="ElevenKeyClearBtn" Visibility="Collapsed" Tag="elevenlabs" Content="{DynamicResource Str.Settings.KeyClearBtn}" ToolTip="{DynamicResource Str.Settings.KeyClearTip}" Height="18" Padding="6,0" Margin="5,0,0,0" FontSize="9.5" Style="{StaticResource CapriGhostButton}" Foreground="#FF759F" Click="OnClearApiKeyClick" />
-                                                </StackPanel>
+                                                <Border x:Name="ElevenKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                                    <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                                </Border>
                                                 <TextBlock Text="{DynamicResource Str.Settings.ElevenApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                             <PasswordBox x:Name="ElevenApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" PasswordChanged="OnSettingsFieldDirty" />
@@ -1799,12 +1803,9 @@
                                     </Grid>
 
                                     <DockPanel Margin="0,0,0,3">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border x:Name="GeminiKeySetBadge" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
-                                                <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
-                                            </Border>
-                                            <Button x:Name="GeminiKeyClearBtn" Visibility="Collapsed" Tag="gemini" Content="{DynamicResource Str.Settings.KeyClearBtn}" ToolTip="{DynamicResource Str.Settings.KeyClearTip}" Height="18" Padding="6,0" Margin="5,0,0,0" FontSize="9.5" Style="{StaticResource CapriGhostButton}" Foreground="#FF759F" Click="OnClearApiKeyClick" />
-                                        </StackPanel>
+                                        <Border x:Name="GeminiKeySetBadge" DockPanel.Dock="Right" Visibility="Collapsed" Background="#063623" BorderBrush="#5500F59B" BorderThickness="1" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="● SET" FontFamily="Consolas" FontSize="9" FontWeight="Bold" Foreground="#00F59B" />
+                                        </Border>
                                         <TextBlock Text="{DynamicResource Str.Settings.GeminiApiKey}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <PasswordBox x:Name="GeminiApiKeyBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkPasswordBox}" Margin="0,0,0,8" PasswordChanged="OnSettingsFieldDirty" />

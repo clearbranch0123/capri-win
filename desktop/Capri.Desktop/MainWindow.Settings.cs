@@ -192,27 +192,40 @@ public partial class MainWindow
     }
 
     private readonly Dictionary<string, bool> _llmProviderKeysSet = new(StringComparer.OrdinalIgnoreCase);
-
-    private static void SetSecretBadgeState(Border badge, System.Windows.Controls.Button clearBtn, bool isSet)
-    {
-        var vis = isSet ? Visibility.Visible : Visibility.Collapsed;
-        badge.Visibility = vis;
-        clearBtn.Visibility = vis;
-    }
+    private readonly Dictionary<string, string> _secretHints = new(StringComparer.OrdinalIgnoreCase);
 
     private void UpdateLlmKeyBadgeForSelectedProvider()
     {
         var selected = ReadComboValue(LlmProviderCombo, _settingsSnap.LlmProvider);
         if (_llmProviderKeysSet.TryGetValue(selected, out var isSet))
         {
-            SetSecretBadgeState(LlmKeySetBadge, LlmKeyClearBtn, isSet);
+            LlmKeySetBadge.Visibility = isSet ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    private void UpdateManageKeysButtonLabel()
+    {
+        if (ManageKeysButton is null) return;
+        int count = _secretHints.Values.Count(v => !string.IsNullOrWhiteSpace(v));
+        ManageKeysButton.Content = count > 0
+            ? UiStrings.F("Settings.ManageKeysCount", count)
+            : UiStrings.T("Settings.ManageKeysBtn");
     }
 
     private void ApplySecretBadgesFromConfig(JsonElement result)
     {
         static bool ReadBool(JsonElement obj, string key) =>
             obj.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.True;
+
+        if (result.TryGetProperty("secrets_hints", out var hintsEl) && hintsEl.ValueKind == JsonValueKind.Object)
+        {
+            _secretHints.Clear();
+            foreach (var prop in hintsEl.EnumerateObject())
+            {
+                _secretHints[prop.Name] = prop.Value.GetString() ?? string.Empty;
+            }
+            UpdateManageKeysButtonLabel();
+        }
 
         if (result.TryGetProperty("secrets_configured", out var sec) && sec.ValueKind == JsonValueKind.Object)
         {
@@ -229,56 +242,30 @@ public partial class MainWindow
             bool llmIsSet = _llmProviderKeysSet.TryGetValue(selectedProvider, out var provSet)
                 ? provSet
                 : ReadBool(sec, "llm");
-            SetSecretBadgeState(LlmKeySetBadge, LlmKeyClearBtn, llmIsSet);
-            SetSecretBadgeState(GroqKeySetBadge, GroqKeyClearBtn, ReadBool(sec, "groq"));
-            SetSecretBadgeState(FishKeySetBadge, FishKeyClearBtn, ReadBool(sec, "fish"));
-            SetSecretBadgeState(ElevenKeySetBadge, ElevenKeyClearBtn, ReadBool(sec, "elevenlabs"));
-            SetSecretBadgeState(GeminiKeySetBadge, GeminiKeyClearBtn, ReadBool(sec, "gemini"));
+            LlmKeySetBadge.Visibility = llmIsSet ? Visibility.Visible : Visibility.Collapsed;
+            GroqKeySetBadge.Visibility = ReadBool(sec, "groq") ? Visibility.Visible : Visibility.Collapsed;
+            FishKeySetBadge.Visibility = ReadBool(sec, "fish") ? Visibility.Visible : Visibility.Collapsed;
+            ElevenKeySetBadge.Visibility = ReadBool(sec, "elevenlabs") ? Visibility.Visible : Visibility.Collapsed;
+            GeminiKeySetBadge.Visibility = ReadBool(sec, "gemini") ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
-    private async void OnClearApiKeyClick(object sender, RoutedEventArgs e)
+    private void OnManageApiKeysClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string slot) return;
         if (!_brain.IsConnected)
         {
             SettingsStatusText.Text = UiStrings.T("Hub.StatusBrainOffline");
             return;
         }
 
-        string secretKey = slot switch
+        var dlg = new ApiKeysWindow(_brain, _secretHints)
         {
-            "llm" => ConfigPatchBuilder.ProviderSecretKey(ReadComboValue(LlmProviderCombo, _settingsSnap.LlmProvider)),
-            "groq" => "GROQ_API_KEY",
-            "fish" => "FISH_AUDIO_API_KEY",
-            "elevenlabs" => "ELEVENLABS_API_KEY",
-            "gemini" => "GEMINI_API_KEY",
-            _ => string.Empty,
+            Owner = this,
         };
-        if (string.IsNullOrEmpty(secretKey)) return;
-
-        btn.IsEnabled = false;
-        try
+        dlg.ShowDialog();
+        if (dlg.LastSecretsResult.HasValue)
         {
-            var resp = await _brain.SetSecretAsync(secretKey, string.Empty).ConfigureAwait(true);
-            switch (slot)
-            {
-                case "llm": LlmApiKeyBox.Clear(); break;
-                case "groq": GroqApiKeyBox.Clear(); break;
-                case "fish": FishApiKeyBox.Clear(); break;
-                case "elevenlabs": ElevenApiKeyBox.Clear(); break;
-                case "gemini": GeminiApiKeyBox.Clear(); break;
-            }
-            ApplySecretBadgesFromConfig(resp.Result);
-            SettingsStatusText.Text = UiStrings.T("Settings.KeyCleared");
-        }
-        catch (Exception ex)
-        {
-            SettingsStatusText.Text = UiStrings.F("Settings.KeyClearErr", ex.Message);
-        }
-        finally
-        {
-            btn.IsEnabled = true;
+            ApplySecretBadgesFromConfig(dlg.LastSecretsResult.Value);
         }
     }
 

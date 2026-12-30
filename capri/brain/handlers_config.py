@@ -77,6 +77,21 @@ def _redact_mcp_env_for_ipc(cfg_dump: dict[str, Any]) -> dict[str, Any]:
 
 
 class ConfigHandlersMixin:
+    def _build_secrets_hints(self) -> dict[str, str]:
+        """Return safe masked tail hints (`••••xxxx`) for configured API keys — never full secrets."""
+        hints: dict[str, str] = {}
+        for k in sorted(_ALLOWED_SECRET_KEYS):
+            if k.endswith("_VOICE_ID"):
+                continue
+            val = (os.environ.get(k, "") or "").strip()
+            if not val:
+                hints[k] = ""
+            elif len(val) >= 10:
+                hints[k] = f"••••{val[-4:]}"
+            else:
+                hints[k] = "••••"
+        return hints
+
     def _build_secrets_configured(self) -> dict[str, Any]:
         provider_env_map = {
             "deepseek": "DEEPSEEK_API_KEY",
@@ -146,6 +161,7 @@ class ConfigHandlersMixin:
                             self._wake_listener is not None and getattr(self._wake_listener, "running", False)
                         ),
                         "secrets_configured": self._build_secrets_configured(),
+                        "secrets_hints": self._build_secrets_hints(),
                     },
                 )
             )
@@ -278,6 +294,7 @@ class ConfigHandlersMixin:
                         "key": key,
                         "configured": bool(value),
                         "secrets_configured": self._build_secrets_configured(),
+                        "secrets_hints": self._build_secrets_hints(),
                     },
                 )
             )

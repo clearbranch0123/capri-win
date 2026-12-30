@@ -282,6 +282,7 @@ public partial class MainWindow : Window
         }
         UpdateWakeAndVoskUi();
         RefreshMcpServersList();
+        UpdateManageKeysButtonLabel();
         SetHubStatus(UiStrings.T("Hub.StatusReady"));
         RefreshHubCustomUnitHint();
         MemTurnsText.Text = UiStrings.F("Memory.Interactions", _lastMemoryTurns);
