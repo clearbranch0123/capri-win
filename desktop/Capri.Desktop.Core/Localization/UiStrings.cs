@@ -484,6 +484,7 @@ public static class UiStrings
         ["Settings.Model"] = ("Модель", "Model"),
         ["Settings.RefreshModelsTip"] = ("Загрузить актуальный список моделей с сервера", "Fetch live model list from provider"),
         ["Settings.ModelsRefreshed"] = ("Загружено моделей: {0}", "Loaded {0} models."),
+        ["Settings.ModelsNeedKey"] = ("Сначала задай API-ключ для этого провайдера.", "Set an API key for this provider first."),
         ["Settings.ModelsRefreshErr"] = ("Не удалось загрузить модели: {0}", "Failed to load models: {0}"),
         ["Settings.BaseUrl"] = ("Base URL", "Base URL"),
         ["Settings.Temperature"] = ("Temperature (0.0 - 2.0)", "Temperature (0.0 - 2.0)"),

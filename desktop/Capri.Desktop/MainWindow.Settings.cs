@@ -258,14 +258,21 @@ public partial class MainWindow
             return;
         }
 
-        var dlg = new ApiKeysWindow(_brain, _secretHints)
+        try
         {
-            Owner = this,
-        };
-        dlg.ShowDialog();
-        if (dlg.LastSecretsResult.HasValue)
+            var dlg = new ApiKeysWindow(_brain, _secretHints)
+            {
+                Owner = this,
+            };
+            dlg.ShowDialog();
+            if (dlg.LastSecretsResult.HasValue)
+            {
+                ApplySecretBadgesFromConfig(dlg.LastSecretsResult.Value);
+            }
+        }
+        catch (Exception ex)
         {
-            ApplySecretBadgesFromConfig(dlg.LastSecretsResult.Value);
+            SettingsStatusText.Text = UiStrings.F("Settings.KeyClearErr", ex.Message);
         }
     }
 
@@ -332,18 +339,23 @@ public partial class MainWindow
                 cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri");
             }
             var envFile = Path.Combine(cfgDir, ".env");
-            if (!File.Exists(envFile)) return null;
-            foreach (var raw in File.ReadLines(envFile))
+            if (File.Exists(envFile))
             {
-                var line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith('#')) continue;
-                int eq = line.IndexOf('=');
-                if (eq <= 0) continue;
-                if (string.Equals(line[..eq].Trim(), envKey, StringComparison.OrdinalIgnoreCase))
+                foreach (var raw in File.ReadLines(envFile))
                 {
-                    return line[(eq + 1)..].Trim().Trim('"', '\'');
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith('#')) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    if (string.Equals(line[..eq].Trim(), envKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var val = line[(eq + 1)..].Trim().Trim('"', '\'');
+                        if (!string.IsNullOrEmpty(val)) return val;
+                    }
                 }
             }
+            var procEnv = Environment.GetEnvironmentVariable(envKey);
+            if (!string.IsNullOrWhiteSpace(procEnv)) return procEnv.Trim();
         }
         catch
         {
@@ -376,6 +388,15 @@ public partial class MainWindow
                     apiKey = ReadSavedProviderKeyFromEnv(provider) ?? string.Empty;
                 }
             }
+            bool isCloudProvider = !parsedUri.IsLoopback
+                && !string.Equals(provider, "ollama", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(provider, "lmstudio", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(provider, "local", StringComparison.OrdinalIgnoreCase);
+            if (isCloudProvider && string.IsNullOrWhiteSpace(apiKey))
+            {
+                SettingsStatusText.Text = UiStrings.T("Settings.ModelsNeedKey");
+                return;
+            }
             if (!string.IsNullOrWhiteSpace(apiKey))
             {
                 http.DefaultRequestHeaders.Authorization =
@@ -386,8 +407,32 @@ public partial class MainWindow
                 ? $"{baseUrl}/models"
                 : $"{baseUrl}/v1/models";
             using var resp = await http.GetAsync(modelsUrl).ConfigureAwait(true);
-            resp.EnsureSuccessStatusCode();
-            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            string json;
+            if (!resp.IsSuccessStatusCode
+                && parsedUri.Host.Equals("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(apiKey))
+            {
+                using var gemReq = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Get,
+                    "https://generativelanguage.googleapis.com/v1beta/models");
+                gemReq.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
+                using var gemResp = await http.SendAsync(gemReq).ConfigureAwait(true);
+                if (!gemResp.IsSuccessStatusCode)
+                {
+                    SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshErr", $"HTTP {(int)gemResp.StatusCode} {gemResp.ReasonPhrase}");
+                    return;
+                }
+                json = await gemResp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            }
+            else if (!resp.IsSuccessStatusCode)
+            {
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshErr", $"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}");
+                return;
+            }
+            else
+            {
+                json = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            }
             using var doc = JsonDocument.Parse(json);
             var ids = new List<string>();
             if (doc.RootElement.TryGetProperty("data", out var dataArr) && dataArr.ValueKind == JsonValueKind.Array)
@@ -397,6 +442,21 @@ public partial class MainWindow
                     if (item.TryGetProperty("id", out var idP) && idP.ValueKind == JsonValueKind.String)
                     {
                         var id = (idP.GetString() ?? string.Empty).Trim();
+                        if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            id = id["models/".Length..];
+                        }
+                        if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                    }
+                }
+            }
+            else if (doc.RootElement.TryGetProperty("models", out var modelsArr) && modelsArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in modelsArr.EnumerateArray())
+                {
+                    if (item.TryGetProperty("name", out var nameP) && nameP.ValueKind == JsonValueKind.String)
+                    {
+                        var id = (nameP.GetString() ?? string.Empty).Trim();
                         if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
                         {
                             id = id["models/".Length..];

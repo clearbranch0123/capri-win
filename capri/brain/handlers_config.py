@@ -109,9 +109,6 @@ class ConfigHandlersMixin:
             prov: bool((os.environ.get(env_k, "") or "").strip())
             for prov, env_k in provider_env_map.items()
         }
-        active_prov = (getattr(self.config.llm, "provider", "") or "").strip().lower()
-        if (getattr(self.config.llm, "api_key", "") or "").strip() and active_prov in llm_providers:
-            llm_providers[active_prov] = True
         return {
             "llm": bool((getattr(self.config.llm, "api_key", "") or "").strip()),
             "llm_providers": llm_providers,
