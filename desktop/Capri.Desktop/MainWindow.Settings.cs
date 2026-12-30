@@ -115,6 +115,71 @@ public partial class MainWindow
         }
     }
 
+    private void PopulateAvatarSkinsCombo(string selectedSkin)
+    {
+        var skins = AvatarSkinManager.ListSkins();
+        var norm = AvatarSkinManager.SanitizeSkinId(selectedSkin);
+        AvatarSkinCombo.Items.Clear();
+        foreach (var s in skins)
+        {
+            AvatarSkinCombo.Items.Add(new ComboBoxItem { Content = s });
+        }
+        if (!skins.Contains(norm, StringComparer.OrdinalIgnoreCase))
+        {
+            AvatarSkinCombo.Items.Add(new ComboBoxItem { Content = norm });
+        }
+        SelectComboValue(AvatarSkinCombo, norm);
+    }
+
+    private void OnImportSkinClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = UiStrings.T("Settings.SkinImportTitle"),
+            Filter = "Capri Skin ZIP (*.zip)|*.zip",
+        };
+        if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FileName)) return;
+        try
+        {
+            var imported = AvatarSkinManager.ImportSkinZip(dlg.FileName);
+            _applyingSettingsUi = true;
+            try
+            {
+                PopulateAvatarSkinsCombo(imported);
+            }
+            finally
+            {
+                _applyingSettingsUi = false;
+            }
+            SettingsStatusText.Text = UiStrings.F("Settings.SkinImported", imported);
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusSaveError", ex.Message);
+        }
+    }
+
+    private void OnExportSkinTemplateClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = UiStrings.T("Settings.SkinTemplateTitle"),
+            Filter = "ZIP Archive (*.zip)|*.zip",
+            DefaultExt = ".zip",
+            FileName = "capri-skin-template.zip",
+        };
+        if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FileName)) return;
+        try
+        {
+            AvatarSkinManager.ExportSkinTemplateZip(dlg.FileName);
+            SettingsStatusText.Text = UiStrings.F("Settings.SkinTemplateSaved", Path.GetFileName(dlg.FileName));
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusSaveError", ex.Message);
+        }
+    }
+
     private void OnToggleResetZoneClick(object sender, RoutedEventArgs e)
     {
         bool open = ResetZoneGrid.Visibility != Visibility.Visible;
@@ -394,7 +459,8 @@ public partial class MainWindow
                     reducedMotion: _settingsSnap.ReducedMotion,
                     autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
                     autonomousLifeEnabled: _settingsSnap.AutonomousLife,
-                    avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
+                    avatarSize: _settingsSnap.AvatarSize,
+                    avatarSkin: _settingsSnap.AvatarSkin).ConfigureAwait(true);
                 if (ok) return;
             }
             catch
@@ -457,6 +523,7 @@ public partial class MainWindow
         SelectComboValue(PolicyCombo, snap.ToolPolicy);
         SelectComboValue(AvatarLayerCombo, snap.AvatarLayer);
         SelectComboValue(AvatarSizeCombo, $"{snap.AvatarSize}%");
+        PopulateAvatarSkinsCombo(snap.AvatarSkin);
         AllowReadShellCheck.IsChecked = snap.AllowShellReadOnly;
         PhysicsCheck.IsChecked = snap.PhysicsEnabled;
         GameModeCheck.IsChecked = snap.GameModeEnabled;
@@ -550,6 +617,7 @@ public partial class MainWindow
             var rawSizeStr = ReadComboValue(AvatarSizeCombo, $"{_settingsSnap.AvatarSize}%").TrimEnd('%');
             if (int.TryParse(rawSizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedSize))
                 _settingsSnap.AvatarSize = Math.Clamp(parsedSize, 75, 125);
+            _settingsSnap.AvatarSkin = AvatarSkinManager.SanitizeSkinId(ReadComboValue(AvatarSkinCombo, _settingsSnap.AvatarSkin));
             _settingsSnap.AllowShellReadOnly = AllowReadShellCheck.IsChecked == true;
             _settingsSnap.PhysicsEnabled = PhysicsCheck.IsChecked == true;
             _settingsSnap.GameModeEnabled = GameModeCheck.IsChecked == true;
@@ -631,7 +699,8 @@ public partial class MainWindow
                 reducedMotion: _settingsSnap.ReducedMotion,
                 autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
                 autonomousLifeEnabled: _settingsSnap.AutonomousLife,
-                avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
+                avatarSize: _settingsSnap.AvatarSize,
+                avatarSkin: _settingsSnap.AvatarSkin).ConfigureAwait(true);
 
             UiLanguageApplied?.Invoke(_settingsSnap.UiLanguage);
             ApplySnapshotToUi(_settingsSnap);

@@ -228,6 +228,7 @@ class UIConfig(_ForwardCompatModel):
     avatar_mode: str = "2d"  # native 2D avatar
     avatar_layer: str = "topmost"  # "topmost" | "normal" | "desktop"
     avatar_size: int = 240
+    avatar_skin: str = "default"
     hotkey_quick_ask: str = "Ctrl+Alt+Space"
     hotkey_cyberdeck: str = "Ctrl+Alt+C"
     hotkey_look_region: str = "Ctrl+Alt+S"

@@ -68,6 +68,7 @@ pub enum IpcCommand {
         autonomous_life_enabled: Option<bool>,
         avatar_layer: Option<AvatarLayer>,
         avatar_scale: Option<f32>,
+        avatar_skin: Option<String>,
         ui_language: Option<String>,
     },
     FocusTimer {
@@ -214,6 +215,10 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
                 .and_then(Value::as_bool),
             avatar_layer,
             avatar_scale,
+            avatar_skin: obj
+                .get("avatar_skin")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string()),
             ui_language: obj
                 .get("ui_language")
                 .or_else(|| obj.get("language"))

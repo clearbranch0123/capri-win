@@ -1826,6 +1826,32 @@
                                         </StackPanel>
                                     </Grid>
 
+                                    <Grid Margin="2,0,4,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource Str.Settings.AvatarSkin}" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="AvatarSkinCombo" Grid.Column="2" Height="28">
+                                            <ComboBoxItem Content="default" />
+                                        </ComboBox>
+                                        <Button x:Name="ImportSkinBtn" Grid.Column="4"
+                                                Height="28" Padding="9,0" FontSize="10.5"
+                                                Content="{DynamicResource Str.Settings.ImportSkin}"
+                                                Style="{StaticResource CapriGhostButton}"
+                                                Click="OnImportSkinClick" />
+                                        <Button x:Name="ExportSkinTemplateBtn" Grid.Column="6"
+                                                Height="28" Padding="9,0" FontSize="10.5"
+                                                Content="{DynamicResource Str.Settings.SkinTemplate}"
+                                                Style="{StaticResource CapriGhostButton}"
+                                                Click="OnExportSkinTemplateClick" />
+                                    </Grid>
+
                                     <UniformGrid Columns="2">
                                         <CheckBox x:Name="AllowReadShellCheck" Content="{DynamicResource Str.Settings.AllowReadShell}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
                                         <CheckBox x:Name="PhysicsCheck" Content="{DynamicResource Str.Settings.Physics}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />

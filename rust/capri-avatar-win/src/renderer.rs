@@ -482,6 +482,7 @@ impl AvatarVisualState {
                 autonomous_life_enabled,
                 avatar_layer,
                 avatar_scale,
+                avatar_skin,
                 ui_language,
             } => {
                 if let Some(rm) = reduced_motion {
@@ -525,6 +526,9 @@ impl AvatarVisualState {
                     if (clamped - self.avatar_scale).abs() > 0.005 {
                         self.avatar_scale = clamped;
                     }
+                }
+                if let Some(skin) = avatar_skin {
+                    sprites.set_skin(&skin);
                 }
                 if let Some(lang) = ui_language {
                     if lang == "ru" || lang == "en" {

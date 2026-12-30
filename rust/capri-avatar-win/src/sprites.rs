@@ -45,6 +45,22 @@ const OPTIONAL_SLOTS: &[(&str, &str)] = &[
     ("walk", "walk.png"),
 ];
 
+pub fn default_user_skins_dir() -> PathBuf {
+    if let Ok(cfg_dir) = env::var("CAPRI_CONFIG_DIR") {
+        let trimmed = cfg_dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("skins");
+        }
+    }
+    if let Ok(appdata) = env::var("APPDATA") {
+        let trimmed = appdata.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join("Capri").join("skins");
+        }
+    }
+    PathBuf::from("skins")
+}
+
 pub fn default_user_sprites_dir() -> PathBuf {
     if let Ok(cfg_dir) = env::var("CAPRI_CONFIG_DIR") {
         let trimmed = cfg_dir.trim();
@@ -119,6 +135,26 @@ impl SpriteStore {
         // Preload ONLY always-visible startup sheets (`idle` + `blink`)
         let _ = self.get_slot("idle");
         let _ = self.get_slot("blink");
+    }
+
+    pub fn set_skin(&mut self, skin_id: &str) {
+        let clean = skin_id.trim();
+        let next_dir = if clean.is_empty() || clean.eq_ignore_ascii_case("default") {
+            default_user_sprites_dir()
+        } else if clean.len() <= 64
+            && clean
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            default_user_skins_dir().join(clean)
+        } else {
+            return;
+        };
+        if next_dir == self.user_dir {
+            return;
+        }
+        self.user_dir = next_dir;
+        self.reload();
     }
 
     pub fn set_target_scale(&mut self, scale: f32) {

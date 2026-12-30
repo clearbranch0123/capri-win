@@ -30,6 +30,7 @@ public sealed class SharedSettingsSnapshot
     public string UiLanguage { get; set; } = "ru";
     public string AvatarLayer { get; set; } = "topmost";
     public int AvatarSize { get; set; } = 100;
+    public string AvatarSkin { get; set; } = "default";
     public bool PhysicsEnabled { get; set; } = true;
     public bool GameModeEnabled { get; set; } = true;
     public bool ReducedMotion { get; set; }
@@ -118,6 +119,7 @@ public static class ConfigPatchBuilder
                 <= 170 => 125,
                 _ => 100, // legacy default 240px -> 100%
             };
+            snap.AvatarSkin = AvatarSkinManager.SanitizeSkinId(GetStr(ui, "avatar_skin", snap.AvatarSkin));
             snap.PhysicsEnabled = GetBool(ui, "avatar_physics_enabled", snap.PhysicsEnabled);
             snap.GameModeEnabled = GetBool(ui, "game_mode_enabled", snap.GameModeEnabled);
             snap.ReducedMotion = GetBool(ui, "reduced_motion", snap.ReducedMotion);
@@ -175,6 +177,7 @@ public static class ConfigPatchBuilder
                 ["language"] = snap.UiLanguage,
                 ["avatar_layer"] = snap.AvatarLayer,
                 ["avatar_size"] = snap.AvatarSize,
+                ["avatar_skin"] = snap.AvatarSkin,
                 ["avatar_physics_enabled"] = snap.PhysicsEnabled,
                 ["game_mode_enabled"] = snap.GameModeEnabled,
                 ["reduced_motion"] = snap.ReducedMotion,
