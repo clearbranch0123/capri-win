@@ -46,7 +46,8 @@ Download the latest release from **[GitHub Releases](https://github.com/clearbra
 
 - **Left-click Capri** — open/close her 3-tab **Micro-HUD** (`Ctrl+1..3`: **Chat · Tasks · Controls**, plus `Snip`, `Mic`, `Deck`).
 - **Drag & drop Capri** — move her anywhere or perch her on any open window (`Shift + click` to pin); open Micro-HUD or tethered Cyberdeck moves cleanly with her.
-- **Right-click Capri** — compact quick menu (**Cyberdeck**, **To Window / Home**, **Pin**, **Game Mode**, **Quit**).
+- **Drag & drop files onto Capri** — drop any local image or document (`.png`, `.pdf`, `.docx`, `.xlsx`, `.txt`) right onto her avatar to open Micro-HUD with the file attached.
+- **Right-click Capri** — minimal quick menu (**Cyberdeck**, **Pin here**, **Quit**).
 - **Tray icon** — left-click opens **Cyberdeck**; right-click opens full controls.
 - **Shortcuts** — `Esc` hides Micro-HUD / Cyberdeck cleanly; `Ctrl+N` new chat; `Ctrl+K` search chats; `Ctrl+V` paste screenshot. Optional global hotkeys (`Ctrl+Alt+Space / C / S`) can be enabled in **Settings → Interface & Host**.
 
