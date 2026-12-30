@@ -252,7 +252,10 @@
                     <TextBlock Text="{DynamicResource Str.Nav.Tasks}" />
                 </Button>
                 <Button x:Name="NavHubBtn" Style="{StaticResource CapriTerminalTabButton}" Tag="active" Click="OnNavHubClick" ToolTip="{DynamicResource Str.Nav.HubTip}" Margin="2,0">
-                    <TextBlock Text="{DynamicResource Str.Nav.Hub}" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Str.Nav.Hub}" />
+                        <Ellipse x:Name="NavHubUpdateDot" Width="6" Height="6" Fill="#00F5A0" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </StackPanel>
                 </Button>
                 <Button x:Name="NavMemoryBtn" Style="{StaticResource CapriTerminalTabButton}" Click="OnNavMemoryClick" ToolTip="{DynamicResource Str.Nav.MemoryTip}" Margin="2,0">
                     <TextBlock Text="{DynamicResource Str.Nav.Memory}" />
@@ -1709,6 +1712,22 @@
                                             <TextBlock Text="{DynamicResource Str.Settings.UserName}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
                                             <TextBox x:Name="UserNameBox" MinHeight="30" Height="30" Padding="9,4" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="CareCheckInsCheck" Grid.Column="0"
+                                                  Content="{DynamicResource Str.Settings.CareCheckIns}"
+                                                  Style="{StaticResource CapriTogglePillCheckBox}" />
+                                        <Button x:Name="OpenCareCheckInsBtn" Grid.Column="2"
+                                                Height="30" Padding="10,0" FontSize="11"
+                                                Content="{DynamicResource Str.Settings.EditCareCheckIns}"
+                                                Style="{StaticResource CapriGhostButton}"
+                                                Click="OnOpenCareCheckInsClick" />
                                     </Grid>
                                 </StackPanel>
                             </ScrollViewer>

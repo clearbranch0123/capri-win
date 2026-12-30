@@ -129,8 +129,14 @@ def test_living_loop_tick_once_triggers_care_checkin_and_gates_lock_call_game(tm
     asyncio.run(ctrl.tick_once(now=t0 + 4200))
     assert not any(d.get("kind") == "care_checkin" for _, d in events)
 
-    # 4. Fires cleanly when unblocked, emitting warm mood + proactive event
+    # 3b. Blocked when companion.care_checkins_enabled is False
     game_active = False
+    service.config.companion.care_checkins_enabled = False
+    asyncio.run(ctrl.tick_once(now=t0 + 4250))
+    assert not any(d.get("kind") == "care_checkin" for _, d in events)
+
+    # 4. Fires cleanly when unblocked, emitting warm mood + proactive event
+    service.config.companion.care_checkins_enabled = True
     asyncio.run(ctrl.tick_once(now=t0 + 4300))
     care_events = [d for name, d in events if name == "companion.proactive" and d.get("kind") == "care_checkin"]
     assert len(care_events) == 1

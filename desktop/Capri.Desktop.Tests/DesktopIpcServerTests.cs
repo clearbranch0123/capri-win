@@ -126,6 +126,7 @@ public sealed class DesktopIpcServerTests
         public AvatarBoundsSnapshot? LastBounds { get; private set; }
         public AvatarInteractionEvent? LastInteraction { get; private set; }
         public AvatarMenuSnapshot? LastMenu { get; private set; }
+        public IReadOnlyList<string>? LastDroppedFiles { get; private set; }
 
         public void ShowMainWindow() => ShowCount++;
         public void HideMainWindow() => HideCount++;
@@ -142,6 +143,50 @@ public sealed class DesktopIpcServerTests
         }
         public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => LastBounds = bounds;
         public void OnAvatarInteraction(AvatarInteractionEvent interaction) => LastInteraction = interaction;
+        public void OnAvatarFilesDropped(IReadOnlyList<string> files) => LastDroppedFiles = files;
+    }
+
+    [Fact]
+    public async Task AvatarDropFiles_ValidatesLocalPathsAndRejectsUncOrOversized()
+    {
+        var ok = DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"avatar_drop_files","files":["C:\\temp\\notes.pdf","C:\\temp\\shot.png"]}"""u8.ToArray(),
+            out var cmd,
+            out var err);
+        Assert.True(ok, err);
+        Assert.NotNull(cmd?.Files);
+        Assert.Equal(2, cmd!.Files!.Count);
+
+        var host = new StubHostActions();
+        var router = new DesktopCommandRouter(host, avatarClient: null, brainClient: null);
+        var res = await router.HandleAsync(cmd);
+        Assert.True(res.Ok);
+        Assert.Equal(2, host.LastDroppedFiles?.Count);
+
+        // Reject remote UNC, forward-slash UNC, and NT device paths
+        Assert.False(DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"avatar_drop_files","files":["\\\\evil\\share\\payload.exe"]}"""u8.ToArray(),
+            out _,
+            out _));
+        Assert.False(DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"avatar_drop_files","files":["//evil/share/payload.exe"]}"""u8.ToArray(),
+            out _,
+            out _));
+        Assert.False(DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"avatar_drop_files","files":["\\??\\UNC\\evil\\share\\payload.exe"]}"""u8.ToArray(),
+            out _,
+            out _));
+        // Reject invalid 'files' even on unrelated commands
+        Assert.False(DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"ping","files":123}"""u8.ToArray(),
+            out _,
+            out _));
+
+        // Reject > 8 files
+        Assert.False(DesktopIpcServer.TryValidateCommand(
+            """{"v":1,"cmd":"avatar_drop_files","files":["C:\\a","C:\\b","C:\\c","C:\\d","C:\\e","C:\\f","C:\\g","C:\\h","C:\\i"]}"""u8.ToArray(),
+            out _,
+            out _));
     }
 
     [Fact]

@@ -50,6 +50,9 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("ui_sounds_enabled")]
     public bool UiSoundsEnabled { get; set; } = true;
+
+    [JsonPropertyName("last_update_check_utc")]
+    public string? LastUpdateCheckUtc { get; set; }
 }
 
 /// <summary>

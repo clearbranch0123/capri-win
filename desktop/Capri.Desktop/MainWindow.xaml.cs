@@ -565,6 +565,7 @@ public partial class MainWindow : Window
                 EmitActiveChatPreview();
             }
             _initialized = true;
+            _ = RunSilentUpdateCheckIfDueAsync();
         }
         catch (Exception ex)
         {

@@ -550,35 +550,47 @@
                                     CornerRadius="5"
                                     Padding="4,4"
                                     Margin="0,0,0,7">
-                                <ScrollViewer MaxHeight="138" Padding="5,4,5,4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl x:Name="HudSessionsList">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="2,3,2,3">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Button Grid.Column="0"
-                                                            Content="{Binding Title}"
-                                                            Tag="{Binding Id}"
-                                                            HorizontalContentAlignment="Left"
-                                                            Padding="8,3"
-                                                            Margin="0,0,5,0"
-                                                            Style="{StaticResource HudChipButton}"
-                                                            Click="OnHudSelectSessionClick" />
-                                                    <Button Grid.Column="1"
-                                                            Content="×"
-                                                            Tag="{Binding Id}"
-                                                            Width="22" Height="24" MinHeight="22"
-                                                            Padding="0"
-                                                            Style="{StaticResource HudChipButton}"
-                                                            Click="OnHudDeleteSessionClick" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                                <StackPanel>
+                                    <ScrollViewer MaxHeight="126" Padding="5,4,5,4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl x:Name="HudSessionsList">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="2,3,2,3">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Button Grid.Column="0"
+                                                                Content="{Binding Title}"
+                                                                Tag="{Binding Id}"
+                                                                HorizontalContentAlignment="Left"
+                                                                Padding="8,3"
+                                                                Margin="0,0,5,0"
+                                                                Style="{StaticResource HudChipButton}"
+                                                                Click="OnHudSelectSessionClick" />
+                                                        <Button Grid.Column="1"
+                                                                Content="×"
+                                                                Tag="{Binding Id}"
+                                                                Width="22" Height="24" MinHeight="22"
+                                                                Padding="0"
+                                                                Style="{StaticResource HudChipButton}"
+                                                                Click="OnHudDeleteSessionClick" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Border BorderBrush="#2A2044" BorderThickness="0,1,0,0" Margin="4,3,4,0" Padding="2,4,2,0">
+                                        <Button x:Name="HudExportChatMdBtn"
+                                                HorizontalAlignment="Right"
+                                                Height="22" MinHeight="22" Padding="8,0"
+                                                FontSize="10.5"
+                                                Content="↓ .md"
+                                                ToolTip="{DynamicResource Str.MicroHud.ExportMdTip}"
+                                                Style="{StaticResource HudChipButton}"
+                                                Click="OnHudExportChatMarkdownClick" />
+                                    </Border>
+                                </StackPanel>
                             </Border>
 
                             <ScrollViewer x:Name="ReplyScroll"

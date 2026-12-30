@@ -859,7 +859,67 @@ public partial class MainWindow
     }
 
     private UpdateCheckResult? _lastUpdateCheck;
+    private bool _silentUpdateCheckStarted;
+    private bool _updateCheckInFlight;
     public event Action<string>? UpdateInstallerLaunched;
+
+    private bool IsUpdateCheckDue()
+    {
+        if (string.IsNullOrWhiteSpace(_sidecar.LastUpdateCheckUtc))
+        {
+            return true;
+        }
+        return !DateTimeOffset.TryParse(
+            _sidecar.LastUpdateCheckUtc,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var lastCheck)
+            || (DateTimeOffset.UtcNow - lastCheck) >= TimeSpan.FromHours(24);
+    }
+
+    public async Task RunSilentUpdateCheckIfDueAsync()
+    {
+        if (_silentUpdateCheckStarted || !IsUpdateCheckDue()) return;
+        _silentUpdateCheckStarted = true;
+
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12)).ConfigureAwait(true);
+            if (_realClose || _updateCheckInFlight || !IsUpdateCheckDue())
+            {
+                return;
+            }
+            _updateCheckInFlight = true;
+            try
+            {
+                var curVer = GetCurrentAppVersion();
+                var res = await CapriUpdater.CheckForUpdatesAsync(curVer, AppContext.BaseDirectory).ConfigureAwait(true);
+                if (_realClose) return;
+                _lastUpdateCheck = res;
+                _sidecar.LastUpdateCheckUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                try { DesktopSidecarStore.Save(_sidecar); } catch { }
+
+                if (res.UpdateAvailable)
+                {
+                    NavHubUpdateDot.Visibility = Visibility.Visible;
+                    HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateAvailable", res.LatestVersion, curVer);
+                    HubInstallUpdateBtn.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    NavHubUpdateDot.Visibility = Visibility.Collapsed;
+                }
+            }
+            finally
+            {
+                _updateCheckInFlight = false;
+            }
+        }
+        catch
+        {
+            // Silent background check never surfaces network errors to the user
+        }
+    }
 
     private static string GetCurrentAppVersion()
     {
@@ -877,6 +937,8 @@ public partial class MainWindow
 
     private async void OnHubCheckUpdateClick(object sender, RoutedEventArgs e)
     {
+        if (_updateCheckInFlight) return;
+        _updateCheckInFlight = true;
         HubCheckUpdateBtn.IsEnabled = false;
         HubInstallUpdateBtn.Visibility = Visibility.Collapsed;
         HubUpdateStatusText.Text = UiStrings.T("Hub.UpdateChecking");
@@ -885,13 +947,17 @@ public partial class MainWindow
             var curVer = GetCurrentAppVersion();
             var res = await CapriUpdater.CheckForUpdatesAsync(curVer, AppContext.BaseDirectory).ConfigureAwait(true);
             _lastUpdateCheck = res;
+            _sidecar.LastUpdateCheckUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            try { DesktopSidecarStore.Save(_sidecar); } catch { }
             if (res.UpdateAvailable)
             {
+                NavHubUpdateDot.Visibility = Visibility.Visible;
                 HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateAvailable", res.LatestVersion, curVer);
                 HubInstallUpdateBtn.Visibility = Visibility.Visible;
             }
             else
             {
+                NavHubUpdateDot.Visibility = Visibility.Collapsed;
                 HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateUpToDate", $"v{curVer}");
             }
         }
@@ -901,6 +967,7 @@ public partial class MainWindow
         }
         finally
         {
+            _updateCheckInFlight = false;
             HubCheckUpdateBtn.IsEnabled = true;
         }
     }

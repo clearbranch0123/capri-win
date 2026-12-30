@@ -30,6 +30,7 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, ReleaseCapture, SetCapture, VK_SHIFT,
 };
+use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     DispatchMessageW, GetCursorPos, GetWindowLongPtrW, LoadCursorW, MsgWaitForMultipleObjects,
@@ -38,7 +39,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWLP_USERDATA, GWL_EXSTYLE, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST, IDC_HAND, IDC_SIZEALL,
     MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
-    ULW_ALPHA, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_DESTROY, WM_LBUTTONDOWN,
+    ULW_ALPHA, WM_APP, WM_CANCELMODE, WM_CAPTURECHANGED, WM_DESTROY, WM_DROPFILES, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONUP, WM_SETCURSOR, WM_WINDOWPOSCHANGING,
     WINDOWPOS, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE,
@@ -372,6 +373,22 @@ impl OverlayApp {
             _ => format!(r#"{{"v":1,"cmd":"avatar_interaction","interaction":"{kind}"}}"#),
         };
         self.desktop_tx.try_send_line(line);
+    }
+
+    fn emit_dropped_files(&self, files: Vec<String>) {
+        if files.is_empty() {
+            return;
+        }
+        let payload = serde_json::json!({
+            "v": 1,
+            "cmd": "avatar_drop_files",
+            "files": files,
+        });
+        if let Ok(line) = serde_json::to_string(&payload) {
+            if line.len() < 65_536 {
+                self.desktop_tx.try_send_line(line);
+            }
+        }
     }
 
     fn maybe_emit_bounds(&mut self, force: bool) {
@@ -1175,6 +1192,46 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             0
         }
+        WM_DROPFILES => {
+            let hdrop = wparam as HDROP;
+            let mut dropped: Vec<String> = Vec::new();
+            if !hdrop.is_null() {
+                if !app.visual.power_saver_active {
+                    let count = DragQueryFileW(hdrop, 0xFFFF_FFFF, null_mut(), 0);
+                    for idx in 0..count.min(8) {
+                        let needed = DragQueryFileW(hdrop, idx, null_mut(), 0);
+                        if needed == 0 || needed > 2048 {
+                            continue;
+                        }
+                        let mut buf = vec![0u16; (needed as usize) + 1];
+                        let written = DragQueryFileW(hdrop, idx, buf.as_mut_ptr(), buf.len() as u32);
+                        if written > 0 {
+                            let path_str = String::from_utf16_lossy(&buf[..written as usize]);
+                            let trimmed = path_str.trim();
+                            let is_unc_like = trimmed.as_bytes().get(..2).is_some_and(|b| {
+                                matches!(b[0], b'\\' | b'/') && matches!(b[1], b'\\' | b'/')
+                            });
+                            let is_regular_local_file = !trimmed.is_empty()
+                                && !is_unc_like
+                                && std::fs::symlink_metadata(trimmed)
+                                    .map(|m| m.file_type().is_file())
+                                    .unwrap_or(false);
+                            if is_regular_local_file {
+                                dropped.push(trimmed.to_string());
+                            }
+                        }
+                    }
+                }
+                DragFinish(hdrop);
+            }
+            if !dropped.is_empty() {
+                app.visual.wake_up(&mut app.sprites);
+                app.visual.trigger_tap_reaction(&mut app.sprites, &mut app.physics);
+                app.emit_dropped_files(dropped);
+                app.present_frame();
+            }
+            0
+        }
         WM_RBUTTONUP => {
             if !app.visual.power_saver_active {
                 if app.desktop_tx.is_connected() {
@@ -1262,6 +1319,7 @@ pub fn run_win32_overlay(
             return Err("CreateWindowExW failed".to_string());
         }
         enable_win32_dark_menus(hwnd);
+        DragAcceptFiles(hwnd, 1);
 
         let dib = DibSurface::new(CANVAS_W, CANVAS_H)
             .ok_or_else(|| "CreateDIBSection failed".to_string())?;

@@ -455,6 +455,7 @@ class LivingCompanionController:
                 ui_lang_ci = str(getattr(getattr(cfg_now, "ui", None), "language", "ru") or "ru").strip().lower()
                 comp_mode_ci = str(getattr(getattr(cfg_now, "companion", None), "mode", "normal") or "normal").strip().lower()
                 proactive_ci = bool(getattr(getattr(cfg_now, "companion", None), "proactive_enabled", True))
+                care_enabled_ci = bool(getattr(getattr(cfg_now, "companion", None), "care_checkins_enabled", True))
                 care_eng = getattr(self, "_care_engine", None)
                 if care_eng is None:
                     care_eng = CareCheckInEngine(language=ui_lang_ci, started_at=ts)
@@ -464,7 +465,7 @@ class LivingCompanionController:
                 care_due = care_eng.poll(
                     now=ts,
                     companion_mode=comp_mode_ci,
-                    proactive_enabled=proactive_ci,
+                    proactive_enabled=(proactive_ci and care_enabled_ci),
                     game_mode_active=bool(self.snapshot.game_mode_active),
                 )
                 if care_due is not None:

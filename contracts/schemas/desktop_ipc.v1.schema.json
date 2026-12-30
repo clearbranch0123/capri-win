@@ -44,6 +44,7 @@
         "open_avatar_menu",
         "avatar_bounds",
         "avatar_interaction",
+        "avatar_drop_files",
         "quit",
         "ping"
       ]
@@ -70,7 +71,13 @@
     "autonomous_life": { "type": "boolean" },
     "game_mode": { "type": "boolean" },
     "peeking": { "type": "boolean" },
-    "pose": { "type": "string", "enum": ["normal", "perch", "perch_music", "dance", "sleep"] }
+    "pose": { "type": "string", "enum": ["normal", "perch", "perch_music", "dance", "sleep"] },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1 }
+    }
   },
   "allOf": [
     {
@@ -100,6 +107,10 @@
     {
       "if": { "properties": { "cmd": { "const": "open_avatar_menu" } } },
       "then": { "required": ["x", "y"] }
+    },
+    {
+      "if": { "properties": { "cmd": { "const": "avatar_drop_files" } } },
+      "then": { "required": ["files"] }
     }
   ]
 }

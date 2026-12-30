@@ -48,7 +48,8 @@ public sealed record DesktopCommand(
     bool? Override = null,
     AvatarBoundsSnapshot? Bounds = null,
     AvatarInteractionEvent? Interaction = null,
-    AvatarMenuSnapshot? AvatarMenu = null);
+    AvatarMenuSnapshot? AvatarMenu = null,
+    IReadOnlyList<string>? Files = null);
 
 /// <summary>
 /// Fail-closed Win32 Named Pipe server for `\\.\pipe\capri-cyberdeck-&lt;user&gt;`
@@ -78,6 +79,7 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "open_avatar_menu",
         "avatar_bounds",
         "avatar_interaction",
+        "avatar_drop_files",
         "quit",
         "ping",
     };
@@ -109,6 +111,7 @@ public sealed class DesktopIpcServer : IAsyncDisposable
         "game_mode",
         "peeking",
         "pose",
+        "files",
     };
 
     private static readonly HashSet<string> AllowedAvatarStates = new(StringComparer.Ordinal)
@@ -520,7 +523,53 @@ public sealed class DesktopIpcServer : IAsyncDisposable
                     avatarLayer ?? "topmost");
             }
 
-            command = new DesktopCommand(version, cmd, avatarLayer, seconds, mode, overrideVal, bounds, interaction, avatarMenu);
+            IReadOnlyList<string>? droppedFiles = null;
+            if (root.TryGetProperty("files", out var filesProp))
+            {
+                if (filesProp.ValueKind != JsonValueKind.Array)
+                {
+                    error = "'files' must be a non-empty array of strings.";
+                    return false;
+                }
+                var list = new List<string>();
+                foreach (var item in filesProp.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String)
+                    {
+                        error = "Every entry in 'files' must be a string.";
+                        return false;
+                    }
+                    var path = (item.GetString() ?? string.Empty).Trim();
+                    bool isLocalDrivePath = path.Length >= 3
+                        && char.IsAsciiLetter(path[0])
+                        && path[1] == ':'
+                        && (path[2] is '\\' or '/');
+                    if (string.IsNullOrEmpty(path) || !isLocalDrivePath)
+                    {
+                        error = "Invalid or non-local path in 'files'.";
+                        return false;
+                    }
+                    list.Add(path);
+                    if (list.Count > 8)
+                    {
+                        error = "'files' exceeds maximum of 8 items.";
+                        return false;
+                    }
+                }
+                if (list.Count == 0)
+                {
+                    error = "'files' requires at least one file.";
+                    return false;
+                }
+                droppedFiles = list;
+            }
+            if (cmd == "avatar_drop_files" && droppedFiles is null)
+            {
+                error = "'avatar_drop_files' requires a non-empty 'files' array.";
+                return false;
+            }
+
+            command = new DesktopCommand(version, cmd, avatarLayer, seconds, mode, overrideVal, bounds, interaction, avatarMenu, droppedFiles);
             return true;
         }
     }

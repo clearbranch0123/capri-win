@@ -90,6 +90,31 @@ public partial class MainWindow
         }
     }
 
+    private void OnOpenCareCheckInsClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var profileDir = Capri.Desktop.Core.Native.Win32PipeNames.ResolveProfileDir();
+            Directory.CreateDirectory(profileDir);
+            var path = Path.Combine(profileDir, "check_ins.md");
+            if (!File.Exists(path))
+            {
+                var lang = UiStrings.NormalizeLanguage(_settingsSnap.UiLanguage);
+                var template = UiStrings.T("Settings.CareCheckInsTemplate", lang);
+                File.WriteAllText(path, template, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.StatusSaveError", ex.Message);
+        }
+    }
+
     private void OnToggleResetZoneClick(object sender, RoutedEventArgs e)
     {
         bool open = ResetZoneGrid.Visibility != Visibility.Visible;
@@ -421,6 +446,7 @@ public partial class MainWindow
         UserNameBox.Text = snap.UserName;
         SelectComboValue(CompanionModeCombo, snap.CompanionMode);
         ProactiveCheck.IsChecked = snap.ProactiveEnabled;
+        CareCheckInsCheck.IsChecked = snap.CareCheckInsEnabled;
 
         SelectComboValue(UiLangCombo, snap.UiLanguage);
         SelectComboValue(PolicyCombo, snap.ToolPolicy);
@@ -511,6 +537,7 @@ public partial class MainWindow
             _settingsSnap.UserName = UserNameBox.Text.Trim();
             _settingsSnap.CompanionMode = ReadComboValue(CompanionModeCombo, _settingsSnap.CompanionMode);
             _settingsSnap.ProactiveEnabled = ProactiveCheck.IsChecked == true;
+            _settingsSnap.CareCheckInsEnabled = CareCheckInsCheck.IsChecked == true;
 
             _settingsSnap.UiLanguage = ReadComboValue(UiLangCombo, _settingsSnap.UiLanguage);
             _settingsSnap.ToolPolicy = ReadComboValue(PolicyCombo, _settingsSnap.ToolPolicy);

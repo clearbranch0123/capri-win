@@ -209,6 +209,7 @@ class CompanionConfig(_ForwardCompatModel):
     style: str = "edgerunner"
     mode: str = "normal"  # "normal", "focus", "quiet", "playful"
     proactive_enabled: bool = True
+    care_checkins_enabled: bool = True
 
 
 class VisionConfig(_ForwardCompatModel):

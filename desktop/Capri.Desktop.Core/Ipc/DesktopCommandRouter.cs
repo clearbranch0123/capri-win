@@ -13,6 +13,7 @@ public interface IDesktopHostActions
     void OpenAvatarMenu(AvatarMenuSnapshot menu);
     void OnAvatarBounds(AvatarBoundsSnapshot bounds);
     void OnAvatarInteraction(AvatarInteractionEvent interaction);
+    void OnAvatarFilesDropped(IReadOnlyList<string> files);
 }
 
 /// <summary>
@@ -153,6 +154,14 @@ public sealed class DesktopCommandRouter
                     return new DesktopCommandResult(false, "invalid_interaction");
                 }
                 _host.OnAvatarInteraction(cmd.Interaction);
+                return new DesktopCommandResult(true);
+
+            case "avatar_drop_files":
+                if (cmd.Files is null || cmd.Files.Count == 0)
+                {
+                    return new DesktopCommandResult(false, "invalid_files");
+                }
+                _host.OnAvatarFilesDropped(cmd.Files);
                 return new DesktopCommandResult(true);
 
             default:

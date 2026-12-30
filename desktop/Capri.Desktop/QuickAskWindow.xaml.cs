@@ -788,9 +788,11 @@ public partial class QuickAskWindow : Window
         _autoHideTimer.Start();
     }
 
+    private bool _modalDialogOpen;
+
     public void HideForAvatarMotion()
     {
-        if (!IsVisible)
+        if (!IsVisible || _modalDialogOpen)
         {
             return;
         }
@@ -1489,6 +1491,58 @@ public partial class QuickAskWindow : Window
             MicButton.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
             SetHudStatus(busy: false);
             UpdateChatSurfaceVisibility();
+        }
+    }
+
+    private void OnHudExportChatMarkdownClick(object sender, RoutedEventArgs e)
+    {
+        if (_syncedFeed.Count == 0)
+        {
+            ShowInlinePanelFeedback(UiStrings.T("MicroHud.ExportMdEmpty"), isError: true);
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = UiStrings.T("MicroHud.ExportMdTitle"),
+            Filter = "Markdown (*.md)|*.md|Text (*.txt)|*.txt",
+            DefaultExt = ".md",
+            FileName = $"capri-chat-{DateTime.Now:yyyyMMdd-HHmm}.md",
+        };
+        bool? picked;
+        _modalDialogOpen = true;
+        try
+        {
+            picked = dlg.ShowDialog(this);
+        }
+        finally
+        {
+            _modalDialogOpen = false;
+        }
+        if (picked != true || string.IsNullOrWhiteSpace(dlg.FileName))
+        {
+            return;
+        }
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"# Capri Chat Export ({DateTime.Now:yyyy-MM-dd HH:mm})");
+            sb.AppendLine();
+            string youLabel = UiStrings.T("MicroHud.RoleYou");
+            string capriLabel = UiStrings.T("MicroHud.RoleCapri");
+            foreach (var entry in _syncedFeed)
+            {
+                sb.AppendLine($"## {(entry.IsUser ? youLabel : capriLabel)}");
+                sb.AppendLine();
+                sb.AppendLine(entry.Text.Trim());
+                sb.AppendLine();
+            }
+            File.WriteAllText(dlg.FileName, sb.ToString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            HudSessionsDrawer.Visibility = Visibility.Collapsed;
+            ShowInlinePanelFeedback(UiStrings.F("MicroHud.ExportMdSaved", Path.GetFileName(dlg.FileName)), isError: false);
+        }
+        catch (Exception ex)
+        {
+            ShowInlinePanelFeedback(ex.Message, isError: true);
         }
     }
 

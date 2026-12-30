@@ -593,6 +593,30 @@ public partial class App : System.Windows.Application
         });
         public void OnAvatarBounds(AvatarBoundsSnapshot bounds) => owner.UpdateAvatarBounds(bounds);
         public void OnAvatarInteraction(AvatarInteractionEvent interaction) => owner.HandleAvatarInteraction(interaction);
+        public void OnAvatarFilesDropped(IReadOnlyList<string> files) => owner.Dispatcher.Invoke(() =>
+        {
+            if (owner._quickAskWindow is null || files.Count == 0) return;
+            owner.OpenQuickAskSurface(triggerVoice: false, tab: MicroHudTab.Chat);
+            foreach (var f in files)
+            {
+                if (string.IsNullOrWhiteSpace(f)) continue;
+                bool isLocalDrivePath = f.Length >= 3
+                    && char.IsAsciiLetter(f[0])
+                    && f[1] == ':'
+                    && (f[2] is '\\' or '/');
+                if (!isLocalDrivePath || !File.Exists(f)) continue;
+                try
+                {
+                    if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue;
+                }
+                catch
+                {
+                    continue;
+                }
+                owner._quickAskWindow.AttachFile(f);
+            }
+            owner._quickAskWindow.FocusInput(owner.GetLastAvatarBounds());
+        });
     }
 
     private void SyncHotkeys()

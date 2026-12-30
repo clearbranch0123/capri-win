@@ -419,5 +419,6 @@ public sealed class CrossRuntimeE2ETests
         public void OpenAvatarMenu(AvatarMenuSnapshot menu) { }
         public void OnAvatarBounds(AvatarBoundsSnapshot bounds) { }
         public void OnAvatarInteraction(AvatarInteractionEvent interaction) { }
+        public void OnAvatarFilesDropped(IReadOnlyList<string> files) { }
     }
 }

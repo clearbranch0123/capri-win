@@ -25,6 +25,7 @@ public sealed class SharedSettingsSnapshot
     public string UserName { get; set; } = "User";
     public string CompanionMode { get; set; } = "normal";
     public bool ProactiveEnabled { get; set; } = true;
+    public bool CareCheckInsEnabled { get; set; } = true;
 
     public string UiLanguage { get; set; } = "ru";
     public string AvatarLayer { get; set; } = "topmost";
@@ -102,6 +103,7 @@ public static class ConfigPatchBuilder
             snap.UserName = GetStr(comp, "user_name", snap.UserName);
             snap.CompanionMode = GetStr(comp, "mode", snap.CompanionMode);
             snap.ProactiveEnabled = GetBool(comp, "proactive_enabled", snap.ProactiveEnabled);
+            snap.CareCheckInsEnabled = GetBool(comp, "care_checkins_enabled", snap.CareCheckInsEnabled);
         }
 
         if (cfgObj.TryGetProperty("ui", out var ui) && ui.ValueKind == JsonValueKind.Object)
@@ -166,6 +168,7 @@ public static class ConfigPatchBuilder
                 ["user_name"] = snap.UserName,
                 ["mode"] = snap.CompanionMode,
                 ["proactive_enabled"] = snap.ProactiveEnabled,
+                ["care_checkins_enabled"] = snap.CareCheckInsEnabled,
             },
             ["ui"] = new Dictionary<string, object?>
             {
