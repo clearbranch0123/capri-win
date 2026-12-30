@@ -2,6 +2,16 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.2 (Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export)
+
+A focused usability, polish, and distribution-trust release built on `v0.8.1`:
+
+- **Drag & Drop Files Directly onto Capri (`win32_overlay.rs`, `desktop_ipc.v1.schema.json`, `DesktopIpcServer.cs`, `App.xaml.cs`):** drop any local image or document (`.png`, `.pdf`, `.docx`, `.xlsx`, `.txt`, etc.) straight onto the 2D Capri avatar — she reacts with a playful bounce and opens Micro-HUD with the file attached. Hardened against UNC (`\\`, `//`, `\/`, `/\`), `\??\` device paths, and NTFS symlinks/reparse points.
+- **GitHub Build Provenance Attestations (`.github/workflows/release.yml`):** official `actions/attest-build-provenance@v2` (Sigstore) attestations generated for every `Setup.exe`, `Portable.zip`, and `SHA256SUMS` artifact so users can cryptographically verify clean GitHub Actions builds (`gh attestation verify`).
+- **Quiet 24-Hour Auto-Update Badge (`MainWindow.Hub.cs`, `MainWindow.xaml`, `DesktopSidecarConfig.cs`):** silently checks GitHub Releases once every 24 hours after startup (zero modal popups) and lights a subtle green indicator dot on the **Hub** tab when a newer release is available.
+- **Care Check-Ins Settings UI & Toggle (`MainWindow.xaml`, `MainWindow.Settings.cs`, `config.py`, `living_loop.py`):** added a dedicated **Care check-ins** toggle (`companion.care_checkins_enabled`) and **Edit `check_ins.md`** button under **Settings → Companion & Vision** (creating a byte-exact localized template if missing).
+- **Export Chat to Markdown (`QuickAskWindow.xaml/.cs`):** added a compact `↓ .md` export button inside the Micro-HUD sessions drawer (`☰`) with modal-dialog protection against avatar-motion auto-hide (`229` Python + `2` Rust E2E IPC + `57` C# + `18` Rust = **306/306 passed**).
+
 ## v0.8.1 (Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins)
 
 A focused polish and quality-of-life release refining the `v0.8.0` Stitch Terminal & 2D Avatar experience across Rust, WPF, and Python:

@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.2 (Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export)
+- **Avatar Drag & Drop (`avatar_drop_files`):** drop local files directly onto the Rust 2D avatar to attach them in Micro-HUD (strictly drive-rooted local files; blocks UNC, `\??\`, and NTFS symlinks).
+- **Build Provenance, Quiet 24h Update Badge, Care Check-Ins UI & Markdown Export:** Sigstore `actions/attest-build-provenance@v2` in `release.yml`, silent 24h update check with Hub dot badge, `companion.care_checkins_enabled` toggle + **Edit `check_ins.md`** button, and `↓ .md` chat export in Micro-HUD (`229` Python + `2` Rust E2E IPC + `57` C# + `18` Rust = `306/306` tests).
+
 ## v0.8.1 (Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins)
 - **Razor-sharp live avatar sizing (`75% / 100% / 125%`):** direct native-scale sprite decoding, scaled aura/motes/rings/focus/hitbox/glitch/bubble/physics bounds, startup retry, and automatic re-sync on avatar restart.
 - **Procedural UI SFX & Micro-HUD polish:** GC-safe unmanaged-memory hover ticks & voice chimes with a **UI sounds** toggle, smooth 165 ms delete exit animation (re-entrancy & error-safe), live Edit/Regenerate token streaming on turn 2+, and mixed-DPI multi-monitor context menu fixes.

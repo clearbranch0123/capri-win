@@ -2,6 +2,16 @@
 
 🇬🇧 **[English](CHANGELOG.md)** · 🇷🇺 **Русский**
 
+## v0.8.2 (Drag & Drop на аватара, Build Provenance, тихий бейдж обновлений, UI чек-инов и экспорт чата в `.md`)
+
+Релиз для удобства, полировки и прозрачности сборок поверх `v0.8.1`:
+
+- **Drag & Drop файлов прямо НА Капри (`win32_overlay.rs`, `desktop_ipc.v1.schema.json`, `DesktopIpcServer.cs`, `App.xaml.cs`):** перетащи любую картинку или документ (`.png`, `.pdf`, `.docx`, `.xlsx`, `.txt` и т.д.) прямо на 2D-фигурку Капри — она отзовётся лёгким прыжком и откроет Micro-HUD с уже прикреплённым файлом. Защищено от UNC (`\\`, `//`, `\/`, `/\`), `\??\` и NTFS-симлинков/reparse points.
+- **GitHub Build Provenance Attestations (`.github/workflows/release.yml`):** официальная криптографическая аттестация сборок (`actions/attest-build-provenance@v2` / Sigstore) для всех `Setup.exe`, `Portable.zip` и `SHA256SUMS` — подтверждает, что бинарники собраны чисто на GitHub Actions из открытого кода (`gh attestation verify`).
+- **Тихий 24ч-бейдж обновлений (`MainWindow.Hub.cs`, `MainWindow.xaml`, `DesktopSidecarConfig.cs`):** раз в 24 часа после запуска тихо проверяет новые релизы (без всплывающих окон) и зажигает аккуратную зелёную точку на вкладке **Пульт**, если вышло обновление.
+- **Настройка и кнопка `check_ins.md` в Cyberdeck (`MainWindow.xaml`, `MainWindow.Settings.cs`, `config.py`, `living_loop.py`):** в **Опции → Зрение и компаньон** добавлены тумблер **Чек-ины заботы** (`companion.care_checkins_enabled`) и кнопка **Открыть `check_ins.md`**.
+- **Экспорт чата в Markdown (`QuickAskWindow.xaml/.cs`):** в списке сессий Micro-HUD (`☰`) появилась компактная кнопка `↓ .md` с защитой от скрытия окна во время открытого диалога сохранения (`229` Python + `2` Rust E2E IPC + `57` C# + `18` Rust = **306/306 passed**).
+
 ## v0.8.1 (Живой размер аватара, UI-звуки, плавный Micro-HUD и редактируемые чек-ины заботы)
 
 Точечный релиз-полировка `v0.8.0` с улучшениями по всему стеку (Rust, WPF, Python) и исправлениями по итогам тройного аудита:
