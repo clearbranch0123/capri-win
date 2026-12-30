@@ -102,6 +102,7 @@ pub struct PhysicsConfig {
     pub squash_damping: f64,
     pub edge_pad_x: f64,
     pub edge_pad_top: f64,
+    pub perch_pad_top: f64,
 }
 
 impl Default for PhysicsConfig {
@@ -128,6 +129,7 @@ impl Default for PhysicsConfig {
             squash_damping: 15.5,
             edge_pad_x: 52.0,
             edge_pad_top: 74.0,
+            perch_pad_top: 190.0,
         }
     }
 }
@@ -236,7 +238,7 @@ impl AvatarPhysics2D {
 
     pub fn y_for_surface(&self, surface: &LandingSurface, area: MonitorWorkArea) -> f64 {
         let pad_top = match surface.kind {
-            SurfaceKind::WindowTop => self.cfg.edge_pad_top.max(190.0),
+            SurfaceKind::WindowTop => self.cfg.edge_pad_top.max(self.cfg.perch_pad_top),
             SurfaceKind::Floor => self.cfg.edge_pad_top,
         };
         let min_y = area.top - pad_top;
@@ -246,6 +248,22 @@ impl AvatarPhysics2D {
             SurfaceKind::Floor => surface.y - self.avatar_h + 2.0,
         };
         raw.clamp(min_y, max_y.max(min_y))
+    }
+
+    pub fn reposition_after_scale(&mut self, old_w: f64, old_h: f64, area: MonitorWorkArea) {
+        self.x += (old_w - self.avatar_w) * 0.5;
+        if self.perched {
+            if let Some(surf) = self.active_surface.clone() {
+                self.x = surf.clamp_avatar_x(self.x, self.avatar_w);
+                self.y = self.y_for_surface(&surf, area);
+                self.perch_rel_x = Some(self.x - surf.x_min);
+            } else {
+                self.y += old_h - self.avatar_h;
+            }
+        } else {
+            self.y += old_h - self.avatar_h;
+        }
+        self.clamp_to_area(area);
     }
 
     pub fn home_position(&self, area: MonitorWorkArea) -> (f64, f64) {

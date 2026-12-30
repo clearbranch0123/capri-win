@@ -409,6 +409,8 @@ public partial class QuickAskWindow : Window
         UpdateChatSurfaceVisibility();
     }
 
+    private bool _awaitingStreamStart;
+
     public void SyncChatFeed(IReadOnlyList<MicroHudFeedEntry>? entries)
     {
         _syncedFeed.Clear();
@@ -422,7 +424,7 @@ public partial class QuickAskWindow : Window
                 }
             }
         }
-        if (!_busy || (_syncedFeed.Count > 0 && !_syncedFeed[^1].IsUser))
+        if (!_awaitingStreamStart && (!_busy || (_syncedFeed.Count > 0 && !_syncedFeed[^1].IsUser)))
         {
             _liveStreamBubble = null;
         }
@@ -515,6 +517,7 @@ public partial class QuickAskWindow : Window
 
     private Action<string> CreateHudLiveStreamCallback()
     {
+        _awaitingStreamStart = true;
         if (_liveStreamBubble is null)
         {
             _liveStreamBubble = CreateFeedBubble(isUser: false, UiStrings.T("QuickAsk.Thinking"));
@@ -525,11 +528,18 @@ public partial class QuickAskWindow : Window
         {
             Dispatcher.InvokeAsync(() =>
             {
-                if (_liveStreamBubble is not null && !string.IsNullOrEmpty(chunk))
+                _awaitingStreamStart = false;
+                if (!_busy || string.IsNullOrEmpty(chunk)) return;
+                if (_liveStreamBubble is null)
+                {
+                    _liveStreamBubble = CreateFeedBubble(isUser: false, chunk);
+                    RebuildFeedItems();
+                }
+                else
                 {
                     PopulateBlocks(_liveStreamBubble.Blocks, chunk);
-                    ReplyScroll.ScrollToEnd();
                 }
+                ReplyScroll.ScrollToEnd();
             });
         };
     }
@@ -548,6 +558,7 @@ public partial class QuickAskWindow : Window
             }
             finally
             {
+                _awaitingStreamStart = false;
                 if (_liveStreamBubble is not null)
                 {
                     _liveStreamBubble = null;
@@ -573,6 +584,7 @@ public partial class QuickAskWindow : Window
             }
             finally
             {
+                _awaitingStreamStart = false;
                 if (_liveStreamBubble is not null)
                 {
                     _liveStreamBubble = null;
@@ -613,28 +625,46 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        // Smooth exit animation on the deleted message bubble before mutating the session
-        if (FindBubbleContainer(btn) is { } container)
+        var container = FindBubbleContainer(btn);
+        await RunHudTurnMutationAsync(async () =>
         {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(165);
-            var shift = new TranslateTransform(0, 0);
-            var scale = new ScaleTransform(1, 1);
-            var grp = new TransformGroup();
-            grp.Children.Add(scale);
-            grp.Children.Add(shift);
-            container.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
-            container.RenderTransform = grp;
-            container.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.0, dur) { EasingFunction = ease });
-            shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0.0, -14.0, dur) { EasingFunction = ease });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 0.84, dur) { EasingFunction = ease });
-            await Task.Delay(165).ConfigureAwait(true);
-        }
-        await RunHudTurnMutationAsync(() => DeleteTurnRequested(vm.TurnId)).ConfigureAwait(true);
+            // Smooth exit animation runs inside the _busy guard so rapid double-clicks cannot re-enter
+            if (container is not null)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(165);
+                var shift = new TranslateTransform(0, 0);
+                var scale = new ScaleTransform(1, 1);
+                var grp = new TransformGroup();
+                grp.Children.Add(scale);
+                grp.Children.Add(shift);
+                container.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+                container.RenderTransform = grp;
+                container.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.0, dur) { EasingFunction = ease });
+                shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0.0, -14.0, dur) { EasingFunction = ease });
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 0.84, dur) { EasingFunction = ease });
+                await Task.Delay(165).ConfigureAwait(true);
+            }
+            try
+            {
+                await DeleteTurnRequested(vm.TurnId).ConfigureAwait(true);
+            }
+            finally
+            {
+                // If delete failed or was skipped, restore the bubble so it never remains stuck at Opacity=0
+                if (container is not null && _feedItems.Contains(vm))
+                {
+                    container.BeginAnimation(OpacityProperty, null);
+                    container.Opacity = 1.0;
+                    container.RenderTransform = Transform.Identity;
+                }
+            }
+        }).ConfigureAwait(true);
     }
 
     private async Task RunHudTurnMutationAsync(Func<Task> action)
     {
+        if (_busy) return;
         _busy = true;
         SendButton.IsEnabled = false;
         SetHudStatus(true);

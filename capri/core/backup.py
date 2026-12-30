@@ -97,8 +97,11 @@ PROFILE_JSON_FILES: tuple[str, ...] = (
     "initiative.json",
     "desktop_v03.json",
 )
+PROFILE_TEXT_FILES: tuple[str, ...] = (
+    "check_ins.md",
+)
 ALLOWED_ARCHIVE_FILES: frozenset[str] = frozenset(
-    {"manifest.json", "config.yaml", ".env", "organizer.json", *PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES}
+    {"manifest.json", "config.yaml", ".env", "organizer.json", *PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES, *PROFILE_TEXT_FILES}
 )
 
 
@@ -181,8 +184,8 @@ def export_profile_backup(
                 _sqlite_safe_snapshot(db_src, snap_db)
                 staged[db_name] = snap_db
 
-        # 2. JSON state files (memory, emotion, context, initiative)
-        for fname in PROFILE_JSON_FILES:
+        # 2. JSON state files & editable text files (memory, emotion, context, initiative, check_ins.md)
+        for fname in (*PROFILE_JSON_FILES, *PROFILE_TEXT_FILES):
             fpath = src_dir / fname
             if fpath.exists() and fpath.is_file():
                 staged[fname] = fpath
@@ -343,12 +346,17 @@ def restore_profile_backup(
                         json.loads(staged_file.read_text(encoding="utf-8"))
                     except Exception as e:
                         raise ValueError(f"Повреждённый JSON '{fname}' в архиве: {e}") from e
+                if fname in PROFILE_TEXT_FILES:
+                    try:
+                        staged_file.read_text(encoding="utf-8")
+                    except UnicodeDecodeError as e:
+                        raise ValueError(f"Повреждённый текстовый файл '{fname}' в архиве: {e}") from e
 
                 extracted[fname] = staged_file
 
         # Create safety snapshot of current profile before overwriting
         pre_snap: Optional[Path] = None
-        if create_pre_restore_snapshot and any((target_dir / f).exists() for f in (*PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES)):
+        if create_pre_restore_snapshot and any((target_dir / f).exists() for f in (*PROFILE_SQLITE_FILES, *PROFILE_JSON_FILES, *PROFILE_TEXT_FILES)):
             pre_dir = target_dir / "backups"
             pre_dir.mkdir(parents=True, exist_ok=True)
             pre_path = pre_dir / f"pre_restore_{int(time.time())}.capri-backup.zip"

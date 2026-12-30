@@ -425,9 +425,30 @@ class LivingCompanionController:
         except Exception as exc:
             logger.debug("Event watcher poll failed: %s", exc)
 
+        # Shared screen-lock / active-call probe for proactive check-ins & initiative
+        proactive_blocked_by_env: Optional[bool] = None
+
+        async def _is_blocked_by_lock_or_call() -> bool:
+            nonlocal proactive_blocked_by_env
+            if proactive_blocked_by_env is not None:
+                return proactive_blocked_by_env
+            try:
+                lock_fn = self._screen_locked_probe or is_screen_locked
+                if bool(await _invoke_probe(lock_fn, use_thread=False)):
+                    proactive_blocked_by_env = True
+                    return True
+                call_fn = self._call_active_probe or is_call_active
+                if bool(await _invoke_probe(call_fn, use_thread=False)):
+                    proactive_blocked_by_env = True
+                    return True
+            except Exception as exc:
+                logger.debug("Screen lock / call probe failed: %s", exc)
+            proactive_blocked_by_env = False
+            return False
+
         # 3c. Editable Care Check-Ins (water / eyes / stretch / late night via %APPDATA%\Capri\check_ins.md)
         try:
-            if self._is_proactive_allowed():
+            if self._is_proactive_allowed() and not await _is_blocked_by_lock_or_call():
                 from ..core.care_checkins import CareCheckInEngine
 
                 cfg_now = getattr(self._service, "config", None)
@@ -438,14 +459,17 @@ class LivingCompanionController:
                 if care_eng is None:
                     care_eng = CareCheckInEngine(language=ui_lang_ci, started_at=ts)
                     self._care_engine = care_eng
+                else:
+                    care_eng.language = ui_lang_ci
                 care_due = care_eng.poll(
                     now=ts,
                     companion_mode=comp_mode_ci,
                     proactive_enabled=proactive_ci,
-                    game_mode_active=bool(self._game_mode_active),
+                    game_mode_active=bool(self.snapshot.game_mode_active),
                 )
                 if care_due is not None:
                     care_cat, care_phrase = care_due
+                    self._emit_avatar_state(None, text=None, metadata={"mood": "warm"})
                     self._service.broadcast_event(
                         "companion.proactive",
                         {
@@ -466,15 +490,8 @@ class LivingCompanionController:
         if not self._is_proactive_allowed():
             return None
 
-        try:
-            lock_fn = self._screen_locked_probe or is_screen_locked
-            if bool(await _invoke_probe(lock_fn, use_thread=False)):
-                return None
-            call_fn = self._call_active_probe or is_call_active
-            if bool(await _invoke_probe(call_fn, use_thread=False)):
-                return None
-        except Exception as exc:
-            logger.debug("Screen lock / call probe failed: %s", exc)
+        if await _is_blocked_by_lock_or_call():
+            return None
 
         self._last_initiative_eval_ts = ts
         agent = getattr(self._service, "agent", None)

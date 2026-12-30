@@ -14,31 +14,31 @@ public static class UiSoundEffects
     private const uint SND_MEMORY = 0x0004;
 
     [DllImport("winmm.dll", SetLastError = false)]
-    private static extern bool PlaySound(byte[] pszSound, IntPtr hmod, uint fdwSound);
+    private static extern bool PlaySound(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 
-    private static readonly byte[] HoverTickWav = BuildSoftSweepWav(
+    private static readonly IntPtr HoverTickPtr = AllocUnmanagedWav(BuildSoftSweepWav(
         durationMs: 18,
         startHz: 1420.0,
         endHz: 960.0,
         amplitude: 0.042,
         secondToneStartHz: 0,
-        secondToneEndHz: 0);
+        secondToneEndHz: 0));
 
-    private static readonly byte[] VoiceStartWav = BuildSoftSweepWav(
+    private static readonly IntPtr VoiceStartPtr = AllocUnmanagedWav(BuildSoftSweepWav(
         durationMs: 78,
         startHz: 640.0,
         endHz: 680.0,
         amplitude: 0.095,
         secondToneStartHz: 880.0,
-        secondToneEndHz: 940.0);
+        secondToneEndHz: 940.0));
 
-    private static readonly byte[] VoiceStopWav = BuildSoftSweepWav(
+    private static readonly IntPtr VoiceStopPtr = AllocUnmanagedWav(BuildSoftSweepWav(
         durationMs: 72,
         startHz: 760.0,
         endHz: 720.0,
         amplitude: 0.085,
         secondToneStartHz: 540.0,
-        secondToneEndHz: 500.0);
+        secondToneEndHz: 500.0));
 
     private static long _lastHoverTicks;
 
@@ -51,26 +51,36 @@ public static class UiSoundEffects
         long prev = Interlocked.Read(ref _lastHoverTicks);
         if (now - prev < 55) return;
         if (Interlocked.CompareExchange(ref _lastHoverTicks, now, prev) != prev) return;
-        PlaySafe(HoverTickWav);
+        PlaySafe(HoverTickPtr);
     }
 
     public static void PlayVoiceStart()
     {
         if (!Enabled) return;
-        PlaySafe(VoiceStartWav);
+        PlaySafe(VoiceStartPtr);
     }
 
     public static void PlayVoiceStop()
     {
         if (!Enabled) return;
-        PlaySafe(VoiceStopWav);
+        PlaySafe(VoiceStopPtr);
     }
 
-    private static void PlaySafe(byte[] wav)
+    private static IntPtr AllocUnmanagedWav(byte[] wav)
     {
+        // Allocate in unmanaged memory for the lifetime of the process so SND_ASYNC
+        // playback in winmm.dll can never be relocated or collected by the .NET GC.
+        IntPtr ptr = Marshal.AllocHGlobal(wav.Length);
+        Marshal.Copy(wav, 0, ptr, wav.Length);
+        return ptr;
+    }
+
+    private static void PlaySafe(IntPtr wavPtr)
+    {
+        if (wavPtr == IntPtr.Zero) return;
         try
         {
-            PlaySound(wav, IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+            PlaySound(wavPtr, IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
         }
         catch
         {

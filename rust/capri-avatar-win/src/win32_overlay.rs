@@ -333,9 +333,10 @@ impl OverlayApp {
         self.physics.avatar_w = new_w as f64;
         self.physics.avatar_h = new_h as f64;
         self.physics.cfg.perch_seat_offset = 112.0 * (s as f64);
-        self.physics.x += (old_w - self.physics.avatar_w) * 0.5;
-        self.physics.y += old_h - self.physics.avatar_h;
-        self.physics.clamp_to_area(self.work_area);
+        self.physics.cfg.edge_pad_x = 52.0 * (s as f64);
+        self.physics.cfg.edge_pad_top = 74.0 * (s as f64);
+        self.physics.cfg.perch_pad_top = 190.0 * (s as f64);
+        self.physics.reposition_after_scale(old_w, old_h, self.work_area);
         self.maybe_emit_bounds(true);
     }
 
@@ -468,9 +469,10 @@ impl OverlayApp {
                 if (s.x_max - s.x_min) < 180.0 {
                     return false;
                 }
+                let av_w = self.physics.avatar_w;
                 let cand_x = s.clamp_avatar_x(
-                    s.x_min + (s.x_max - s.x_min - CANVAS_W as f64) * 0.5,
-                    CANVAS_W as f64,
+                    s.x_min + (s.x_max - s.x_min - av_w) * 0.5,
+                    av_w,
                 );
                 let cand_area = work_area_for_point(s.x_min + (s.x_max - s.x_min) * 0.5, s.y);
                 if s.y < cand_area.top + 140.0 || s.y > cand_area.bottom() - 120.0 {
@@ -490,9 +492,10 @@ impl OverlayApp {
                 shelf.x_min + (shelf.x_max - shelf.x_min) * 0.5,
                 shelf.y,
             );
+            let av_w = self.physics.avatar_w;
             let tx = shelf.clamp_avatar_x(
-                shelf.x_min + (shelf.x_max - shelf.x_min - CANVAS_W as f64) * 0.5,
-                CANVAS_W as f64,
+                shelf.x_min + (shelf.x_max - shelf.x_min - av_w) * 0.5,
+                av_w,
             );
             let ty = self.physics.y_for_surface(&shelf, target_area);
             self.work_area = target_area;
@@ -532,18 +535,20 @@ impl OverlayApp {
             self.visual.wake_up(&mut self.sprites);
             self.visual.follow_cursor = false;
             self.visual.pre_peek_pos = Some((self.physics.x, self.physics.y));
-            let center_x = self.physics.x + CANVAS_W as f64 * 0.5;
+            let av_w = self.physics.avatar_w;
+            let av_h = self.physics.avatar_h;
+            let center_x = self.physics.x + av_w * 0.5;
             let dist_left = (center_x - self.work_area.left).abs();
             let dist_right = (self.work_area.right() - center_x).abs();
             self.visual.peek_side_right = dist_right <= dist_left;
 
             let tx = if self.visual.peek_side_right {
-                self.work_area.right() - (CANVAS_W as f64) * 0.55
+                self.work_area.right() - av_w * 0.55
             } else {
-                self.work_area.left - (CANVAS_W as f64) * 0.45
+                self.work_area.left - av_w * 0.45
             };
             let min_y = self.work_area.top + 24.0;
-            let max_y = (self.work_area.bottom() - CANVAS_H as f64 + 2.0).max(min_y);
+            let max_y = (self.work_area.bottom() - av_h + 2.0).max(min_y);
             let ty = self.physics.y.clamp(min_y, max_y);
 
             self.visual.peeking = true;
@@ -591,11 +596,13 @@ impl OverlayApp {
                     unsafe {
                         GetCursorPos(&mut pt);
                     }
-                    let tx = target_x.unwrap_or(pt.x as f64 - CANVAS_W as f64 * 0.5);
-                    let ty = target_y.unwrap_or(pt.y as f64 - CANVAS_H as f64 * 0.5);
+                    let av_w = self.physics.avatar_w;
+                    let av_h = self.physics.avatar_h;
+                    let tx = target_x.unwrap_or(pt.x as f64 - av_w * 0.5);
+                    let ty = target_y.unwrap_or(pt.y as f64 - av_h * 0.5);
                     self.work_area = work_area_for_point(
-                        tx + CANVAS_W as f64 * 0.5,
-                        ty + CANVAS_H as f64 * 0.5,
+                        tx + av_w * 0.5,
+                        ty + av_h * 0.5,
                     );
                     self.physics.glide_to(tx, ty);
                 }
@@ -605,17 +612,19 @@ impl OverlayApp {
                     unsafe {
                         GetCursorPos(&mut pt);
                     }
-                    let raw_x = target_x.unwrap_or(pt.x as f64 - CANVAS_W as f64 * 0.5);
-                    let raw_y = target_y.unwrap_or(pt.y as f64 - CANVAS_H as f64 * 0.5);
+                    let av_w = self.physics.avatar_w;
+                    let av_h = self.physics.avatar_h;
+                    let raw_x = target_x.unwrap_or(pt.x as f64 - av_w * 0.5);
+                    let raw_y = target_y.unwrap_or(pt.y as f64 - av_h * 0.5);
                     let area = work_area_for_point(
-                        raw_x + CANVAS_W as f64 * 0.5,
-                        raw_y + CANVAS_H as f64 * 0.5,
+                        raw_x + av_w * 0.5,
+                        raw_y + av_h * 0.5,
                     );
                     self.work_area = area;
                     let min_x = area.left - self.physics.cfg.edge_pad_x;
-                    let max_x = (area.right() - CANVAS_W as f64 + self.physics.cfg.edge_pad_x).max(min_x);
+                    let max_x = (area.right() - av_w + self.physics.cfg.edge_pad_x).max(min_x);
                     let min_y = area.top - self.physics.cfg.edge_pad_top;
-                    let max_y = (area.bottom() - CANVAS_H as f64 + 2.0).max(min_y);
+                    let max_y = (area.bottom() - av_h + 2.0).max(min_y);
                     self.visual.start_teleport(
                         raw_x.clamp(min_x, max_x),
                         raw_y.clamp(min_y, max_y),
@@ -729,8 +738,8 @@ impl OverlayApp {
             unsafe {
                 GetCursorPos(&mut pt);
             }
-            let target_x = pt.x as f64 - CANVAS_W as f64 * 0.5;
-            let target_y = pt.y as f64 - CANVAS_H as f64 * 0.5;
+            let target_x = pt.x as f64 - self.physics.avatar_w * 0.5;
+            let target_y = pt.y as f64 - self.physics.avatar_h * 0.5;
             let dist = ((target_x - self.physics.x).powi(2) + (target_y - self.physics.y).powi(2)).sqrt();
             if dist > 90.0 {
                 self.work_area = work_area_for_point(pt.x as f64, pt.y as f64);
@@ -762,10 +771,10 @@ impl OverlayApp {
     }
 
     fn present_frame(&mut self) {
-        let s = self.applied_scale as f64;
-        let vis_min = ((self.work_area.left - self.physics.x) / s).clamp(0.0, (CANVAS_W as f64) - 100.0);
-        let vis_max = ((self.work_area.right() - self.physics.x) / s)
-            .clamp((vis_min + 100.0).min(CANVAS_W as f64), CANVAS_W as f64);
+        let pw = self.win_w() as f64;
+        let vis_min = (self.work_area.left - self.physics.x).clamp(0.0, (pw - 100.0).max(0.0));
+        let vis_max = (self.work_area.right() - self.physics.x)
+            .clamp((vis_min + 100.0).min(pw), pw);
         self.visual.visible_x_min = vis_min as f32;
         self.visual.visible_x_max = vis_max as f32;
         self.renderer

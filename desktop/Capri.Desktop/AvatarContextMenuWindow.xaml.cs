@@ -110,8 +110,9 @@ public partial class AvatarContextMenuWindow : Window
     private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double targetDpi, double winDpi, Rect? avoidRect = null)
     {
         double dpi = targetDpi;
-        double mw = (ActualWidth > 40 ? ActualWidth : Width) * (winDpi / targetDpi);
-        double mh = (ActualHeight > 40 ? ActualHeight : 168.0) * (winDpi / targetDpi);
+        // In Per-Monitor-V2 WPF, logical DIP dimensions remain ActualWidth/ActualHeight on the target monitor.
+        double mw = ActualWidth > 40 ? ActualWidth : Width;
+        double mh = ActualHeight > 40 ? ActualHeight : 168.0;
 
         double waLeft = (bounds is { WorkWidth: > 100 } ? bounds.WorkLeft : menu.WorkLeft) / dpi;
         double waTop = (bounds is { WorkHeight: > 100 } ? bounds.WorkTop : menu.WorkTop) / dpi;
@@ -124,8 +125,12 @@ public partial class AvatarContextMenuWindow : Window
         double targetX;
         double targetY;
 
+        Rect? avoidInTargetDpi = avoidRect is { Width: > 1, Height: > 1 } avPx
+            ? new Rect(avPx.X / dpi, avPx.Y / dpi, avPx.Width / dpi, avPx.Height / dpi)
+            : null;
+
         bool OverlapsAvoid(double x, double y) =>
-            avoidRect is { Width: > 1, Height: > 1 } av
+            avoidInTargetDpi is { Width: > 1, Height: > 1 } av
             && new Rect(x + 8, y + 8, Math.Max(1, mw - 16), Math.Max(1, mh - 16)).IntersectsWith(av);
 
         if (bounds is { Width: > 20, Height: > 20 })

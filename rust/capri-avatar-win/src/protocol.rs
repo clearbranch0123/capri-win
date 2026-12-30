@@ -185,15 +185,15 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
             .get("avatar_scale")
             .and_then(Value::as_f64)
             .filter(|v| v.is_finite())
-            .map(|v| (v as f32).clamp(0.65, 1.65))
+            .map(|v| (v as f32).clamp(0.65, 1.35))
             .or_else(|| {
                 obj.get("avatar_size")
                     .and_then(Value::as_f64)
                     .filter(|v| v.is_finite() && *v >= 50.0)
                     .map(|v| {
-                        // Support both percentage (75/100/125/150) and legacy pixel height (240 -> 1.0)
+                        // Support both percentage (75/100/125) and legacy pixel height (240 -> 1.0)
                         let s = if v <= 170.0 { v / 100.0 } else { v / 240.0 };
-                        (s as f32).clamp(0.65, 1.65)
+                        (s as f32).clamp(0.65, 1.35)
                     })
             });
         return Some(IpcCommand::ConfigSync {

@@ -512,6 +512,10 @@ public partial class MainWindow : Window
             AvatarStatusDot.Fill = brush;
             AvatarStatusPill.ToolTip = label;
             HubAvatarDetail.Text = string.IsNullOrWhiteSpace(detail) ? state.ToString() : $"{state} ({detail})";
+            if (state == ManagedChildState.Running && _initialized)
+            {
+                _ = SyncAvatarConfigWithRetryAsync();
+            }
         }
     }
 

@@ -62,10 +62,32 @@ public partial class MainWindow
         }
     }
 
+    private static bool IsInsideComboBoxToggle(DependencyObject? source)
+    {
+        if (source is not System.Windows.Controls.Primitives.ToggleButton) return false;
+        var cur = source;
+        while (cur is not null)
+        {
+            if (cur is System.Windows.Controls.ComboBox) return true;
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
     private void OnSettingsFieldDirty(object sender, RoutedEventArgs e)
     {
         if (_applyingSettingsUi || _loadingSettings || _savingSettings || !IsLoaded || SettingsStatusText is null) return;
+        if (e.OriginalSource is DependencyObject src && IsInsideComboBoxToggle(src)) return;
         SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+    }
+
+    private void OnSettingsComboSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_applyingSettingsUi || _loadingSettings || _savingSettings || !IsLoaded || SettingsStatusText is null) return;
+        if (e.OriginalSource is System.Windows.Controls.ComboBox)
+        {
+            SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
+        }
     }
 
     private void OnToggleResetZoneClick(object sender, RoutedEventArgs e)
@@ -318,27 +340,40 @@ public partial class MainWindow
 
             if (syncAvatar)
             {
-                try
-                {
-                    await _avatar.SendConfigSyncAsync(
-                        avatarLayer: _settingsSnap.AvatarLayer,
-                        uiLanguage: _settingsSnap.UiLanguage,
-                        companionMode: _settingsSnap.CompanionMode,
-                        physicsEnabled: _settingsSnap.PhysicsEnabled,
-                        gameModeEnabled: _settingsSnap.GameModeEnabled,
-                        reducedMotion: _settingsSnap.ReducedMotion,
-                        autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
-                        autonomousLifeEnabled: _settingsSnap.AutonomousLife,
-                        avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
-                }
-                catch
-                {
-                }
+                await SyncAvatarConfigWithRetryAsync().ConfigureAwait(true);
             }
         }
         finally
         {
             _loadingSettings = false;
+        }
+    }
+
+    private async Task SyncAvatarConfigWithRetryAsync()
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                bool ok = await _avatar.SendConfigSyncAsync(
+                    avatarLayer: _settingsSnap.AvatarLayer,
+                    uiLanguage: _settingsSnap.UiLanguage,
+                    companionMode: _settingsSnap.CompanionMode,
+                    physicsEnabled: _settingsSnap.PhysicsEnabled,
+                    gameModeEnabled: _settingsSnap.GameModeEnabled,
+                    reducedMotion: _settingsSnap.ReducedMotion,
+                    autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
+                    autonomousLifeEnabled: _settingsSnap.AutonomousLife,
+                    avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
+                if (ok) return;
+            }
+            catch
+            {
+            }
+            if (attempt < 2)
+            {
+                await Task.Delay(250).ConfigureAwait(true);
+            }
         }
     }
 
@@ -482,7 +517,7 @@ public partial class MainWindow
             _settingsSnap.AvatarLayer = ReadComboValue(AvatarLayerCombo, _settingsSnap.AvatarLayer);
             var rawSizeStr = ReadComboValue(AvatarSizeCombo, $"{_settingsSnap.AvatarSize}%").TrimEnd('%');
             if (int.TryParse(rawSizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedSize))
-                _settingsSnap.AvatarSize = Math.Clamp(parsedSize, 75, 150);
+                _settingsSnap.AvatarSize = Math.Clamp(parsedSize, 75, 125);
             _settingsSnap.AllowShellReadOnly = AllowReadShellCheck.IsChecked == true;
             _settingsSnap.PhysicsEnabled = PhysicsCheck.IsChecked == true;
             _settingsSnap.GameModeEnabled = GameModeCheck.IsChecked == true;

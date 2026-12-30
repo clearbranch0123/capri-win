@@ -521,7 +521,7 @@ impl AvatarVisualState {
                     }
                 }
                 if let Some(sc) = avatar_scale {
-                    let clamped = sc.clamp(0.65, 1.65);
+                    let clamped = sc.clamp(0.65, 1.35);
                     if (clamped - self.avatar_scale).abs() > 0.005 {
                         self.avatar_scale = clamped;
                     }
@@ -898,6 +898,7 @@ impl AvatarRenderer {
         }
 
         let ui_scale = (pixmap.width() as f32 / CANVAS_W as f32).max(0.5);
+        let ui_ts = Transform::from_scale(ui_scale, ui_scale);
         let w = CANVAS_W as f32;
         let h = CANVAS_H as f32;
 
@@ -908,7 +909,7 @@ impl AvatarRenderer {
             catch_paint.set_color_rgba8(1, 1, 1, 1);
             catch_paint.blend_mode = BlendMode::Source;
             if let Some(rect) = Rect::from_xywh(42.0, 56.0, w - 84.0, h - 76.0) {
-                pixmap.fill_rect(rect, &catch_paint, Transform::identity(), None);
+                pixmap.fill_rect(rect, &catch_paint, ui_ts, None);
             }
         }
 
@@ -1006,9 +1007,9 @@ impl AvatarRenderer {
         let glow_alpha = ((base_alpha as f32 + audio_e * 72.0).min(195.0) * tele_opacity) as u8;
 
         if !is_perched_pose && glow_alpha > 2 {
-            draw_radial_aura_glow(pixmap, cx, aura_cy, rx, ry, ar, ag, ab, glow_alpha);
+            draw_radial_aura_glow(pixmap, cx, aura_cy, rx, ry, ar, ag, ab, glow_alpha, ui_ts);
             if !visual.reduced_motion && tele_opacity > 0.25 {
-                draw_holo_motes(pixmap, cx, aura_cy, rx * 0.72, &visual.motes, ar, ag, ab);
+                draw_holo_motes(pixmap, cx, aura_cy, rx * 0.72, &visual.motes, ar, ag, ab, ui_ts);
             }
         }
 
@@ -1026,13 +1027,13 @@ impl AvatarRenderer {
             let inner_rx = 28.0 + audio_e * 18.0;
             let inner_ry = 6.0 + audio_e * 4.0;
             let inner_a = (45.0 + audio_e * 115.0).min(210.0) as u8;
-            draw_ellipse_stroke(pixmap, cx, aura_cy, inner_rx, inner_ry, rc, gc, bc, inner_a, 1.4);
+            draw_ellipse_stroke(pixmap, cx, aura_cy, inner_rx, inner_ry, rc, gc, bc, inner_a, 1.4, ui_ts);
 
             let _ = (visual.hover_phase, audio_e, rc, gc, bc, inner_rx, inner_ry);
         }
 
         if visual.focus_active {
-            draw_focus_arc(pixmap, cx, aura_cy, 34.0, 8.0, visual.focus_progress);
+            draw_focus_arc(pixmap, cx, aura_cy, 34.0, 8.0, visual.focus_progress, ui_ts);
         }
 
         // 3. Sprite frame & transform (center pivot in flight/grab, bottom pivot on landing)
@@ -1258,7 +1259,7 @@ impl AvatarRenderer {
                     (DEFAULT_TARGET_W as f32) - 36.0,
                     2.5,
                 ) {
-                    pixmap.fill_rect(rect, &band_paint, Transform::identity(), None);
+                    pixmap.fill_rect(rect, &band_paint, ui_ts, None);
                 }
             }
         }
@@ -1274,12 +1275,12 @@ impl AvatarRenderer {
             };
             fill_p.set_color_rgba8(91, 205, 162, 235);
             if let Some(c) = PathBuilder::from_circle(mic_x, mic_y, 10.0 + pulse) {
-                pixmap.fill_path(&c, &fill_p, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                pixmap.fill_path(&c, &fill_p, tiny_skia::FillRule::Winding, ui_ts, None);
             }
             let mut inner_p = Paint::default();
             inner_p.set_color_rgba8(9, 12, 18, 255);
             if let Some(cap) = rounded_rect_path(mic_x - 3.5, mic_y - 5.5, 7.0, 9.0, 3.0) {
-                pixmap.fill_path(&cap, &inner_p, tiny_skia::FillRule::Winding, Transform::identity(), None);
+                pixmap.fill_path(&cap, &inner_p, tiny_skia::FillRule::Winding, ui_ts, None);
             }
         }
 
@@ -1385,6 +1386,7 @@ fn draw_radial_aura_glow(
     g: u8,
     b: u8,
     alpha: u8,
+    ui_ts: Transform,
 ) {
     let mid_a = ((alpha as f32) * 0.38) as u8;
     let stops = vec![
@@ -1407,7 +1409,7 @@ fn draw_radial_aura_glow(
         };
         paint.blend_mode = BlendMode::SourceOver;
         if let Some(rect) = Rect::from_xywh(cx - rx, cy - ry, rx * 2.0, ry * 2.0) {
-            pixmap.fill_rect(rect, &paint, Transform::identity(), None);
+            pixmap.fill_rect(rect, &paint, ui_ts, None);
         }
     }
 }
@@ -1422,6 +1424,7 @@ fn draw_holo_motes(
     r: u8,
     g: u8,
     b: u8,
+    ui_ts: Transform,
 ) {
     let mut paint = Paint {
         anti_alias: true,
@@ -1441,7 +1444,7 @@ fn draw_holo_motes(
                 &path,
                 &paint,
                 tiny_skia::FillRule::Winding,
-                Transform::identity(),
+                ui_ts,
                 None,
             );
         }
@@ -1460,6 +1463,7 @@ fn draw_ellipse_stroke(
     b: u8,
     a: u8,
     width: f32,
+    ui_ts: Transform,
 ) {
     let mut pb = PathBuilder::new();
     let segs = 40;
@@ -1482,11 +1486,11 @@ fn draw_ellipse_stroke(
             width,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        pixmap.stroke_path(&path, &paint, &stroke, ui_ts, None);
     }
 }
 
-fn draw_focus_arc(pixmap: &mut Pixmap, cx: f32, cy: f32, rx: f32, ry: f32, progress: f32) {
+fn draw_focus_arc(pixmap: &mut Pixmap, cx: f32, cy: f32, rx: f32, ry: f32, progress: f32, ui_ts: Transform) {
     let p = progress.clamp(0.02, 1.0);
     let mut pb = PathBuilder::new();
     let segs = ((p * 48.0).ceil() as usize).max(4);
@@ -1509,7 +1513,7 @@ fn draw_focus_arc(pixmap: &mut Pixmap, cx: f32, cy: f32, rx: f32, ry: f32, progr
             line_cap: LineCap::Round,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        pixmap.stroke_path(&path, &paint, &stroke, ui_ts, None);
     }
 }
 

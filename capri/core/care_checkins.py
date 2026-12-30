@@ -93,16 +93,28 @@ class CareCheckInEngine:
         now = started_at if started_at is not None else time.time()
         self._last_global_at: float = now
         self._last_by_cat: dict[str, float] = {k: now for k in _CATEGORY_INTERVALS_SEC}
+        # Allow Late Night to trigger after ~1h if the user launches Capri after 01:00 AM
+        self._last_by_cat["late night"] = now - (3 * 3600.0)
         self._cached_mtime: float = -1.0
         self._sections: dict[str, list[str]] = {}
 
     def ensure_default_file(self) -> None:
+        is_en = (self.language or "ru").strip().lower().startswith("en")
+        target = DEFAULT_CHECKINS_EN if is_en else DEFAULT_CHECKINS_RU
+        other = DEFAULT_CHECKINS_RU if is_en else DEFAULT_CHECKINS_EN
         if self.path.exists():
+            try:
+                existing = self.path.read_text(encoding="utf-8-sig")
+                if existing.strip() == other.strip():
+                    self.path.write_text(target, encoding="utf-8")
+                    self._cached_mtime = -1.0
+            except OSError:
+                pass
             return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            content = DEFAULT_CHECKINS_EN if self.language.startswith("en") else DEFAULT_CHECKINS_RU
-            self.path.write_text(content, encoding="utf-8")
+            self.path.write_text(target, encoding="utf-8")
+            self._cached_mtime = -1.0
         except OSError:
             pass
 
@@ -111,7 +123,7 @@ class CareCheckInEngine:
         try:
             st = self.path.stat()
             if st.st_mtime != self._cached_mtime:
-                self._sections = parse_checkins_markdown(self.path.read_text(encoding="utf-8"))
+                self._sections = parse_checkins_markdown(self.path.read_text(encoding="utf-8-sig"))
                 self._cached_mtime = st.st_mtime
         except OSError:
             pass

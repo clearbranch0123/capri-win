@@ -96,7 +96,8 @@ public partial class App : System.Windows.Application
             UIElement.MouseEnterEvent,
             new System.Windows.Input.MouseEventHandler((s, _) =>
             {
-                if (s is System.Windows.Controls.Primitives.ButtonBase { IsEnabled: true })
+                if (s is System.Windows.Controls.Primitives.ButtonBase { IsEnabled: true }
+                    and not System.Windows.Controls.Primitives.RepeatButton)
                 {
                     UiSoundEffects.PlayHoverTick();
                 }
@@ -571,13 +572,22 @@ public partial class App : System.Windows.Application
             owner._avatarPinned = menu.Pinned;
             owner._manualGameModeActive = menu.GameMode;
             Rect? avoid = null;
+            static Rect ToPhysicalRect(Window w)
+            {
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+                return new Rect(
+                    w.Left * dpi.DpiScaleX,
+                    w.Top * dpi.DpiScaleY,
+                    w.ActualWidth * dpi.DpiScaleX,
+                    w.ActualHeight * dpi.DpiScaleY);
+            }
             if (owner._mainWindow is { IsVisible: true } mw && mw.ActualWidth > 40)
             {
-                avoid = new Rect(mw.Left, mw.Top, mw.ActualWidth, mw.ActualHeight);
+                avoid = ToPhysicalRect(mw);
             }
             else if (owner._quickAskWindow is { IsVisible: true } qa && qa.ActualWidth > 40)
             {
-                avoid = new Rect(qa.Left, qa.Top, qa.ActualWidth, qa.ActualHeight);
+                avoid = ToPhysicalRect(qa);
             }
             owner._avatarMenuWindow?.ShowAt(menu, owner.GetLastAvatarBounds(), avoid);
         });

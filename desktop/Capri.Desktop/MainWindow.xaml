@@ -1462,7 +1462,8 @@
                     <TabControl x:Name="SettingsTabControl" Grid.Row="1"
                                 TextBoxBase.TextChanged="OnSettingsFieldDirty"
                                 ToggleButton.Checked="OnSettingsFieldDirty"
-                                ToggleButton.Unchecked="OnSettingsFieldDirty">
+                                ToggleButton.Unchecked="OnSettingsFieldDirty"
+                                Selector.SelectionChanged="OnSettingsComboSelectionChanged">
                         <TabItem Header="{DynamicResource Str.Settings.TabLlm}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,10,12,8">
                                 <StackPanel MaxWidth="680">
