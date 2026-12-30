@@ -113,8 +113,7 @@ public static class ConfigPatchBuilder
             {
                 <= 85 => 75,
                 <= 112 => 100,
-                <= 137 => 125,
-                <= 170 => 150,
+                <= 170 => 125,
                 _ => 100, // legacy default 240px -> 100%
             };
             snap.PhysicsEnabled = GetBool(ui, "avatar_physics_enabled", snap.PhysicsEnabled);

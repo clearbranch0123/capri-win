@@ -897,8 +897,9 @@ impl AvatarRenderer {
             return;
         }
 
-        let w = pixmap.width() as f32;
-        let h = pixmap.height() as f32;
+        let ui_scale = (pixmap.width() as f32 / CANVAS_W as f32).max(0.5);
+        let w = CANVAS_W as f32;
+        let h = CANVAS_H as f32;
 
         // 1. Mid-air catch hitbox (`alpha = 1/255`) while flying/grabbed/splat so Win32
         // WS_EX_LAYERED reliably intercepts clicks in mid-air without visible artifacts.
@@ -1153,11 +1154,14 @@ impl AvatarRenderer {
             .post_scale(sx, sy)
             .post_rotate(total_tilt)
             .post_translate(pivot_x, pivot_y);
+        let scaled_logical_ts = sprite_ts.post_scale(ui_scale, ui_scale);
+        let pixel_exact_ts = Transform::from_scale(1.0 / ui_scale, 1.0 / ui_scale)
+            .post_concat(scaled_logical_ts);
 
         let paint = PixmapPaint {
             opacity: tele_opacity.clamp(0.0, 1.0),
             blend_mode: BlendMode::SourceOver,
-            quality: FilterQuality::Bilinear,
+            quality: FilterQuality::Bicubic,
         };
 
         let resolved_slot = if !sprites.get_slot(active_slot).is_empty() {
@@ -1166,22 +1170,22 @@ impl AvatarRenderer {
             "idle"
         };
 
-        // 3b. Primary sprite frame (always crisp 100% opacity, never double-exposed)
+        // 3b. Primary sprite frame (decoded directly at target scale for razor-sharp 1:1 pixels)
         {
             let frames = sprites.get_slot(resolved_slot);
             if !frames.is_empty() {
                 let frame = &frames[base_frame_idx % frames.len()];
                 if !visual.reduced_motion && visual.glitch_active && is_perched_pose {
-                    let jx = if visual.glitch_frame.is_multiple_of(2) { 4.5f32 } else { -4.5f32 };
+                    let jx = (if visual.glitch_frame.is_multiple_of(2) { 4.5f32 } else { -4.5f32 }) * ui_scale;
                     let ghost_paint = PixmapPaint {
                         opacity: (tele_opacity * 0.36).clamp(0.0, 1.0),
                         blend_mode: BlendMode::SourceOver,
                         quality: FilterQuality::Bilinear,
                     };
-                    pixmap.draw_pixmap(0, 0, frame.as_ref(), &ghost_paint, sprite_ts.post_translate(jx, 0.0), None);
-                    pixmap.draw_pixmap(0, 0, frame.as_ref(), &ghost_paint, sprite_ts.post_translate(-jx * 0.7, 1.5), None);
+                    pixmap.draw_pixmap(0, 0, frame.as_ref(), &ghost_paint, pixel_exact_ts.post_translate(jx, 0.0), None);
+                    pixmap.draw_pixmap(0, 0, frame.as_ref(), &ghost_paint, pixel_exact_ts.post_translate(-jx * 0.7, 1.5 * ui_scale), None);
                 }
-                pixmap.draw_pixmap(0, 0, frame.as_ref(), &paint, sprite_ts, None);
+                pixmap.draw_pixmap(0, 0, frame.as_ref(), &paint, pixel_exact_ts, None);
             }
         }
 
@@ -1196,13 +1200,13 @@ impl AvatarRenderer {
                 let bframes = sprites.get_slot(bslot);
                 if !bframes.is_empty() {
                     let bf = &bframes[visual.blink_frame % bframes.len()];
-                    pixmap.draw_pixmap(0, 0, bf.as_ref(), &paint, sprite_ts, None);
+                    pixmap.draw_pixmap(0, 0, bf.as_ref(), &paint, pixel_exact_ts, None);
                 }
             }
             if visual.state == "speaking" {
                 draw_live_mouth(
                     pixmap,
-                    sprite_ts,
+                    scaled_logical_ts,
                     resolved_slot,
                     base_frame_idx,
                     visual.current_mouth_idx,
@@ -1212,7 +1216,7 @@ impl AvatarRenderer {
         } else if matches!(resolved_slot, "perch" | "perch_music") && visual.state == "speaking" {
             draw_live_mouth(
                 pixmap,
-                sprite_ts,
+                scaled_logical_ts,
                 resolved_slot,
                 base_frame_idx,
                 visual.current_mouth_idx,

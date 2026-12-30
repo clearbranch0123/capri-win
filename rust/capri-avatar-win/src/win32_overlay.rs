@@ -203,7 +203,6 @@ struct OverlayApp {
     hwnd: HWND,
     dib: DibSurface,
     pixmap: Pixmap,
-    scaled_pixmap: Option<Pixmap>,
     applied_scale: f32,
     renderer: AvatarRenderer,
     sprites: SpriteStore,
@@ -310,7 +309,7 @@ impl OverlayApp {
     }
 
     fn apply_scale(&mut self, new_scale: f32) {
-        let s = new_scale.clamp(0.65, 1.65);
+        let s = new_scale.clamp(0.65, 1.35);
         if (s - self.applied_scale).abs() <= 0.005 {
             return;
         }
@@ -322,18 +321,14 @@ impl OverlayApp {
         let Some(new_dib) = DibSurface::new(new_w, new_h) else {
             return;
         };
-        let new_scaled = if (s - 1.0).abs() > 0.005 {
-            let Some(sp) = Pixmap::new(new_w, new_h) else {
-                return;
-            };
-            Some(sp)
-        } else {
-            None
+        let Some(new_pixmap) = Pixmap::new(new_w, new_h) else {
+            return;
         };
 
         self.dib = new_dib;
-        self.scaled_pixmap = new_scaled;
+        self.pixmap = new_pixmap;
         self.applied_scale = s;
+        self.sprites.set_target_scale(s);
 
         self.physics.avatar_w = new_w as f64;
         self.physics.avatar_h = new_h as f64;
@@ -775,26 +770,7 @@ impl OverlayApp {
         self.visual.visible_x_max = vis_max as f32;
         self.renderer
             .render(&mut self.pixmap, &self.visual, &self.physics, &mut self.sprites);
-
-        if let Some(ref mut sp) = self.scaled_pixmap {
-            sp.fill(tiny_skia::Color::TRANSPARENT);
-            let paint = tiny_skia::PixmapPaint {
-                opacity: 1.0,
-                blend_mode: tiny_skia::BlendMode::SourceOver,
-                quality: tiny_skia::FilterQuality::Bilinear,
-            };
-            sp.draw_pixmap(
-                0,
-                0,
-                self.pixmap.as_ref(),
-                &paint,
-                tiny_skia::Transform::from_scale(self.applied_scale, self.applied_scale),
-                None,
-            );
-            rgba_to_bgra_into(sp, self.dib.as_slice_mut());
-        } else {
-            rgba_to_bgra_into(&self.pixmap, self.dib.as_slice_mut());
-        }
+        rgba_to_bgra_into(&self.pixmap, self.dib.as_slice_mut());
 
         let dst_pt = POINT {
             x: self.physics.x.round() as i32,
@@ -1383,7 +1359,6 @@ pub fn run_win32_overlay(
             hwnd,
             dib,
             pixmap,
-            scaled_pixmap: None,
             applied_scale: 1.0,
             renderer: AvatarRenderer::new(),
             sprites,

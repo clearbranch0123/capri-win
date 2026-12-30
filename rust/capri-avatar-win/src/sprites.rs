@@ -121,6 +121,18 @@ impl SpriteStore {
         let _ = self.get_slot("blink");
     }
 
+    pub fn set_target_scale(&mut self, scale: f32) {
+        let s = scale.clamp(0.65, 1.35);
+        let nw = ((DEFAULT_TARGET_W as f32) * s).round().max(96.0) as u32;
+        let nh = ((DEFAULT_TARGET_H as f32) * s).round().max(152.0) as u32;
+        if nw == self.target_w && nh == self.target_h {
+            return;
+        }
+        self.target_w = nw;
+        self.target_h = nh;
+        self.reload();
+    }
+
     #[cfg(test)]
     pub fn cached_slot_count(&self) -> usize {
         self.cache.len()
