@@ -1754,8 +1754,19 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{DynamicResource Str.Settings.AvatarSize}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="AvatarSizeCombo" Height="28">
+                                                <ComboBoxItem Content="75%" Tag="75" />
+                                                <ComboBoxItem Content="100%" Tag="100" />
+                                                <ComboBoxItem Content="125%" Tag="125" />
+                                                <ComboBoxItem Content="150%" Tag="150" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
                                             <TextBlock Text="{DynamicResource Str.Settings.Backdrop}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
                                             <ComboBox x:Name="BackdropCombo" Height="28">
                                                 <ComboBoxItem Content="mica" />
@@ -1763,7 +1774,7 @@
                                                 <ComboBoxItem Content="solid" />
                                             </ComboBox>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2">
+                                        <StackPanel Grid.Column="4">
                                             <TextBlock Text="{DynamicResource Str.Settings.Heartbeat}" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3" />
                                             <TextBox x:Name="HeartbeatBox" MinHeight="28" Height="28" Padding="8,2" Style="{StaticResource CapriDarkTextBox}" />
                                         </StackPanel>
@@ -1779,6 +1790,7 @@
                                         <CheckBox x:Name="OpenDeckOnStartupCheck" Content="{DynamicResource Str.Settings.OpenDeckOnStartup}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,5" />
                                         <CheckBox x:Name="GlobalHotkeysCheck" Content="{DynamicResource Str.Settings.GlobalHotkeys}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,5" />
                                         <CheckBox x:Name="AutoAvatarCheck" Content="{DynamicResource Str.Settings.AutoAvatar}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,5,0" />
+                                        <CheckBox x:Name="UiSoundsCheck" Content="{DynamicResource Str.Settings.UiSounds}" Style="{StaticResource CapriTogglePillCheckBox}" Margin="0,0,0,0" />
                                     </UniformGrid>
                                 </StackPanel>
                             </ScrollViewer>

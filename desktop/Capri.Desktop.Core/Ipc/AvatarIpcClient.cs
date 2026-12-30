@@ -95,6 +95,7 @@ public sealed class AvatarIpcClient
         bool? reducedMotion = null,
         bool? autoAvatarPoses = null,
         bool? autonomousLifeEnabled = null,
+        int? avatarSize = null,
         CancellationToken ct = default)
     {
         var payload = new Dictionary<string, object?>
@@ -110,6 +111,7 @@ public sealed class AvatarIpcClient
         if (reducedMotion is not null) payload["reduced_motion"] = reducedMotion;
         if (autoAvatarPoses is not null) payload["auto_avatar_poses"] = autoAvatarPoses;
         if (autonomousLifeEnabled is not null) payload["autonomous_life_enabled"] = autonomousLifeEnabled;
+        if (avatarSize is not null) payload["avatar_size"] = avatarSize;
         return SendRawObjectAsync(payload, ct: ct);
     }
 

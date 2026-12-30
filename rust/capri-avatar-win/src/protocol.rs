@@ -67,6 +67,7 @@ pub enum IpcCommand {
         reactions_enabled: Option<bool>,
         autonomous_life_enabled: Option<bool>,
         avatar_layer: Option<AvatarLayer>,
+        avatar_scale: Option<f32>,
         ui_language: Option<String>,
     },
     FocusTimer {
@@ -180,6 +181,21 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
             .get("avatar_layer")
             .and_then(Value::as_str)
             .map(AvatarLayer::parse);
+        let avatar_scale = obj
+            .get("avatar_scale")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+            .map(|v| (v as f32).clamp(0.65, 1.65))
+            .or_else(|| {
+                obj.get("avatar_size")
+                    .and_then(Value::as_f64)
+                    .filter(|v| v.is_finite() && *v >= 50.0)
+                    .map(|v| {
+                        // Support both percentage (75/100/125/150) and legacy pixel height (240 -> 1.0)
+                        let s = if v <= 170.0 { v / 100.0 } else { v / 240.0 };
+                        (s as f32).clamp(0.65, 1.65)
+                    })
+            });
         return Some(IpcCommand::ConfigSync {
             reduced_motion: obj.get("reduced_motion").and_then(Value::as_bool),
             physics_enabled: obj
@@ -197,6 +213,7 @@ fn parse_command_object(obj: &Map<String, Value>) -> Option<IpcCommand> {
                 .or_else(|| obj.get("avatar_autonomous_life"))
                 .and_then(Value::as_bool),
             avatar_layer,
+            avatar_scale,
             ui_language: obj
                 .get("ui_language")
                 .or_else(|| obj.get("language"))

@@ -607,7 +607,7 @@ public partial class MainWindow
         }
     }
 
-    private async Task CommitEditAndResendAsync(ChatMessageItem item)
+    private async Task CommitEditAndResendAsync(ChatMessageItem item, string source = "cyberdeck", Action<string>? previewCallback = null)
     {
         if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrEmpty(item.TurnId))
         {
@@ -647,8 +647,8 @@ public partial class MainWindow
         }
         if (rewoundOk)
         {
-            bool ok = await StreamChatTurnAsync(newText, source: "cyberdeck", attachments: preservedAtts, previewCallback: null).ConfigureAwait(true);
-            if (!ok && string.IsNullOrWhiteSpace(InputBox.Text) && !string.IsNullOrEmpty(newText))
+            bool ok = await StreamChatTurnAsync(newText, source: source, attachments: preservedAtts, previewCallback: previewCallback).ConfigureAwait(true);
+            if (!ok && string.Equals(source, "cyberdeck", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(InputBox.Text) && !string.IsNullOrEmpty(newText))
             {
                 InputBox.Text = newText;
             }
@@ -770,7 +770,7 @@ public partial class MainWindow
         }
     }
 
-    public async Task EditTurnFromHudAsync(string turnId, string newText)
+    public async Task EditTurnFromHudAsync(string turnId, string newText, Action<string>? previewCallback = null)
     {
         if (string.IsNullOrWhiteSpace(turnId)) return;
         var item = _messages.FirstOrDefault(m =>
@@ -778,10 +778,10 @@ public partial class MainWindow
             && string.Equals(m.TurnId, turnId, StringComparison.Ordinal));
         if (item is null) return;
         item.EditDraft = newText;
-        await CommitEditAndResendAsync(item).ConfigureAwait(true);
+        await CommitEditAndResendAsync(item, source: "quick_ask", previewCallback: previewCallback).ConfigureAwait(true);
     }
 
-    public async Task RegenerateTurnFromHudAsync(string turnId)
+    public async Task RegenerateTurnFromHudAsync(string turnId, Action<string>? previewCallback = null)
     {
         if (_isStreamingTurn || _isHistoryMutationInFlight || _activeRequestId is not null
             || string.IsNullOrEmpty(_activeSessionId) || string.IsNullOrWhiteSpace(turnId))
@@ -825,7 +825,7 @@ public partial class MainWindow
         }
         if (shouldResend)
         {
-            await StreamChatTurnAsync(cleanPrompt, source: "quick_ask", attachments: resolvedAtts, previewCallback: null).ConfigureAwait(true);
+            await StreamChatTurnAsync(cleanPrompt, source: "quick_ask", attachments: resolvedAtts, previewCallback: previewCallback).ConfigureAwait(true);
         }
     }
 

@@ -64,12 +64,13 @@ public partial class AvatarContextMenuWindow : Window
         StateBadgeBorder.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
         PinDot.Visibility = menu.Pinned ? Visibility.Visible : Visibility.Collapsed;
 
-        double dpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
-        PositionClamped(menu, avatarBounds, dpi, avoidRect);
+        double targetDpi = menu.DpiScale is >= 0.5 and <= 5.0 ? menu.DpiScale : 1.0;
+        PositionClamped(menu, avatarBounds, targetDpi, targetDpi, avoidRect);
         Show();
         UpdateLayout();
         var winDpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        PositionClamped(menu, avatarBounds, winDpi is >= 0.5 and <= 5.0 ? winDpi : dpi, avoidRect);
+        double safeWinDpi = winDpi is >= 0.5 and <= 5.0 ? winDpi : targetDpi;
+        PositionClamped(menu, avatarBounds, targetDpi, safeWinDpi, avoidRect);
         Activate();
         Mouse.Synchronize();
         _outsideClickTimer.Start();
@@ -106,10 +107,11 @@ public partial class AvatarContextMenuWindow : Window
         }
     }
 
-    private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double dpi, Rect? avoidRect = null)
+    private void PositionClamped(AvatarMenuSnapshot menu, AvatarBoundsSnapshot? bounds, double targetDpi, double winDpi, Rect? avoidRect = null)
     {
-        double mw = ActualWidth > 40 ? ActualWidth : Width;
-        double mh = ActualHeight > 40 ? ActualHeight : 168.0;
+        double dpi = targetDpi;
+        double mw = (ActualWidth > 40 ? ActualWidth : Width) * (winDpi / targetDpi);
+        double mh = (ActualHeight > 40 ? ActualHeight : 168.0) * (winDpi / targetDpi);
 
         double waLeft = (bounds is { WorkWidth: > 100 } ? bounds.WorkLeft : menu.WorkLeft) / dpi;
         double waTop = (bounds is { WorkHeight: > 100 } ? bounds.WorkTop : menu.WorkTop) / dpi;
@@ -190,8 +192,11 @@ public partial class AvatarContextMenuWindow : Window
             }
         }
 
-        Left = Math.Clamp(targetX, waLeft + margin, maxLeft);
-        Top = Math.Clamp(targetY, waTop + margin, maxTop);
+        double clampedLeft = Math.Clamp(targetX, waLeft + margin, maxLeft);
+        double clampedTop = Math.Clamp(targetY, waTop + margin, maxTop);
+        // Convert from target-monitor DIPs -> physical pixels -> this window's DPI space
+        Left = clampedLeft * (targetDpi / winDpi);
+        Top = clampedTop * (targetDpi / winDpi);
     }
 
     public void Dismiss()

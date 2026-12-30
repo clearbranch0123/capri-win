@@ -203,6 +203,8 @@ struct OverlayApp {
     hwnd: HWND,
     dib: DibSurface,
     pixmap: Pixmap,
+    scaled_pixmap: Option<Pixmap>,
+    applied_scale: f32,
     renderer: AvatarRenderer,
     sprites: SpriteStore,
     visual: AvatarVisualState,
@@ -299,9 +301,52 @@ impl OverlayApp {
         self.perched_hwnd_shared.store(hwnd, Ordering::Release);
     }
 
+    fn win_w(&self) -> u32 {
+        ((CANVAS_W as f32) * self.applied_scale).round().max(120.0) as u32
+    }
+
+    fn win_h(&self) -> u32 {
+        ((CANVAS_H as f32) * self.applied_scale).round().max(180.0) as u32
+    }
+
+    fn apply_scale(&mut self, new_scale: f32) {
+        let s = new_scale.clamp(0.65, 1.65);
+        if (s - self.applied_scale).abs() <= 0.005 {
+            return;
+        }
+        let old_w = self.physics.avatar_w;
+        let old_h = self.physics.avatar_h;
+        let new_w = ((CANVAS_W as f32) * s).round().max(120.0) as u32;
+        let new_h = ((CANVAS_H as f32) * s).round().max(180.0) as u32;
+
+        let Some(new_dib) = DibSurface::new(new_w, new_h) else {
+            return;
+        };
+        let new_scaled = if (s - 1.0).abs() > 0.005 {
+            let Some(sp) = Pixmap::new(new_w, new_h) else {
+                return;
+            };
+            Some(sp)
+        } else {
+            None
+        };
+
+        self.dib = new_dib;
+        self.scaled_pixmap = new_scaled;
+        self.applied_scale = s;
+
+        self.physics.avatar_w = new_w as f64;
+        self.physics.avatar_h = new_h as f64;
+        self.physics.cfg.perch_seat_offset = 112.0 * (s as f64);
+        self.physics.x += (old_w - self.physics.avatar_w) * 0.5;
+        self.physics.y += old_h - self.physics.avatar_h;
+        self.physics.clamp_to_area(self.work_area);
+        self.maybe_emit_bounds(true);
+    }
+
     fn refresh_active_monitor(&mut self) {
-        let cx = self.physics.x + (CANVAS_W as f64) * 0.5;
-        let cy = self.physics.y + (CANVAS_H as f64) * 0.5;
+        let cx = self.physics.x + self.physics.avatar_w * 0.5;
+        let cy = self.physics.y + self.physics.avatar_h * 0.5;
         self.work_area = work_area_for_point(cx, cy);
     }
 
@@ -341,11 +386,13 @@ impl OverlayApp {
         let wt = self.work_area.top.round() as i32;
         let ww = (self.work_area.width.round() as i32).max(1);
         let wh = (self.work_area.height.round() as i32).max(1);
-        let cx = self.physics.x + CANVAS_W as f64 * 0.5;
-        let cy = self.physics.y + CANVAS_H as f64 * 0.5;
+        let cx = self.physics.x + self.physics.avatar_w * 0.5;
+        let cy = self.physics.y + self.physics.avatar_h * 0.5;
         let dpi_scale = dpi_scale_for_point(cx, cy);
         let dpi_pct = (dpi_scale * 100.0).round() as i32;
-        let sig = (x, y, wl, wt, ww, wh, dpi_pct, self.physics.perched, code);
+        let ww_av = self.win_w();
+        let wh_av = self.win_h();
+        let sig = (x, y, wl, wt, ww, wh, dpi_pct ^ ((ww_av as i32) << 16), self.physics.perched, code);
         if !force && (sig == self.last_bounds_sig || self.last_bounds_sent_at.elapsed() < Duration::from_millis(80)) {
             return;
         }
@@ -354,8 +401,8 @@ impl OverlayApp {
         let perched_str = if self.physics.perched { "true" } else { "false" };
         let line = format!(
             r#"{{"v":1,"cmd":"avatar_bounds","x":{x},"y":{y},"width":{w},"height":{h},"work_left":{wl},"work_top":{wt},"work_width":{ww},"work_height":{wh},"avatar_state":"{state_wire}","perched":{perched_str},"dpi_scale":{dpi_scale:.3}}}"#,
-            w = CANVAS_W,
-            h = CANVAS_H,
+            w = ww_av,
+            h = wh_av,
         );
         self.desktop_tx.try_send_line(line);
     }
@@ -605,6 +652,9 @@ impl OverlayApp {
             if layer_changed {
                 self.apply_layer(self.visual.avatar_layer);
             }
+            if (self.visual.avatar_scale - self.applied_scale).abs() > 0.005 {
+                self.apply_scale(self.visual.avatar_scale);
+            }
             if was_peeking && !self.visual.peeking && self.visual.pending_locomotion.is_none() {
                 self.emit_interaction("peek_out", Some(1.0));
                 self.maybe_emit_bounds(true);
@@ -717,21 +767,42 @@ impl OverlayApp {
     }
 
     fn present_frame(&mut self) {
-        let vis_min = (self.work_area.left - self.physics.x).clamp(0.0, (CANVAS_W as f64) - 100.0);
-        let vis_max = (self.work_area.right() - self.physics.x).clamp((vis_min + 100.0).min(CANVAS_W as f64), CANVAS_W as f64);
+        let s = self.applied_scale as f64;
+        let vis_min = ((self.work_area.left - self.physics.x) / s).clamp(0.0, (CANVAS_W as f64) - 100.0);
+        let vis_max = ((self.work_area.right() - self.physics.x) / s)
+            .clamp((vis_min + 100.0).min(CANVAS_W as f64), CANVAS_W as f64);
         self.visual.visible_x_min = vis_min as f32;
         self.visual.visible_x_max = vis_max as f32;
         self.renderer
             .render(&mut self.pixmap, &self.visual, &self.physics, &mut self.sprites);
-        rgba_to_bgra_into(&self.pixmap, self.dib.as_slice_mut());
+
+        if let Some(ref mut sp) = self.scaled_pixmap {
+            sp.fill(tiny_skia::Color::TRANSPARENT);
+            let paint = tiny_skia::PixmapPaint {
+                opacity: 1.0,
+                blend_mode: tiny_skia::BlendMode::SourceOver,
+                quality: tiny_skia::FilterQuality::Bilinear,
+            };
+            sp.draw_pixmap(
+                0,
+                0,
+                self.pixmap.as_ref(),
+                &paint,
+                tiny_skia::Transform::from_scale(self.applied_scale, self.applied_scale),
+                None,
+            );
+            rgba_to_bgra_into(sp, self.dib.as_slice_mut());
+        } else {
+            rgba_to_bgra_into(&self.pixmap, self.dib.as_slice_mut());
+        }
 
         let dst_pt = POINT {
             x: self.physics.x.round() as i32,
             y: self.physics.y.round() as i32,
         };
         let size = SIZE {
-            cx: CANVAS_W as i32,
-            cy: CANVAS_H as i32,
+            cx: self.win_w() as i32,
+            cy: self.win_h() as i32,
         };
         let src_pt = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION {
@@ -1312,6 +1383,8 @@ pub fn run_win32_overlay(
             hwnd,
             dib,
             pixmap,
+            scaled_pixmap: None,
+            applied_scale: 1.0,
             renderer: AvatarRenderer::new(),
             sprites,
             visual,

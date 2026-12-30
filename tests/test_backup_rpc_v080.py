@@ -111,3 +111,42 @@ def test_brain_ipc_profile_export_and_import_protocol_and_rpc(tmp_path: Path, mo
         assert json.loads((tmp_path / "memory.json").read_text(encoding="utf-8"))["entries"]["a"]["fact"] == "v080"
 
     asyncio.run(_run())
+
+
+def test_restore_mid_failure_preserves_pre_restore_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """If an I/O failure happens mid-restore, the pre-restore safety snapshot stays intact and recoverable."""
+    import shutil
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "memory.json").write_text(json.dumps({"entries": {"new": {"fact": "from_backup"}}}), encoding="utf-8")
+    (src / "emotion.json").write_text(json.dumps({"mood": "playful"}), encoding="utf-8")
+    archive = tmp_path / "backup.capri-backup.zip"
+    export_profile_backup(output_path=archive, profile_dir=src)
+
+    dst = tmp_path / "live_profile"
+    dst.mkdir()
+    (dst / "memory.json").write_text(json.dumps({"entries": {"old": {"fact": "original_live"}}}), encoding="utf-8")
+    (dst / "emotion.json").write_text(json.dumps({"mood": "warm"}), encoding="utf-8")
+
+    real_copy2 = shutil.copy2
+    call_count = 0
+
+    def flaky_copy2(s, d, *args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 2:
+            raise OSError("Simulated disk full mid-restore")
+        return real_copy2(s, d, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "copy2", flaky_copy2)
+    with pytest.raises(OSError, match="Simulated disk full"):
+        restore_profile_backup(archive, profile_dir=dst, create_pre_restore_snapshot=True)
+
+    # Pre-restore snapshot must exist and allow full recovery of original live profile
+    monkeypatch.setattr(shutil, "copy2", real_copy2)
+    snaps = sorted((dst / "backups").glob("pre_restore_*.capri-backup.zip"))
+    assert len(snaps) == 1
+    restore_profile_backup(snaps[0], profile_dir=dst, create_pre_restore_snapshot=False)
+    assert json.loads((dst / "memory.json").read_text(encoding="utf-8"))["entries"]["old"]["fact"] == "original_live"
+    assert json.loads((dst / "emotion.json").read_text(encoding="utf-8"))["mood"] == "warm"

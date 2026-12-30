@@ -96,6 +96,8 @@
         "autonomous_life_enabled": { "type": "boolean" },
         "avatar_autonomous_life": { "type": "boolean" },
         "avatar_layer": { "type": "string", "enum": ["topmost", "normal", "desktop"] },
+        "avatar_size": { "type": "number", "minimum": 50, "maximum": 400 },
+        "avatar_scale": { "type": "number", "minimum": 0.65, "maximum": 1.65 },
         "ui_language": { "type": "string", "enum": ["ru", "en"] },
         "language": { "type": "string", "enum": ["ru", "en"] },
         "companion_mode": { "type": "string", "enum": ["normal", "focus", "quiet", "playful"] },

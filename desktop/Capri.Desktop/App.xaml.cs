@@ -90,6 +90,27 @@ public partial class App : System.Windows.Application
         bool sidecarExisted = File.Exists(DesktopSidecarStore.GetSidecarPath());
         bool profileConfigExists = File.Exists(Path.Combine(Win32PipeNames.ResolveProfileDir(), "config.yaml"));
         _sidecar = DesktopSidecarStore.Load();
+        UiSoundEffects.Enabled = _sidecar.UiSoundsEnabled;
+        EventManager.RegisterClassHandler(
+            typeof(System.Windows.Controls.Primitives.ButtonBase),
+            UIElement.MouseEnterEvent,
+            new System.Windows.Input.MouseEventHandler((s, _) =>
+            {
+                if (s is System.Windows.Controls.Primitives.ButtonBase { IsEnabled: true })
+                {
+                    UiSoundEffects.PlayHoverTick();
+                }
+            }));
+        EventManager.RegisterClassHandler(
+            typeof(System.Windows.Controls.TabItem),
+            UIElement.MouseEnterEvent,
+            new System.Windows.Input.MouseEventHandler((s, _) =>
+            {
+                if (s is System.Windows.Controls.TabItem { IsEnabled: true, IsSelected: false })
+                {
+                    UiSoundEffects.PlayHoverTick();
+                }
+            }));
         var initialLang = !string.IsNullOrWhiteSpace(_sidecar.UiLanguage)
             ? UiStrings.NormalizeLanguage(_sidecar.UiLanguage)
             : UiStrings.DetectSystemLanguage();
@@ -141,8 +162,8 @@ public partial class App : System.Windows.Application
         _quickAskWindow.ListSessionsRequested += () => _mainWindow.GetHudSessionsListAsync();
         _quickAskWindow.SwitchSessionRequested += sid => _mainWindow.SwitchSessionFromHudAsync(sid);
         _quickAskWindow.DeleteSessionRequested += sid => _mainWindow.DeleteSessionFromHudAsync(sid);
-        _quickAskWindow.EditTurnRequested += (tid, text) => _mainWindow.EditTurnFromHudAsync(tid, text);
-        _quickAskWindow.RegenerateTurnRequested += tid => _mainWindow.RegenerateTurnFromHudAsync(tid);
+        _quickAskWindow.EditTurnRequested += (tid, text, cb) => _mainWindow.EditTurnFromHudAsync(tid, text, cb);
+        _quickAskWindow.RegenerateTurnRequested += (tid, cb) => _mainWindow.RegenerateTurnFromHudAsync(tid, cb);
         _quickAskWindow.RewindTurnRequested += tid => _mainWindow.RewindTurnFromHudAsync(tid);
         _quickAskWindow.DeleteTurnRequested += tid => _mainWindow.DeleteTurnFromHudAsync(tid);
         _quickAskWindow.CancelActiveRequested += () => _ = _mainWindow.CancelActiveTurnAsync();

@@ -328,7 +328,8 @@ public partial class MainWindow
                         gameModeEnabled: _settingsSnap.GameModeEnabled,
                         reducedMotion: _settingsSnap.ReducedMotion,
                         autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
-                        autonomousLifeEnabled: _settingsSnap.AutonomousLife).ConfigureAwait(true);
+                        autonomousLifeEnabled: _settingsSnap.AutonomousLife,
+                        avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
                 }
                 catch
                 {
@@ -389,6 +390,7 @@ public partial class MainWindow
         SelectComboValue(UiLangCombo, snap.UiLanguage);
         SelectComboValue(PolicyCombo, snap.ToolPolicy);
         SelectComboValue(AvatarLayerCombo, snap.AvatarLayer);
+        SelectComboValue(AvatarSizeCombo, $"{snap.AvatarSize}%");
         AllowReadShellCheck.IsChecked = snap.AllowShellReadOnly;
         PhysicsCheck.IsChecked = snap.PhysicsEnabled;
         GameModeCheck.IsChecked = snap.GameModeEnabled;
@@ -401,6 +403,8 @@ public partial class MainWindow
         OpenDeckOnStartupCheck.IsChecked = _sidecar.OpenCyberdeckOnStartup;
         GlobalHotkeysCheck.IsChecked = _sidecar.GlobalHotkeysEnabled;
         AutoAvatarCheck.IsChecked = _sidecar.AutoStartAvatar;
+        UiSoundsCheck.IsChecked = _sidecar.UiSoundsEnabled;
+        Services.UiSoundEffects.Enabled = _sidecar.UiSoundsEnabled;
         }
         finally
         {
@@ -476,6 +480,9 @@ public partial class MainWindow
             _settingsSnap.UiLanguage = ReadComboValue(UiLangCombo, _settingsSnap.UiLanguage);
             _settingsSnap.ToolPolicy = ReadComboValue(PolicyCombo, _settingsSnap.ToolPolicy);
             _settingsSnap.AvatarLayer = ReadComboValue(AvatarLayerCombo, _settingsSnap.AvatarLayer);
+            var rawSizeStr = ReadComboValue(AvatarSizeCombo, $"{_settingsSnap.AvatarSize}%").TrimEnd('%');
+            if (int.TryParse(rawSizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedSize))
+                _settingsSnap.AvatarSize = Math.Clamp(parsedSize, 75, 150);
             _settingsSnap.AllowShellReadOnly = AllowReadShellCheck.IsChecked == true;
             _settingsSnap.PhysicsEnabled = PhysicsCheck.IsChecked == true;
             _settingsSnap.GameModeEnabled = GameModeCheck.IsChecked == true;
@@ -543,6 +550,8 @@ public partial class MainWindow
             _sidecar.GlobalHotkeysEnabled = GlobalHotkeysCheck.IsChecked == true;
             _sidecar.StartMinimized = !_sidecar.OpenCyberdeckOnStartup;
             _sidecar.AutoStartAvatar = AutoAvatarCheck.IsChecked == true;
+            _sidecar.UiSoundsEnabled = UiSoundsCheck.IsChecked == true;
+            Services.UiSoundEffects.Enabled = _sidecar.UiSoundsEnabled;
             _sidecar.UiLanguage = UiStrings.NormalizeLanguage(_settingsSnap.UiLanguage);
             DesktopSidecarStore.Save(_sidecar);
 
@@ -554,7 +563,8 @@ public partial class MainWindow
                 gameModeEnabled: _settingsSnap.GameModeEnabled,
                 reducedMotion: _settingsSnap.ReducedMotion,
                 autoAvatarPoses: _settingsSnap.AutoAvatarPoses,
-                autonomousLifeEnabled: _settingsSnap.AutonomousLife).ConfigureAwait(true);
+                autonomousLifeEnabled: _settingsSnap.AutonomousLife,
+                avatarSize: _settingsSnap.AvatarSize).ConfigureAwait(true);
 
             UiLanguageApplied?.Invoke(_settingsSnap.UiLanguage);
             ApplySnapshotToUi(_settingsSnap);

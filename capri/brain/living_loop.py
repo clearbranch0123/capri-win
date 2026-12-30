@@ -425,6 +425,40 @@ class LivingCompanionController:
         except Exception as exc:
             logger.debug("Event watcher poll failed: %s", exc)
 
+        # 3c. Editable Care Check-Ins (water / eyes / stretch / late night via %APPDATA%\Capri\check_ins.md)
+        try:
+            if self._is_proactive_allowed():
+                from ..core.care_checkins import CareCheckInEngine
+
+                cfg_now = getattr(self._service, "config", None)
+                ui_lang_ci = str(getattr(getattr(cfg_now, "ui", None), "language", "ru") or "ru").strip().lower()
+                comp_mode_ci = str(getattr(getattr(cfg_now, "companion", None), "mode", "normal") or "normal").strip().lower()
+                proactive_ci = bool(getattr(getattr(cfg_now, "companion", None), "proactive_enabled", True))
+                care_eng = getattr(self, "_care_engine", None)
+                if care_eng is None:
+                    care_eng = CareCheckInEngine(language=ui_lang_ci, started_at=ts)
+                    self._care_engine = care_eng
+                care_due = care_eng.poll(
+                    now=ts,
+                    companion_mode=comp_mode_ci,
+                    proactive_enabled=proactive_ci,
+                    game_mode_active=bool(self._game_mode_active),
+                )
+                if care_due is not None:
+                    care_cat, care_phrase = care_due
+                    self._service.broadcast_event(
+                        "companion.proactive",
+                        {
+                            "kind": "care_checkin",
+                            "category": care_cat,
+                            "text": care_phrase,
+                            "mood": "warm",
+                            "auto_hide_ms": 11000,
+                        },
+                    )
+        except Exception as exc:
+            logger.debug("Care check-in poll failed: %s", exc)
+
         # 4. Periodic InitiativeEngine check
         if self._last_initiative_eval_ts > 0.0 and (ts - self._last_initiative_eval_ts) < self.initiative_interval_secs:
             return None

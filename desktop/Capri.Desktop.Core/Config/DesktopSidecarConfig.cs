@@ -47,6 +47,9 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("onboarding_completed")]
     public bool OnboardingCompleted { get; set; }
+
+    [JsonPropertyName("ui_sounds_enabled")]
+    public bool UiSoundsEnabled { get; set; } = true;
 }
 
 /// <summary>

@@ -112,6 +112,7 @@ pub struct AvatarVisualState {
     pub autonomous_life_enabled: bool,
     auto_life_timer: i64,
     pub avatar_layer: AvatarLayer,
+    pub avatar_scale: f32,
     pub ui_language: String,
     pub manual_pose_override: Option<String>,
     pub sleep_turn_shield: bool,
@@ -183,6 +184,7 @@ impl Default for AvatarVisualState {
             autonomous_life_enabled: true,
             auto_life_timer: 60 * 24,
             avatar_layer: AvatarLayer::Topmost,
+            avatar_scale: 1.0,
             ui_language: "ru".to_string(),
             manual_pose_override: None,
             sleep_turn_shield: false,
@@ -479,6 +481,7 @@ impl AvatarVisualState {
                 reactions_enabled,
                 autonomous_life_enabled,
                 avatar_layer,
+                avatar_scale,
                 ui_language,
             } => {
                 if let Some(rm) = reduced_motion {
@@ -515,6 +518,12 @@ impl AvatarVisualState {
                     if layer != self.avatar_layer {
                         self.avatar_layer = layer;
                         layer_changed = true;
+                    }
+                }
+                if let Some(sc) = avatar_scale {
+                    let clamped = sc.clamp(0.65, 1.65);
+                    if (clamped - self.avatar_scale).abs() > 0.005 {
+                        self.avatar_scale = clamped;
                     }
                 }
                 if let Some(lang) = ui_language {

@@ -83,8 +83,8 @@ public partial class QuickAskWindow : Window
     public event Func<Task<IReadOnlyList<MicroHudSessionEntry>>>? ListSessionsRequested;
     public event Func<string, Task>? SwitchSessionRequested;
     public event Func<string, Task>? DeleteSessionRequested;
-    public event Func<string, string, Task>? EditTurnRequested;
-    public event Func<string, Task>? RegenerateTurnRequested;
+    public event Func<string, string, Action<string>?, Task>? EditTurnRequested;
+    public event Func<string, Action<string>?, Task>? RegenerateTurnRequested;
     public event Func<string, Task>? RewindTurnRequested;
     public event Func<string, Task>? DeleteTurnRequested;
 
@@ -513,12 +513,48 @@ public partial class QuickAskWindow : Window
         }
     }
 
+    private Action<string> CreateHudLiveStreamCallback()
+    {
+        if (_liveStreamBubble is null)
+        {
+            _liveStreamBubble = CreateFeedBubble(isUser: false, UiStrings.T("QuickAsk.Thinking"));
+            RebuildFeedItems();
+            ReplyScroll.ScrollToEnd();
+        }
+        return chunk =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_liveStreamBubble is not null && !string.IsNullOrEmpty(chunk))
+                {
+                    PopulateBlocks(_liveStreamBubble.Blocks, chunk);
+                    ReplyScroll.ScrollToEnd();
+                }
+            });
+        };
+    }
+
     private async Task CommitHudEditAsync(MicroHudFeedBubbleViewModel vm)
     {
         if (_busy || string.IsNullOrEmpty(vm.TurnId) || EditTurnRequested is null) return;
         var draft = (vm.EditDraft ?? string.Empty).Trim();
         vm.IsEditing = false;
-        await RunHudTurnMutationAsync(() => EditTurnRequested(vm.TurnId, draft)).ConfigureAwait(true);
+        await RunHudTurnMutationAsync(async () =>
+        {
+            var cb = CreateHudLiveStreamCallback();
+            try
+            {
+                await EditTurnRequested(vm.TurnId, draft, cb).ConfigureAwait(true);
+            }
+            finally
+            {
+                if (_liveStreamBubble is not null)
+                {
+                    _liveStreamBubble = null;
+                    RebuildFeedItems();
+                }
+            }
+        }).ConfigureAwait(true);
     }
 
     private async void OnHudRegenerateMsgClick(object sender, RoutedEventArgs e)
@@ -528,7 +564,22 @@ public partial class QuickAskWindow : Window
         {
             return;
         }
-        await RunHudTurnMutationAsync(() => RegenerateTurnRequested(vm.TurnId)).ConfigureAwait(true);
+        await RunHudTurnMutationAsync(async () =>
+        {
+            var cb = CreateHudLiveStreamCallback();
+            try
+            {
+                await RegenerateTurnRequested(vm.TurnId, cb).ConfigureAwait(true);
+            }
+            finally
+            {
+                if (_liveStreamBubble is not null)
+                {
+                    _liveStreamBubble = null;
+                    RebuildFeedItems();
+                }
+            }
+        }).ConfigureAwait(true);
     }
 
     private async void OnHudRewindMsgClick(object sender, RoutedEventArgs e)
@@ -541,12 +592,43 @@ public partial class QuickAskWindow : Window
         await RunHudTurnMutationAsync(() => RewindTurnRequested(vm.TurnId)).ConfigureAwait(true);
     }
 
+    private static FrameworkElement? FindBubbleContainer(DependencyObject? start)
+    {
+        var cur = start;
+        while (cur is not null)
+        {
+            if (cur is System.Windows.Controls.ContentPresenter cp && VisualTreeHelper.GetParent(cp) is System.Windows.Controls.Panel)
+            {
+                return cp;
+            }
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+        return null;
+    }
+
     private async void OnHudDeleteMsgClick(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (_busy || DeleteTurnRequested is null || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } || string.IsNullOrEmpty(vm.TurnId))
+        if (_busy || DeleteTurnRequested is null || sender is not System.Windows.Controls.Button { Tag: MicroHudFeedBubbleViewModel vm } btn || string.IsNullOrEmpty(vm.TurnId))
         {
             return;
+        }
+        // Smooth exit animation on the deleted message bubble before mutating the session
+        if (FindBubbleContainer(btn) is { } container)
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var dur = TimeSpan.FromMilliseconds(165);
+            var shift = new TranslateTransform(0, 0);
+            var scale = new ScaleTransform(1, 1);
+            var grp = new TransformGroup();
+            grp.Children.Add(scale);
+            grp.Children.Add(shift);
+            container.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+            container.RenderTransform = grp;
+            container.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.0, dur) { EasingFunction = ease });
+            shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0.0, -14.0, dur) { EasingFunction = ease });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, 0.84, dur) { EasingFunction = ease });
+            await Task.Delay(165).ConfigureAwait(true);
         }
         await RunHudTurnMutationAsync(() => DeleteTurnRequested(vm.TurnId)).ConfigureAwait(true);
     }
@@ -560,6 +642,10 @@ public partial class QuickAskWindow : Window
         try
         {
             await action().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            ShowInlinePanelFeedback(ex.Message, isError: true);
         }
         finally
         {
@@ -1317,10 +1403,12 @@ public partial class QuickAskWindow : Window
         if (VoiceCaptureRequested is null) return;
         if (_voiceActive)
         {
+            Services.UiSoundEffects.PlayVoiceStop();
             VoiceStopRequested?.Invoke();
             return;
         }
 
+        Services.UiSoundEffects.PlayVoiceStart();
         _passiveMode = false;
         _dismissedPassiveTurnId = null;
         _currentPassiveTurnId = null;
