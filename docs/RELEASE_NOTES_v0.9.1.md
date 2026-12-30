@@ -6,6 +6,7 @@
 
 > **Trust & Verification:**
 > - **Open Source (MIT)** — built automatically on GitHub Actions with **Sigstore Build Provenance Attestations** (`gh attestation verify Capri-Win-v0.9.1-sc-Setup.exe -R clearbranch0123/capri-win`) and `SHA256SUMS-v0.9.1.txt`.
+> - **VirusTotal Scans:** [`Capri-Win-v0.9.1-sc-Setup.exe` (`1/59`, DeepInstinct ML heuristic; 58/59 clean incl. Microsoft/BitDefender/ESET/CrowdStrike)](https://www.virustotal.com/gui/file/62f1917eb4b2cc81266a334e5244f7f8b056efc897e724daf06652c673fdb34b) · [`Capri-Win-v0.9.1-fd-Setup.exe` (`2/60`, unsigned ML heuristics `Wacatac.B!ml` / DeepInstinct; 58/60 clean)](https://www.virustotal.com/gui/file/01cb04e381f362f5173788d033e1e6dd34e569fbc05604af26068dcdfcacaa9a)
 > - **Zero telemetry** — chats, memory, tasks, skins, and API keys stay strictly local in `%APPDATA%\Capri`.
 
 ---
