@@ -191,6 +191,24 @@ public partial class MainWindow
         ResetZoneChevron.Text = open ? "▾" : "▸";
     }
 
+    private readonly Dictionary<string, bool> _llmProviderKeysSet = new(StringComparer.OrdinalIgnoreCase);
+
+    private static void SetSecretBadgeState(Border badge, System.Windows.Controls.Button clearBtn, bool isSet)
+    {
+        var vis = isSet ? Visibility.Visible : Visibility.Collapsed;
+        badge.Visibility = vis;
+        clearBtn.Visibility = vis;
+    }
+
+    private void UpdateLlmKeyBadgeForSelectedProvider()
+    {
+        var selected = ReadComboValue(LlmProviderCombo, _settingsSnap.LlmProvider);
+        if (_llmProviderKeysSet.TryGetValue(selected, out var isSet))
+        {
+            SetSecretBadgeState(LlmKeySetBadge, LlmKeyClearBtn, isSet);
+        }
+    }
+
     private void ApplySecretBadgesFromConfig(JsonElement result)
     {
         static bool ReadBool(JsonElement obj, string key) =>
@@ -198,11 +216,69 @@ public partial class MainWindow
 
         if (result.TryGetProperty("secrets_configured", out var sec) && sec.ValueKind == JsonValueKind.Object)
         {
-            LlmKeySetBadge.Visibility = ReadBool(sec, "llm") ? Visibility.Visible : Visibility.Collapsed;
-            GroqKeySetBadge.Visibility = ReadBool(sec, "groq") ? Visibility.Visible : Visibility.Collapsed;
-            FishKeySetBadge.Visibility = ReadBool(sec, "fish") ? Visibility.Visible : Visibility.Collapsed;
-            ElevenKeySetBadge.Visibility = ReadBool(sec, "elevenlabs") ? Visibility.Visible : Visibility.Collapsed;
-            GeminiKeySetBadge.Visibility = ReadBool(sec, "gemini") ? Visibility.Visible : Visibility.Collapsed;
+            if (sec.TryGetProperty("llm_providers", out var lp) && lp.ValueKind == JsonValueKind.Object)
+            {
+                _llmProviderKeysSet.Clear();
+                foreach (var prop in lp.EnumerateObject())
+                {
+                    _llmProviderKeysSet[prop.Name] = prop.Value.ValueKind == JsonValueKind.True;
+                }
+            }
+
+            var selectedProvider = ReadComboValue(LlmProviderCombo, _settingsSnap.LlmProvider);
+            bool llmIsSet = _llmProviderKeysSet.TryGetValue(selectedProvider, out var provSet)
+                ? provSet
+                : ReadBool(sec, "llm");
+            SetSecretBadgeState(LlmKeySetBadge, LlmKeyClearBtn, llmIsSet);
+            SetSecretBadgeState(GroqKeySetBadge, GroqKeyClearBtn, ReadBool(sec, "groq"));
+            SetSecretBadgeState(FishKeySetBadge, FishKeyClearBtn, ReadBool(sec, "fish"));
+            SetSecretBadgeState(ElevenKeySetBadge, ElevenKeyClearBtn, ReadBool(sec, "elevenlabs"));
+            SetSecretBadgeState(GeminiKeySetBadge, GeminiKeyClearBtn, ReadBool(sec, "gemini"));
+        }
+    }
+
+    private async void OnClearApiKeyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string slot) return;
+        if (!_brain.IsConnected)
+        {
+            SettingsStatusText.Text = UiStrings.T("Hub.StatusBrainOffline");
+            return;
+        }
+
+        string secretKey = slot switch
+        {
+            "llm" => ConfigPatchBuilder.ProviderSecretKey(ReadComboValue(LlmProviderCombo, _settingsSnap.LlmProvider)),
+            "groq" => "GROQ_API_KEY",
+            "fish" => "FISH_AUDIO_API_KEY",
+            "elevenlabs" => "ELEVENLABS_API_KEY",
+            "gemini" => "GEMINI_API_KEY",
+            _ => string.Empty,
+        };
+        if (string.IsNullOrEmpty(secretKey)) return;
+
+        btn.IsEnabled = false;
+        try
+        {
+            var resp = await _brain.SetSecretAsync(secretKey, string.Empty).ConfigureAwait(true);
+            switch (slot)
+            {
+                case "llm": LlmApiKeyBox.Clear(); break;
+                case "groq": GroqApiKeyBox.Clear(); break;
+                case "fish": FishApiKeyBox.Clear(); break;
+                case "elevenlabs": ElevenApiKeyBox.Clear(); break;
+                case "gemini": GeminiApiKeyBox.Clear(); break;
+            }
+            ApplySecretBadgesFromConfig(resp.Result);
+            SettingsStatusText.Text = UiStrings.T("Settings.KeyCleared");
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.KeyClearErr", ex.Message);
+        }
+        finally
+        {
+            btn.IsEnabled = true;
         }
     }
 
@@ -234,6 +310,7 @@ public partial class MainWindow
             SettingsStatusText.Text = UiStrings.T("Settings.StatusUnsaved");
         }
         var provider = ReadComboValue(LlmProviderCombo, string.Empty);
+        UpdateLlmKeyBadgeForSelectedProvider();
         if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, "custom", StringComparison.OrdinalIgnoreCase))
         {
             LlmModelBox.Items.Clear();
@@ -506,6 +583,7 @@ public partial class MainWindow
         try
         {
             SelectComboValue(LlmProviderCombo, snap.LlmProvider);
+            UpdateLlmKeyBadgeForSelectedProvider();
             LlmBaseUrlBox.Text = snap.LlmBaseUrl;
             PopulateLlmModelChoices(snap.LlmProvider, snap.LlmModel);
             LlmTempBox.Text = snap.LlmTemperature.ToString(CultureInfo.InvariantCulture);
@@ -653,39 +731,45 @@ public partial class MainWindow
                 UpdateWakeAndVoskUi();
             }
 
+            JsonElement? lastSecretResult = null;
             var llmKey = LlmApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(llmKey))
             {
-                await _brain.SetSecretAsync(ConfigPatchBuilder.ProviderSecretKey(_settingsSnap.LlmProvider), llmKey).ConfigureAwait(true);
+                lastSecretResult = (await _brain.SetSecretAsync(ConfigPatchBuilder.ProviderSecretKey(_settingsSnap.LlmProvider), llmKey).ConfigureAwait(true)).Result;
                 LlmApiKeyBox.Clear();
             }
 
             var groqKey = GroqApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(groqKey))
             {
-                await _brain.SetSecretAsync("GROQ_API_KEY", groqKey).ConfigureAwait(true);
+                lastSecretResult = (await _brain.SetSecretAsync("GROQ_API_KEY", groqKey).ConfigureAwait(true)).Result;
                 GroqApiKeyBox.Clear();
             }
 
             var fishKey = FishApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(fishKey))
             {
-                await _brain.SetSecretAsync("FISH_AUDIO_API_KEY", fishKey).ConfigureAwait(true);
+                lastSecretResult = (await _brain.SetSecretAsync("FISH_AUDIO_API_KEY", fishKey).ConfigureAwait(true)).Result;
                 FishApiKeyBox.Clear();
             }
 
             var elevenKey = ElevenApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(elevenKey))
             {
-                await _brain.SetSecretAsync("ELEVENLABS_API_KEY", elevenKey).ConfigureAwait(true);
+                lastSecretResult = (await _brain.SetSecretAsync("ELEVENLABS_API_KEY", elevenKey).ConfigureAwait(true)).Result;
                 ElevenApiKeyBox.Clear();
             }
 
             var geminiKey = GeminiApiKeyBox.Password.Trim();
             if (!string.IsNullOrEmpty(geminiKey))
             {
-                await _brain.SetSecretAsync("GEMINI_API_KEY", geminiKey).ConfigureAwait(true);
+                lastSecretResult = (await _brain.SetSecretAsync("GEMINI_API_KEY", geminiKey).ConfigureAwait(true)).Result;
                 GeminiApiKeyBox.Clear();
+            }
+
+            if (lastSecretResult.HasValue)
+            {
+                ApplySecretBadgesFromConfig(lastSecretResult.Value);
             }
 
             _sidecar.ThemeBackdrop = ReadComboValue(BackdropCombo, _sidecar.ThemeBackdrop);

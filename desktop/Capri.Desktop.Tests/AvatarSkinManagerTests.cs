@@ -80,6 +80,17 @@ public sealed class AvatarSkinManagerTests
             AvatarSkinManager.ImportSkinZip(goodZip, tmp);
             Assert.False(File.Exists(staleFile));
             Assert.True(File.Exists(Path.Combine(skinDir, "idle.png")));
+
+            // Single nested subfolder inside ZIP (Windows "Compress to ZIP") is unwrapped cleanly
+            var nestedZip = Path.Combine(tmp, "Nested Pack.zip");
+            using (var z = ZipFile.Open(nestedZip, ZipArchiveMode.Create))
+            {
+                using (var s = z.CreateEntry("nested_pack/idle.png").Open()) s.Write(MinimalPng);
+                using (var w = new StreamWriter(z.CreateEntry("nested_pack/manifest.json").Open())) w.Write("""{"name":"Nested"}""");
+            }
+            var nestedId = AvatarSkinManager.ImportSkinZip(nestedZip, tmp);
+            Assert.Equal("nested-pack", nestedId);
+            Assert.True(File.Exists(Path.Combine(AvatarSkinManager.GetSkinsRoot(tmp), "nested-pack", "idle.png")));
         }
         finally
         {

@@ -291,13 +291,23 @@ def test_brain_sessions_config_secrets_and_diagnostics(isolated_brain_server):
         sec_resp = _assert_valid_frame(
             cl.call("secrets.set", {"key": "DEEPSEEK_API_KEY", "value": "sk-dummy-brain-ipc-secret"})
         )
-        assert sec_resp["result"] == {"key": "DEEPSEEK_API_KEY", "configured": True}
+        assert sec_resp["result"]["key"] == "DEEPSEEK_API_KEY"
+        assert sec_resp["result"]["configured"] is True
+        assert sec_resp["result"]["secrets_configured"]["llm_providers"]["deepseek"] is True
         assert "sk-dummy-brain-ipc-secret" not in json.dumps(sec_resp)
         assert "sk-dummy-brain-ipc-secret" not in (cfg_dir / "config.yaml").read_text(encoding="utf-8")
         assert "sk-dummy-brain-ipc-secret" in (cfg_dir / ".env").read_text(encoding="utf-8")
 
         got_after = _assert_valid_frame(cl.call("config.get"))
         assert "sk-dummy-brain-ipc-secret" not in json.dumps(got_after)
+
+        # Deleting a secret via empty value removes it from .env and clears configured flags
+        clr_resp = _assert_valid_frame(
+            cl.call("secrets.set", {"key": "DEEPSEEK_API_KEY", "value": ""})
+        )
+        assert clr_resp["result"]["configured"] is False
+        assert clr_resp["result"]["secrets_configured"]["llm_providers"]["deepseek"] is False
+        assert "sk-dummy-brain-ipc-secret" not in (cfg_dir / ".env").read_text(encoding="utf-8")
 
         # diagnostics & headless command
         cmd_res = _assert_valid_frame(cl.call("command.run", {"command": "/policy safe"}))

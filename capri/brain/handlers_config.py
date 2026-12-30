@@ -77,6 +77,41 @@ def _redact_mcp_env_for_ipc(cfg_dump: dict[str, Any]) -> dict[str, Any]:
 
 
 class ConfigHandlersMixin:
+    def _build_secrets_configured(self) -> dict[str, Any]:
+        provider_env_map = {
+            "deepseek": "DEEPSEEK_API_KEY",
+            "groq": "GROQ_API_KEY",
+            "sambanova": "SAMBANOVA_API_KEY",
+            "gemini": "GEMINI_API_KEY",
+            "openrouter": "OPENROUTER_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "ollama": "OLLAMA_API_KEY",
+            "lmstudio": "LMSTUDIO_API_KEY",
+            "local": "OLLAMA_API_KEY",
+            "custom": "CAPRI_API_KEY",
+        }
+        llm_providers = {
+            prov: bool((os.environ.get(env_k, "") or "").strip())
+            for prov, env_k in provider_env_map.items()
+        }
+        active_prov = (getattr(self.config.llm, "provider", "") or "").strip().lower()
+        if (getattr(self.config.llm, "api_key", "") or "").strip() and active_prov in llm_providers:
+            llm_providers[active_prov] = True
+        return {
+            "llm": bool((getattr(self.config.llm, "api_key", "") or "").strip()),
+            "llm_providers": llm_providers,
+            "groq": bool((getattr(self.config.voice, "groq_api_key", "") or os.environ.get("GROQ_API_KEY", "")).strip()),
+            "fish": bool((getattr(self.config.voice, "fish_audio_api_key", "") or os.environ.get("FISH_AUDIO_API_KEY", "")).strip()),
+            "elevenlabs": bool((getattr(self.config.voice, "elevenlabs_api_key", "") or os.environ.get("ELEVENLABS_API_KEY", "")).strip()),
+            "gemini": bool(
+                (
+                    getattr(self.config.vision, "gemini_api_key", "")
+                    or getattr(self.config.voice, "gemini_api_key", "")
+                    or os.environ.get("GEMINI_API_KEY", "")
+                ).strip()
+            ),
+        }
+
     async def _handle_config_rpc(
         self,
         client_id: str,
@@ -110,15 +145,7 @@ class ConfigHandlersMixin:
                         "continuous_voice_active": bool(
                             self._wake_listener is not None and getattr(self._wake_listener, "running", False)
                         ),
-                        "secrets_configured": {
-                            "llm": bool((getattr(self.config.llm, "api_key", "") or "").strip()),
-                            "groq": bool((getattr(self.config.voice, "groq_api_key", "") or os.environ.get("GROQ_API_KEY", "")).strip()),
-                            "fish": bool((getattr(self.config.voice, "fish_audio_api_key", "") or "").strip()),
-                            "elevenlabs": bool((getattr(self.config.voice, "elevenlabs_api_key", "") or "").strip()),
-                            "gemini": bool(
-                                (getattr(self.config.vision, "gemini_api_key", "") or getattr(self.config.voice, "gemini_api_key", "")).strip()
-                            ),
-                        },
+                        "secrets_configured": self._build_secrets_configured(),
                     },
                 )
             )
@@ -244,7 +271,16 @@ class ConfigHandlersMixin:
             reloaded = load_config(self._config_file_path())
             self.config = reloaded
             self.agent.reload_config(reloaded)
-            send_fn(make_response(request_id, {"key": key, "configured": bool(value)}))
+            send_fn(
+                make_response(
+                    request_id,
+                    {
+                        "key": key,
+                        "configured": bool(value),
+                        "secrets_configured": self._build_secrets_configured(),
+                    },
+                )
+            )
             return True
 
         if method == "command.run":

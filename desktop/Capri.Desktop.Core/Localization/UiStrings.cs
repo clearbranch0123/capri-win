@@ -491,6 +491,10 @@ public static class UiStrings
         ["Settings.ProviderApiKey"] = (
             "API-ключ провайдера (хранится в .env, оставь пустым чтобы не менять)",
             "Provider API Key (stored in .env, leave blank to keep current)"),
+        ["Settings.KeyClearBtn"] = ("Удалить", "Clear"),
+        ["Settings.KeyClearTip"] = ("Удалить сохранённый ключ из .env", "Delete saved API key from .env"),
+        ["Settings.KeyCleared"] = ("API-ключ удалён.", "API key removed."),
+        ["Settings.KeyClearErr"] = ("Не удалось удалить ключ: {0}", "Failed to delete API key: {0}"),
         ["Settings.TtsEnabled"] = ("Озвучка (TTS)", "Voice (TTS)"),
         ["Settings.TtsEngine"] = ("Движок TTS", "TTS Engine"),
         ["Settings.SttMode"] = ("Режим STT (микрофон)", "STT Mode (Microphone)"),

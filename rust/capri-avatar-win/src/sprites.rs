@@ -271,7 +271,22 @@ impl SpriteStore {
 
         if let Some(entry) = manifest_entry {
             if let Some(fname) = entry.file.as_deref() {
-                if let Some(path) = self.resolve_sprite_path(fname, entry.base_dir.as_deref()) {
+                // If the manifest entry came from a user skin pack, only apply it when the referenced
+                // file actually exists in user_dir; otherwise fall through cleanly to bundled defaults
+                // so leftover template entries in manifest.json never corrupt bundled sprite slicing.
+                let resolved_path = if entry_is_user {
+                    let mut comps = Path::new(fname).components();
+                    match (comps.next(), comps.next()) {
+                        (Some(std::path::Component::Normal(_)), None) => {
+                            let cand = self.user_dir.join(fname);
+                            if cand.is_file() { Some(cand) } else { None }
+                        }
+                        _ => None,
+                    }
+                } else {
+                    self.resolve_sprite_path(fname, entry.base_dir.as_deref())
+                };
+                if let Some(path) = resolved_path {
                     if let Some(fps) = entry.fps {
                         if fps > 0.1 {
                             let div = (60.0 / fps).round().max(1.0) as u64;
@@ -390,14 +405,18 @@ fn slice_fixed_sheet(path: &Path, count: u32, cell_w: u32, target_w: u32, target
     let Some(sheet) = decode_png_pixmap(path) else {
         return Vec::new();
     };
-    let count = count.max(1);
-    let cw = if cell_w > 0 && cell_w * count <= sheet.width() {
-        cell_w
+    let req_count = count.max(1);
+    let (actual_count, cw) = if cell_w > 0 && cell_w * req_count <= sheet.width() {
+        (req_count, cell_w)
+    } else if cell_w > 0 && sheet.width() < cell_w * req_count {
+        // Gracefully handle static 1-frame PNGs (e.g. 240x384) even if manifest.json kept a higher frame count
+        let fit = (sheet.width() / cell_w).max(1);
+        (fit, (sheet.width() / fit).max(1))
     } else {
-        (sheet.width() / count).max(1)
+        (req_count, (sheet.width() / req_count).max(1))
     };
-    let mut out = Vec::with_capacity(count as usize);
-    for i in 0..count {
+    let mut out = Vec::with_capacity(actual_count as usize);
+    for i in 0..actual_count {
         if let Some(frame) = crop_and_scale(&sheet, i * cw, cw, target_w, target_h) {
             out.push(frame);
         }

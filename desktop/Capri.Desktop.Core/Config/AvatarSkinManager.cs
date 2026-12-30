@@ -238,9 +238,11 @@ public static class AvatarSkinManager
             w.WriteLine("Capri-Win 2D Avatar Skin Template");
             w.WriteLine("==================================");
             w.WriteLine("Each sprite sheet is a horizontal RGBA PNG strip where each frame is 240x384 px.");
-            w.WriteLine("Required: at least idle.png (or perch.png). Missing sheets automatically fall back to default Capri.");
+            w.WriteLine("Static 1-frame skin: drop a single 240x384 PNG as idle.png with \"frames\": 1 (or even without editing manifest.json).");
+            w.WriteLine("Required: at least idle.png (or perch.png). Missing sheets (even if left in manifest.json) automatically fall back to default Capri.");
             w.WriteLine("Supported files: idle.png, blink.png, blink_glitch.png, perch.png, perch_music.png, drag.png, sleep.png, wake.png, glitch.png, manifest.json.");
-            w.WriteLine("Zip your files and import via Cyberdeck -> Settings -> Interface & Host -> Import Skin (.zip).");
+            w.WriteLine("Zip your files (or right-click your folder -> Compress to ZIP; a single subfolder inside the ZIP is supported automatically)");
+            w.WriteLine("and import via Cyberdeck -> Settings -> Interface & Host -> Import Skin (.zip).");
         }
     }
 }
