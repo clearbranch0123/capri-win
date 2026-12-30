@@ -193,23 +193,50 @@ impl SpriteStore {
     fn load_manifest(&self) -> HashMap<String, PoseManifestEntry> {
         let mut out = HashMap::new();
         for base in [&self.bundled_dir, &self.user_dir] {
-            let path = base.join("poses.json");
-            let Ok(raw) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(parsed) = serde_json::from_str::<HashMap<String, PoseManifestEntry>>(&raw)
-            else {
-                continue;
-            };
-            for (k, mut entry) in parsed {
-                entry.base_dir = Some(base.clone());
-                out.insert(k.trim().to_ascii_lowercase(), entry);
+            // Support both flat `poses.json` and skin-template `manifest.json` (`{ "poses": { ... } }`)
+            for (fname, nested) in [("poses.json", false), ("manifest.json", true)] {
+                let path = base.join(fname);
+                let Ok(raw) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                if nested {
+                    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                        continue;
+                    };
+                    let Some(poses_val) = val.get("poses") else {
+                        continue;
+                    };
+                    let Ok(parsed) =
+                        serde_json::from_value::<HashMap<String, PoseManifestEntry>>(poses_val.clone())
+                    else {
+                        continue;
+                    };
+                    for (k, mut entry) in parsed {
+                        entry.base_dir = Some(base.clone());
+                        out.insert(k.trim().to_ascii_lowercase(), entry);
+                    }
+                } else {
+                    let Ok(parsed) = serde_json::from_str::<HashMap<String, PoseManifestEntry>>(&raw)
+                    else {
+                        continue;
+                    };
+                    for (k, mut entry) in parsed {
+                        entry.base_dir = Some(base.clone());
+                        out.insert(k.trim().to_ascii_lowercase(), entry);
+                    }
+                }
             }
         }
         out
     }
 
     fn resolve_sprite_path(&self, filename: &str, base_dir: Option<&Path>) -> Option<PathBuf> {
+        // Strictly allow single-component relative filenames (blocks `..\`, absolute, and UNC escapes)
+        let mut comps = Path::new(filename).components();
+        match (comps.next(), comps.next()) {
+            (Some(std::path::Component::Normal(_)), None) => {}
+            _ => return None,
+        }
         if let Some(base) = base_dir {
             let cand = base.join(filename);
             if cand.is_file() {

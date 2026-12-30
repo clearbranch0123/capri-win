@@ -52,6 +52,34 @@ public sealed class AvatarSkinManagerTests
             using var tz = ZipFile.OpenRead(tplZip);
             Assert.NotNull(tz.GetEntry("manifest.json"));
             Assert.NotNull(tz.GetEntry("README.txt"));
+
+            // Non-ASCII (Cyrillic) skin names produce distinct deterministic custom-<hash> IDs
+            var cyrZip1 = Path.Combine(tmp, "КаприНеон.zip");
+            var cyrZip2 = Path.Combine(tmp, "КаприКибер.zip");
+            using (var z = ZipFile.Open(cyrZip1, ZipArchiveMode.Create))
+            {
+                using var s = z.CreateEntry("idle.png").Open();
+                s.Write(MinimalPng);
+            }
+            using (var z = ZipFile.Open(cyrZip2, ZipArchiveMode.Create))
+            {
+                using var s = z.CreateEntry("idle.png").Open();
+                s.Write(MinimalPng);
+            }
+            var cyrId1 = AvatarSkinManager.ImportSkinZip(cyrZip1, tmp);
+            var cyrId2 = AvatarSkinManager.ImportSkinZip(cyrZip2, tmp);
+            Assert.StartsWith("custom-", cyrId1);
+            Assert.StartsWith("custom-", cyrId2);
+            Assert.NotEqual(cyrId1, cyrId2);
+
+            // Re-importing same skin clears stale sprite files from previous version
+            var skinDir = Path.Combine(AvatarSkinManager.GetSkinsRoot(tmp), "neon-cyber");
+            var staleFile = Path.Combine(skinDir, "blink.png");
+            File.WriteAllBytes(staleFile, MinimalPng);
+            Assert.True(File.Exists(staleFile));
+            AvatarSkinManager.ImportSkinZip(goodZip, tmp);
+            Assert.False(File.Exists(staleFile));
+            Assert.True(File.Exists(Path.Combine(skinDir, "idle.png")));
         }
         finally
         {

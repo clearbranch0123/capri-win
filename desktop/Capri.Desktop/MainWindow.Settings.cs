@@ -152,6 +152,10 @@ public partial class MainWindow
                 _applyingSettingsUi = false;
             }
             SettingsStatusText.Text = UiStrings.F("Settings.SkinImported", imported);
+            if (string.Equals(imported, _settingsSnap.AvatarSkin, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _avatar.SendControlAsync("reload_sprites");
+            }
         }
         catch (Exception ex)
         {
@@ -386,10 +390,15 @@ public partial class MainWindow
             {
                 _voskModelReady = vmrP.GetBoolean();
             }
-            if (cfgResp.Result.TryGetProperty("piper_ready", out var pmrP)
-                && (pmrP.ValueKind == JsonValueKind.True || pmrP.ValueKind == JsonValueKind.False))
+            if (cfgResp.Result.TryGetProperty("piper_ru_ready", out var pruP)
+                && (pruP.ValueKind == JsonValueKind.True || pruP.ValueKind == JsonValueKind.False))
             {
-                _piperModelReady = pmrP.GetBoolean();
+                _piperRuReady = pruP.GetBoolean();
+            }
+            if (cfgResp.Result.TryGetProperty("piper_en_ready", out var penP)
+                && (penP.ValueKind == JsonValueKind.True || penP.ValueKind == JsonValueKind.False))
+            {
+                _piperEnReady = penP.GetBoolean();
             }
             if (cfgResp.Result.TryGetProperty("continuous_voice_active", out var cvaP)
                 && (cvaP.ValueKind == JsonValueKind.True || cvaP.ValueKind == JsonValueKind.False))

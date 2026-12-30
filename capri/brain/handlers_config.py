@@ -61,6 +61,21 @@ def _deep_merge_dict(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, A
     return out
 
 
+def _redact_mcp_env_for_ipc(cfg_dump: dict[str, Any]) -> dict[str, Any]:
+    """Mask non-placeholder literal values in `mcp.servers[*].env` before sending config over IPC."""
+    out = copy.deepcopy(cfg_dump)
+    mcp = out.get("mcp")
+    if isinstance(mcp, dict) and isinstance(mcp.get("servers"), list):
+        for srv in mcp["servers"]:
+            if isinstance(srv, dict) and isinstance(srv.get("env"), dict):
+                redacted_env: dict[str, str] = {}
+                for k, v in srv["env"].items():
+                    sv = str(v or "")
+                    redacted_env[str(k)] = sv if (sv.startswith("${") and sv.endswith("}")) else "***"
+                srv["env"] = redacted_env
+    return out
+
+
 class ConfigHandlersMixin:
     async def _handle_config_rpc(
         self,
@@ -87,7 +102,7 @@ class ConfigHandlersMixin:
                 make_response(
                     request_id,
                     {
-                        "config": scrub_config_secrets(self.config.model_dump()),
+                        "config": _redact_mcp_env_for_ipc(scrub_config_secrets(self.config.model_dump())),
                         "providers": list(PROVIDER_DEFAULTS.keys()),
                         "vosk_model_ready": bool(wake_mod.is_vosk_model_ready(model_dir)),
                         **piper_st,
@@ -127,7 +142,24 @@ class ConfigHandlersMixin:
 
             prev_provider = (self.config.llm.provider or "").strip().lower()
             cur_dump = scrub_config_secrets(self.config.model_dump())
-            merged = scrub_config_secrets(_deep_merge_dict(cur_dump, patch))
+            # Preserve existing MCP server `env` and `timeout` when UI edits servers without those fields
+            patch_copy = copy.deepcopy(patch)
+            if isinstance(patch_copy.get("mcp"), dict) and isinstance(patch_copy["mcp"].get("servers"), list):
+                existing_by_name = {
+                    (getattr(s, "name", "") or "").strip().lower(): s.model_dump()
+                    for s in (getattr(self.config.mcp, "servers", None) or [])
+                }
+                for srv in patch_copy["mcp"]["servers"]:
+                    if not isinstance(srv, dict):
+                        continue
+                    key = str(srv.get("name") or "").strip().lower()
+                    prev_srv = existing_by_name.get(key)
+                    if prev_srv:
+                        if "env" not in srv and "env" in prev_srv:
+                            srv["env"] = copy.deepcopy(prev_srv["env"])
+                        if "timeout" not in srv and "timeout" in prev_srv:
+                            srv["timeout"] = prev_srv["timeout"]
+            merged = scrub_config_secrets(_deep_merge_dict(cur_dump, patch_copy))
             try:
                 new_cfg = AppConfig(**merged)
             except Exception as exc:
@@ -180,18 +212,20 @@ class ConfigHandlersMixin:
                 mcp_mgr = getattr(self.agent, "mcp_manager", None)
                 if mcp_mgr is not None:
                     try:
-                        await mcp_mgr.connect_from_config(reloaded.mcp)
+                        await asyncio.wait_for(mcp_mgr.connect_from_config(reloaded.mcp), timeout=10.0)
                         for sname in getattr(mcp_mgr, "clients", {}):
                             mcp_status_after[sname] = "connected"
                         for sname, serr in getattr(mcp_mgr, "errors", {}).items():
                             mcp_status_after[sname] = f"error: {serr}"
+                    except asyncio.TimeoutError:
+                        logger.warning("MCP reload timed out after 10s (continuing in background)")
                     except Exception as exc:
                         logger.warning("MCP reload failed: %s", exc)
             if not getattr(reloaded.voice, "wake_word_enabled", True) and (
                 self._wake_listener is not None or self._wake_starting
             ):
                 await self._stop_wake_listener(broadcast_idle=True)
-            send_fn(make_response(request_id, {"config": scrub_config_secrets(self.config.model_dump()), "mcp_status": mcp_status_after}))
+            send_fn(make_response(request_id, {"config": _redact_mcp_env_for_ipc(scrub_config_secrets(self.config.model_dump())), "mcp_status": mcp_status_after}))
             return True
 
         if method == "secrets.set":

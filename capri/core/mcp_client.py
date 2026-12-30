@@ -550,6 +550,7 @@ class MCPManager:
         self.clients: dict[str, MCPStdioClient] = {}
         self.errors: dict[str, str] = {}
         self._state_lock = threading.Lock()
+        self._connect_lock = threading.Lock()
         self._connecting_client: Optional[MCPStdioClient] = None
 
     def cancel_inflight_connect(self) -> None:
@@ -567,9 +568,19 @@ class MCPManager:
         mcp_config,
         cancel_event: Optional[threading.Event] = None,
     ) -> dict[str, str]:
-        """Connect all enabled servers from `MCPConfig` and register their tools (loop-independent & cancellable)."""
+        """Connect all enabled servers from `MCPConfig` and register their tools (serialized & cancellable)."""
+        self.cancel_inflight_connect()
+        with self._connect_lock:
+            return self._connect_from_config_locked(mcp_config, cancel_event)
+
+    def _connect_from_config_locked(
+        self,
+        mcp_config,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> dict[str, str]:
         self.shutdown_sync()
-        self.errors.clear()
+        with self._state_lock:
+            self.errors.clear()
         summary: dict[str, str] = {}
 
         if not mcp_config or not getattr(mcp_config, "enabled", False):

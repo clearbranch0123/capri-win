@@ -1257,18 +1257,22 @@ class VoiceSynthesizer:
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             tmp_path = tmp.name
+        returned = False
         try:
             ok = await asyncio.to_thread(synthesize_piper_wav, text, Path(tmp_path))
-            if ok and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 44:
+            if not self._is_stopped and ok and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 44:
+                returned = True
                 return tmp_path
+            return None
         except Exception as ex:
             print(f"[Piper TTS Error]: {ex}")
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-        return None
+            return None
+        finally:
+            if not returned and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
     async def _synthesize_chunk_file(self, clean_text: str) -> Optional[str]:
         """Synthesize a single cleaned sentence with automatic fallback chain."""
@@ -1291,10 +1295,10 @@ class VoiceSynthesizer:
         else:
             path = await self._synthesize_edge_file(clean_text)
 
-        if path is None and not self._is_stopped and engine not in ("silero", "baya", "edge"):
+        if path is None and not self._is_stopped and engine not in ("silero", "baya", "edge", "piper"):
             if self._silero_client.venv_python.exists():
                 path = await self._synthesize_silero_file(clean_text)
-        if path is None and not self._is_stopped and engine != "edge":
+        if path is None and not self._is_stopped and engine not in ("edge", "piper"):
             path = await self._synthesize_edge_file(clean_text)
         return path
 
@@ -1395,6 +1399,8 @@ class VoiceSynthesizer:
                 await self._speak_elevenlabs(clean_text)
             elif engine in ("gemini", "google"):
                 await self._speak_gemini(clean_text)
+            elif engine == "piper":
+                await self._speak_piper(clean_text)
             elif engine in ("silero", "baya"):
                 await self._speak_silero(clean_text)
             elif engine in ("xtts", "clone"):
@@ -1405,6 +1411,14 @@ class VoiceSynthesizer:
             self.stop_sync()
         finally:
             self._active_task = None
+
+    async def _speak_piper(self, text: str):
+        """100% офлайн-синтез через локальный Piper TTS (без облачного fallback)."""
+        if self._is_stopped:
+            return
+        tmp_path = await self._synthesize_piper_file(text)
+        if tmp_path and not self._is_stopped:
+            await self._play_audio_file(tmp_path, phrase=text)
 
     async def _speak_silero(self, text: str):
         """Синтез через Silero (Baya) на GPU через постоянный воркер."""

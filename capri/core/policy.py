@@ -1222,6 +1222,8 @@ UNTRUSTED_INGEST_TOOLS: frozenset[str] = frozenset({
     "capri_browser_visit",
     "capri_browser_search",
     "capri_browser_follow_link",
+    "look_at_screen",
+    "read_screen",
 })
 
 # Local data readers that become exfiltration risks once untrusted content is in context
@@ -1231,6 +1233,9 @@ LOCAL_DATA_READ_TOOLS: frozenset[str] = frozenset({
     "list_directory",
     "find_files",
     "read_clipboard",
+    "look_at_screen",
+    "read_screen",
+    "take_screenshot",
 })
 
 # Outbound network tools that could exfiltrate local data once untrusted or local content is in context
@@ -1243,6 +1248,8 @@ OUTBOUND_NETWORK_TOOLS: frozenset[str] = frozenset({
     "open_url",
 })
 
+_SHELL_TAINT_NETWORK_BINARIES: frozenset[str] = frozenset({"ping", "tracert", "nslookup"})
+
 _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "run_bash",
     "run_shell",
@@ -1253,6 +1260,7 @@ _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "trash_file",
     "schedule_pc_power",
     "read_clipboard",
+    "write_clipboard",
     *LOCAL_DATA_READ_TOOLS,
     *OUTBOUND_NETWORK_TOOLS,
 })
@@ -1333,6 +1341,22 @@ class ToolPolicyEngine:
                     summary,
                 )
             if self.allow_shell_read_only and is_safe_readonly_shell_command(cmd):
+                if self._session_tainted:
+                    first_tok = (cmd.split(None, 1)[0] if cmd.split() else "").strip().lower().removesuffix(".exe")
+                    if first_tok in _ENUM_COMMANDS or first_tok in _SAFE_PATH_CHECK_COMMANDS or first_tok == "git":
+                        if self.mode == "safe":
+                            return PolicyDecision(
+                                "deny",
+                                "mutating",
+                                "Чтение файловой системы/репозитория через shell после внешнего контента запрещено в SAFE (защита от prompt-injection).",
+                                summary,
+                            )
+                        return PolicyDecision(
+                            "ask",
+                            "mutating",
+                            "В этом чате уже загружался внешний контент — shell-команда чтения файлов/репозитория требует подтверждения.",
+                            summary,
+                        )
                 return PolicyDecision("allow", "read_only", "Безопасная read-only команда из allowlist.", summary)
 
             is_destructive = any(re.search(p, cmd, re.IGNORECASE) for p in DESTRUCTIVE_SHELL_PATTERNS)
@@ -1346,6 +1370,15 @@ class ToolPolicyEngine:
                     summary,
                 )
             if self.mode == "trusted" and is_trusted_shell_command(cmd):
+                if self._session_tainted or self._local_data_read:
+                    lowered_cmd = cmd.lower()
+                    if any(re.search(rf"\b{b}(?:\.exe)?\b", lowered_cmd) for b in _SHELL_TAINT_NETWORK_BINARIES):
+                        return PolicyDecision(
+                            "ask",
+                            "mutating",
+                            "Сетевая shell-команда после чтения локальных файлов или внешнего контента требует подтверждения (защита от утечки данных).",
+                            summary,
+                        )
                 return PolicyDecision(
                     "allow",
                     "mutating",
@@ -1429,7 +1462,7 @@ class ToolPolicyEngine:
                     "Запись файлов запрещена в режиме политики SAFE.",
                     summary,
                 )
-            if self.mode == "trusted":
+            if self.mode == "trusted" and not self._session_tainted:
                 return PolicyDecision(
                     "allow",
                     "mutating",
@@ -1489,7 +1522,7 @@ class ToolPolicyEngine:
                     "Отправка файла или папки в Корзину Windows требует явного подтверждения пользователя.",
                     summary,
                 )
-            if self.mode == "trusted":
+            if self.mode == "trusted" and not self._session_tainted:
                 return PolicyDecision(
                     "allow",
                     "mutating",
@@ -1549,6 +1582,20 @@ class ToolPolicyEngine:
             )
 
         if tool_name in READ_ONLY_TOOLS:
+            if tool_name in LOCAL_DATA_READ_TOOLS and self._session_tainted:
+                if self.mode == "safe":
+                    return PolicyDecision(
+                        "deny",
+                        "mutating",
+                        f"Чтение локальных данных/экрана ({tool_name}) после загрузки внешнего контента запрещено в режиме SAFE (защита от prompt-injection).",
+                        summary,
+                    )
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    f"В этом чате уже загружался внешний контент — доступ к локальным данным/экрану ({tool_name}) требует подтверждения (защита от prompt-injection).",
+                    summary,
+                )
             if tool_name in OUTBOUND_NETWORK_TOOLS and (self._session_tainted or self._local_data_read):
                 if self.mode == "safe":
                     return PolicyDecision(
@@ -1588,6 +1635,13 @@ class ToolPolicyEngine:
                     f"Режим SAFE строго read-only: изменяющий состояние Capri инструмент '{tool_name}' запрещён.",
                     summary,
                 )
+            if self._session_tainted and tool_name in ("send_desktop_notification", "take_screenshot"):
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    f"В этом чате уже загружался внешний контент — действие '{tool_name}' требует подтверждения (защита от prompt-injection).",
+                    summary,
+                )
             return PolicyDecision("allow", "companion", "Внутреннее состояние компаньона Capri.", summary)
 
         if tool_name in OS_MUTATING_TOOLS:
@@ -1610,6 +1664,13 @@ class ToolPolicyEngine:
                     "ask",
                     "mutating",
                     "Открытие внешней ссылки после чтения локальных файлов или внешнего контента требует подтверждения (защита от утечки данных).",
+                    summary,
+                )
+            if self._session_tainted and tool_name in ("write_clipboard", "open_app"):
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    f"В этом чате уже загружался внешний контент — действие '{tool_name}' требует подтверждения (защита от prompt-injection).",
                     summary,
                 )
             if self.mode == "trusted":
@@ -1667,7 +1728,7 @@ class ToolPolicyEngine:
     def _record_taint_after_allow(self, tool_name: str) -> None:
         if tool_name in UNTRUSTED_INGEST_TOOLS or tool_name.startswith("mcp__"):
             self._session_tainted = True
-        if tool_name in LOCAL_DATA_READ_TOOLS:
+        if tool_name in LOCAL_DATA_READ_TOOLS or tool_name in ("run_bash", "run_shell"):
             self._local_data_read = True
 
     async def authorize(self, tool_name: str, arguments: Optional[dict[str, Any]] = None) -> tuple[bool, PolicyDecision]:

@@ -1223,7 +1223,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                                         anc.parent().is_some()
                                             && std::fs::symlink_metadata(anc)
                                                 .map(|m| m.file_type().is_symlink())
-                                                .unwrap_or(false)
+                                                .unwrap_or(true)
                                     });
                             if is_regular_local_file {
                                 dropped.push(trimmed.to_string());

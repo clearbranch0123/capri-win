@@ -113,7 +113,7 @@ public sealed class AvatarIpcClient
         if (autoAvatarPoses is not null) payload["auto_avatar_poses"] = autoAvatarPoses;
         if (autonomousLifeEnabled is not null) payload["autonomous_life_enabled"] = autonomousLifeEnabled;
         if (avatarSize is not null) payload["avatar_size"] = avatarSize;
-        if (!string.IsNullOrWhiteSpace(avatarSkin)) payload["avatar_skin"] = avatarSkin;
+        if (avatarSkin is not null) payload["avatar_skin"] = string.IsNullOrWhiteSpace(avatarSkin) ? "default" : avatarSkin.Trim();
         return SendRawObjectAsync(payload, ct: ct);
     }
 

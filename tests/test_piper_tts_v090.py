@@ -59,3 +59,20 @@ def test_piper_voice_resolution_and_synthesis_mock(tmp_path: Path):
 
     with patch("capri.voice.piper_tts.subprocess.run", side_effect=_fake_run):
         assert piper_tts.synthesize_piper_wav("Привет", out_wav, models_root=models_root) is True
+
+
+def test_voice_synthesizer_speak_routes_piper_without_cloud_fallback():
+    import asyncio
+    from unittest.mock import AsyncMock
+    from capri.core.config import VoiceConfig
+    from capri.voice.tts import VoiceSynthesizer
+
+    cfg = VoiceConfig(tts_enabled=True, tts_engine="piper")
+    synth = VoiceSynthesizer(cfg)
+    synth._speak_piper = AsyncMock(return_value=None)
+    synth._speak_edge = AsyncMock(return_value=None)
+
+    asyncio.run(synth.speak("Привет мир"))
+
+    synth._speak_piper.assert_awaited_once()
+    synth._speak_edge.assert_not_awaited()

@@ -172,29 +172,47 @@ def _download_file_verified(
 
 
 def safe_extract_piper_zip(zip_path: Path, dest_dir: Path) -> bool:
-    """Safely extract `piper/` contents from `piper_windows_amd64.zip` into `dest_dir`."""
+    """Safely extract `piper/` contents from `piper_windows_amd64.zip` via staging dir (blocks traversal, symlinks & zip-bombs)."""
     dest_root = dest_dir.resolve()
     dest_root.mkdir(parents=True, exist_ok=True)
-    total_bytes = 0
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for info in zf.infolist():
-            if info.is_dir():
+    total_read = 0
+    with tempfile.TemporaryDirectory(dir=str(dest_root.parent)) as stage_tmp:
+        stage_root = Path(stage_tmp).resolve()
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                # Reject POSIX symlinks stored in ZIP external attributes
+                if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                    raise ValueError(f"Symlink entry forbidden in zip: {info.filename}")
+                raw_name = info.filename.replace("\\", "/").lstrip("/")
+                if ".." in Path(raw_name).parts:
+                    raise ValueError(f"Unsafe zip entry path: {info.filename}")
+                rel = raw_name[6:] if raw_name.startswith("piper/") else raw_name
+                if not rel or ".." in Path(rel).parts:
+                    continue
+                target = (stage_root / rel).resolve()
+                target.relative_to(stage_root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info, "r") as src, open(target, "wb") as dst:
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        total_read += len(chunk)
+                        if total_read > _MAX_DOWNLOAD_BYTES:
+                            raise ValueError("archive_too_large")
+                        dst.write(chunk)
+        if not (stage_root / "piper.exe").is_file():
+            return False
+        # Promote staged files atomically after complete extraction
+        for item in stage_root.rglob("*"):
+            if item.is_dir():
                 continue
-            raw_name = info.filename.replace("\\", "/").lstrip("/")
-            if ".." in Path(raw_name).parts:
-                raise ValueError(f"Unsafe zip entry path: {info.filename}")
-            # Strip leading `piper/` prefix from the official release archive
-            rel = raw_name[6:] if raw_name.startswith("piper/") else raw_name
-            if not rel or ".." in Path(rel).parts:
-                continue
-            total_bytes += info.file_size
-            if total_bytes > _MAX_DOWNLOAD_BYTES:
-                raise ValueError("archive_too_large")
-            target = (dest_root / rel).resolve()
-            target.relative_to(dest_root)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(info, "r") as src, open(target, "wb") as dst:
-                shutil.copyfileobj(src, dst)
+            rel_p = item.relative_to(stage_root)
+            out_p = dest_root / rel_p
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(item), str(out_p))
     return (dest_root / "piper.exe").is_file()
 
 

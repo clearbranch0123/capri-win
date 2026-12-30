@@ -221,6 +221,7 @@ public static class UiStrings
         ["Hub.McpStatusConnected"] = ("подключён", "connected"),
         ["Hub.McpStatusDisabled"] = ("выключен", "disabled"),
         ["Hub.McpStatusIdle"] = ("ожидание", "idle"),
+        ["Hub.UpdateAvailableCached"] = ("Доступна версия {0} — нажмите «Проверить» для установки.", "Update available: {0} — click Check to install."),
         ["Tasks.Title"] = ("ЗАДАЧИ И НАПОМИНАНИЯ", "TASKS & REMINDERS"),
         ["Tasks.Subtitle"] = (
             "Список дел и постоянные напоминания Капри — всё на одном экране.",

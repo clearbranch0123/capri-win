@@ -567,11 +567,12 @@ class VoiceHandlersMixin:
                 cancel_event=cancel_ev,
             )
             if ok:
+                piper_st = piper_mod.get_piper_status(models_root)
                 ready_payload = {
                     "state": "idle",
                     "source": "model_download",
                     "model_id": model_id,
-                    "piper_ready": True,
+                    **piper_st,
                 }
                 send_fn(make_event(request_id, "voice.state", ready_payload))
                 self.broadcast_event("voice.state", ready_payload, exclude_client_id=client_id)
@@ -608,6 +609,14 @@ class VoiceHandlersMixin:
             send_fn(make_error(request_id, "model_download_failed", "Piper download cancelled", retryable=True))
         except Exception as exc:
             logger.exception("Piper voice download failed (%s): %s", request_id, exc)
+            err_payload = {
+                "state": "error",
+                "source": "model_download",
+                "model_id": model_id,
+                "message": str(exc),
+            }
+            send_fn(make_event(request_id, "voice.state", err_payload))
+            self.broadcast_event("voice.state", err_payload, exclude_client_id=client_id)
             send_fn(make_error(request_id, "model_download_failed", str(exc), retryable=True))
         finally:
             if self._active_model_download is not None and self._active_model_download[1] is cancel_ev:

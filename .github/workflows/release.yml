@@ -107,7 +107,12 @@ jobs:
               Write-Error "Failed to fetch tag '$tag' from origin."
               exit 1
             }
-            $tagCommit = (git rev-parse "${tag}^{commit}").Trim()
+            $tagCommit = (git rev-parse --verify "refs/tags/${tag}^{commit}")
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tagCommit)) {
+              Write-Error "Failed to resolve tag '$tag' to a commit SHA."
+              exit 1
+            }
+            $tagCommit = $tagCommit.Trim()
             if ($tagCommit -ne $env:GITHUB_SHA) {
               Write-Error "Tag '$tag' points to commit '$tagCommit', which does not match workflow SHA '$($env:GITHUB_SHA)'."
               exit 1

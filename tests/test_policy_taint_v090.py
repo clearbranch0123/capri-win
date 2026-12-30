@@ -54,3 +54,25 @@ def test_read_clipboard_always_requires_confirmation_even_in_trusted():
     assert ToolPolicyEngine(mode="safe").evaluate("read_clipboard").action == "deny"
     assert ToolPolicyEngine(mode="ask").evaluate("read_clipboard").action == "ask"
     assert ToolPolicyEngine(mode="trusted").evaluate("read_clipboard").action == "ask"
+
+
+def test_taint_gates_shell_screen_and_sink_tools_in_trusted():
+    eng = ToolPolicyEngine(mode="trusted")
+    eng.set_active_session("sess-shell")
+
+    # Before taint: safe read-only shell commands are allowed in trusted mode
+    assert eng.evaluate("run_bash", {"command": "git status"}).action == "allow"
+
+    # Untrusted screen ingest taints the session
+    ok, _ = asyncio.run(eng.authorize("read_screen", {}))
+    assert ok is True
+
+    # Once tainted, even read-only shell enum, network recon, writes, and clipboard writes require confirmation
+    assert eng.evaluate("run_bash", {"command": "dir"}).action == "ask"
+    assert eng.evaluate("run_bash", {"command": "git status"}).action == "ask"
+    assert eng.evaluate("run_bash", {"command": "nslookup evil.example"}).action == "ask"
+    assert eng.evaluate("write_file", {"path": r"C:\temp\out.txt", "content": "hi"}).action == "ask"
+    assert eng.evaluate("write_clipboard", {"text": "exfil"}).action == "ask"
+    assert eng.evaluate("take_screenshot", {}).action == "ask"
+    assert eng.evaluate("send_desktop_notification", {"title": "a", "message": "b"}).action == "ask"
+    assert eng.evaluate("open_app", {"app_name": "notepad"}).action == "ask"

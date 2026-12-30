@@ -105,14 +105,16 @@ public static class AvatarSkinManager
             throw new FileNotFoundException("Skin archive not found.", zipPath);
         }
 
-        var skinId = SanitizeSkinId(Path.GetFileNameWithoutExtension(zipPath));
+        var rawStem = Path.GetFileNameWithoutExtension(zipPath);
+        var skinId = SanitizeSkinId(rawStem);
         if (string.Equals(skinId, DefaultSkinId, StringComparison.OrdinalIgnoreCase))
         {
-            skinId = "custom-skin";
+            var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(rawStem ?? string.Empty));
+            skinId = $"custom-{Convert.ToHexString(hash)[..8].ToLowerInvariant()}";
         }
 
         var staged = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        long totalBytes = 0;
+        long totalRead = 0;
 
         using (var archive = ZipFile.OpenRead(zipPath))
         {
@@ -135,24 +137,18 @@ public static class AvatarSkinManager
                     continue; // ignore README/preview metadata files safely
                 }
 
-                totalBytes += entry.Length;
-                if (totalBytes > MaxArchiveUncompressedBytes)
-                {
-                    throw new InvalidDataException("Skin archive exceeds 64 MB uncompressed safety limit.");
-                }
-
-                using var ms = new MemoryStream((int)Math.Min(entry.Length, 16 * 1024 * 1024));
+                int initCap = (int)Math.Clamp(entry.Length, 0, 16L * 1024 * 1024);
+                using var ms = new MemoryStream(initCap);
                 using (var s = entry.Open())
                 {
                     var buf = new byte[65536];
                     int read;
-                    long entryRead = 0;
                     while ((read = s.Read(buf, 0, buf.Length)) > 0)
                     {
-                        entryRead += read;
-                        if (entryRead > MaxArchiveUncompressedBytes)
+                        totalRead += read;
+                        if (totalRead > MaxArchiveUncompressedBytes)
                         {
-                            throw new InvalidDataException("Skin archive entry exceeds safety limit.");
+                            throw new InvalidDataException("Skin archive exceeds 64 MB uncompressed safety limit.");
                         }
                         ms.Write(buf, 0, read);
                     }
@@ -188,6 +184,15 @@ public static class AvatarSkinManager
             throw new InvalidDataException("Resolved skin directory escapes skins root.");
         }
         Directory.CreateDirectory(destDir);
+        // Clear stale allowed files before writing the new skin pack so old manifests/sheets never mix
+        foreach (var oldName in AllowedSkinFiles)
+        {
+            var oldPath = Path.Combine(destDir, oldName);
+            if (File.Exists(oldPath))
+            {
+                try { File.Delete(oldPath); } catch { }
+            }
+        }
 
         foreach (var (fname, bytes) in staged)
         {
