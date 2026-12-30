@@ -2,6 +2,11 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.1 (Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins)
+- **Razor-sharp live avatar sizing (`75% / 100% / 125%`):** direct native-scale sprite decoding, scaled aura/motes/rings/focus/hitbox/glitch/bubble/physics bounds, startup retry, and automatic re-sync on avatar restart.
+- **Procedural UI SFX & Micro-HUD polish:** GC-safe unmanaged-memory hover ticks & voice chimes with a **UI sounds** toggle, smooth 165 ms delete exit animation (re-entrancy & error-safe), live Edit/Regenerate token streaming on turn 2+, and mixed-DPI multi-monitor context menu fixes.
+- **Editable Care Check-Ins (`%APPDATA%\Capri\check_ins.md`):** Markdown-editable water/eyes/stretch/late-night reminders gated by Quiet/Focus/Game Mode/screen lock/calls, `ru ↔ en` default sync, UTF-8 BOM support, warm avatar mood, and Profile Backup & Restore inclusion (`229` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = `305/305` tests).
+
 ## v0.8.0 (Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands)
 - **Unified Stitch Terminal UI:** 4-tab vertical Cyberdeck (**Tasks · Hub · Memory · Settings**; chat lives exclusively in the compact `436×336`/`500px` Micro-HUD), hover-animated message actions (`Copy/Edit/Regenerate/Rewind/Delete`), green `● SET` API-key badges, collapsible Reset Zone, and minimal non-overlapping RMB avatar menu.
 - **Redesigned 2D Avatar & Physics:** refreshed Capri 2D sprites, retired procedural visor eyes and `dance` pose, mid-air catch without teleport, smooth landing slide, calibrated floor bounds & perch offset, and stricter shelf occlusion filtering.

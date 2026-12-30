@@ -2,6 +2,22 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.8.1 (Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins)
+
+A focused polish and quality-of-life release refining the `v0.8.0` Stitch Terminal & 2D Avatar experience across Rust, WPF, and Python:
+
+### Razor-Sharp Live Avatar Sizing (`75% / 100% / 125%`) (`sprites.rs`, `renderer.rs`, `physics.rs`, `win32_overlay.rs`, `MainWindow.Settings.cs`)
+- **Native 1:1 Scale Decoding:** `SpriteStore::set_target_scale` decodes sprites directly from the `240×384` source sheets at the target scale so `75%`, `100%`, and `125%` render razor-sharp with zero double-resampling blur.
+- **Full-Stack Scaled Visuals & Physics:** Ground aura, holographic motes, audio rings, Pomodoro focus arc, glitch scanlines, microphone indicator, speech bubble clipping, catch hitbox, edge padding, window-perch repositioning, and locomotion bounds all scale proportionally. Avatar settings now retry on startup and re-sync automatically after avatar restart.
+
+### Subtle Procedural UI Sounds & Micro-HUD Polish (`UiSoundEffects.cs`, `App.xaml.cs`, `QuickAskWindow.xaml.cs`, `AvatarContextMenuWindow.xaml.cs`)
+- **Zero-Asset Procedural SFX:** Synthesizes subtle tactile hover ticks and voice listening start/stop chimes in unmanaged process-lifetime memory (`Marshal.AllocHGlobal` for GC-safe async Win32 playback), controlled by the new **UI sounds** toggle in **Settings → Interface & Host** (excluding scrollbar `RepeatButton`s).
+- **Smooth Animated Delete & Live Edit/Regenerate Streaming:** Deleting a Micro-HUD message plays a smooth 165 ms fade/slide/scale-out animation guarded against double-clicks and restoring cleanly on error; **Edit** and **Regenerate** now stream tokens live into Micro-HUD even on turn 2+ after rewind.
+- **Mixed-DPI Multi-Monitor Context Menu:** Fixed `avoidRect` and menu dimension math in `AvatarContextMenuWindow` across monitors with different DPI scales, and wired `ComboBox` `SelectionChanged` dirty tracking in Settings.
+
+### Editable Care Check-Ins & Backup Integration (`care_checkins.py`, `living_loop.py`, `backup.py`)
+- **Local `%APPDATA%\Capri\check_ins.md`:** Gentle, non-spammy wellbeing reminders (water, 20-20-20 eyes, stretch, late night) editable in plain Markdown, gated by Quiet/Focus modes, Game Mode, screen lock, and active calls, with live `ru ↔ en` default template sync (never overwriting custom user edits), UTF-8 BOM tolerance, warm avatar mood, and full inclusion in **Profile Backup & Restore** (`229` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = **305/305 passed**).
+
 ## v0.8.0 (Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands)
 
 A major visual, architectural, and reliability release uniting the entire Windows 11 experience under the **Stitch Terminal** design language while adding verified In-App Updates, Full Profile Backup & Restore, Zero-LLM Fast Commands, and a cleaner redesigned 2D Capri avatar:
