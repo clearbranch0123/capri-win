@@ -31,8 +31,8 @@
 
 ## 📦 Downloads & Integrity
 
-- **Recommended (All-in-One):** `Capri-Win-v0.9.0-sc-Setup.exe` (includes `.NET 10`, installs per-user, no admin rights required)
-- **Lightweight Installer:** `Capri-Win-v0.9.0-fd-Setup.exe` (requires `.NET 10 Desktop Runtime`)
+- **Recommended (All-in-One):** `Capri-Win-v0.9.0-sc-Setup.exe` (includes `.NET 10`, installs per-user, no admin rights required) · **[VirusTotal (0/64 clean)](https://www.virustotal.com/gui/file/8a3c0c5069265d6f1ae126eafc5a31ded4de881540078556c067af0b84ad108c)**
+- **Lightweight Installer:** `Capri-Win-v0.9.0-fd-Setup.exe` (requires `.NET 10 Desktop Runtime`) · **[VirusTotal (1/48 — DeepInstinct ML heuristic false positive; 47/48 clean)](https://www.virustotal.com/gui/file/dbb05181d94279d27ef9ace4e2fec384c15e717dec48894c90b1002a3015fc80)**
 - **Portable Archives:** `Capri-Win-v0.9.0-sc-Portable.zip` / `Capri-Win-v0.9.0-fd-Portable.zip`
 - **Checksums & Provenance:** `SHA256SUMS-v0.9.0.txt` + GitHub **Sigstore Build Provenance Attestations** (`gh attestation verify Capri-Win-v0.9.0-sc-Setup.exe -R clearbranch0123/capri-win`)
 
