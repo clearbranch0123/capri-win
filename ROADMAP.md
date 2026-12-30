@@ -11,7 +11,7 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.8.1
 - **Capri HUD UI & Docked Cyberdeck (`v0.5.2`):** vector `ChamferedBorder` HUD frames with `#8B5CF6 → #FF2A6D` neon offset edges, redesigned speech island with dynamic directional tail and `#00F5A0` status badge, frameless docked Cyberdeck with mixed-DPI multi-monitor clamping (`CyberdeckDockLayout`) and smart avatar parking, unified `Hidden` / `QuickAsk` / `DockedCyberdeck` state, compact 5-action RMB quick menu + 1-click tray open, and smooth `5 px` LMB tap/drag threshold in Rust.
 - **Native bilingual persona (`v0.5.1`):** separate compact Russian & English system prompts (~1430–1460 tokens each) with Project Capricorn voice, Bad→Good tone contrasts, strict Russian feminine grammar lock, and automatic per-turn language selection.
 - **Zero-Qt Core & Chat Controls (`v0.5.0` / `v0.5.1`):** 100% Zero-Qt Python Brain, native WPF inline Markdown rendering (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `•` bullets), full chat message management (copy / inline edit & resend / regenerate / rewind / delete turn), smart topic auto-titling, inline dark sidebar chat renaming (`session.rename`), continuous offline Wake-Word voice with verified on-demand Vosk downloader (`~44 MB`, HTTPS-only + SHA-256), and live local/cloud microphone indicator.
-- **Avatar & Cyberdeck UI:** original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), Live2D-style 2-joint limb rig, live cursor-tracking visor eyes, unified speaking mouth, pinned & animated `ApprovalDialog`, rounded keyboard focus rings, and 3-process architecture (**.NET 10 WPF**, **Zero-Qt Python Brain**, **Native Rust Win32 2D Avatar**) over owner-only Windows Named Pipes (`v1`) with full EN/RU parity.
+- **Avatar & Cyberdeck UI:** original 2D digital-construct Capri model (`capri/assets/sprites_v2/*`), native-scale 60 FPS sprite rendering, unified speaking mouth lip-sync, pinned & animated `ApprovalDialog`, rounded keyboard focus rings, and 3-process architecture (**.NET 10 WPF**, **Zero-Qt Python Brain**, **Native Rust Win32 2D Avatar**) over owner-only Windows Named Pipes (`v1`) with full EN/RU parity.
 
 ---
 
@@ -74,7 +74,7 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.8.1
 
 ## `v1.0.0` — Stable General Availability (WinGet, Optional Companion Bridge & Core Optimization)
 - **WinGet distribution:** official `winget` package manifest for one-command Windows 11 installation and upgrades alongside GitHub Releases.
-- **Optional remote companion bridge (Telegram / local LAN):** strictly opt-in bridge to message Capri from your phone while your PC is running — routed locally through the same Brain and `ToolPolicyEngine` with zero third-party relays.
+- **Optional remote companion bridge (local LAN / Telegram):** strictly opt-in bridge to message Capri from your phone while your PC is running — routed through the same local Brain and `ToolPolicyEngine`, either directly over local LAN (zero external relays) or via your own Telegram bot token through the official Telegram Bot API (no Capri-hosted relay servers).
 - **Contract stability, performance & polish:** frozen `v1` IPC, config, and backup schemas with backward-compatibility guarantees, cold-start & laptop battery/idle optimization, final security audit, and concise RU/EN User Guide.
 
 ---
