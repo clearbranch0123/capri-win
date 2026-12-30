@@ -80,10 +80,19 @@ This roadmap outlines the evolution of **Capri for Windows 11** from the `v0.9.1
 - **Visual MCP Manager (`Hub → MCP`) & API Keys Manager:** manage external MCP servers (master toggle, add/toggle/delete, live status badges, env redaction, hot-reload with rollback) and all `.env` API keys (grouped active/available list, masked `••••xxxx` tails, 1-click delete/replace, and provider Get Key links) directly in Cyberdeck.
 - **Prompt-Injection Taint Guard & Stitch Installer:** cross-boundary taint escalation in `ToolPolicyEngine` (covering web/MCP/screen reads, quoted/piped shell commands, writes & clipboard), `read_clipboard` always `ask`, `DriveType.Network` + ancestor symlink checks on Drag & Drop, Stitch Terminal Inno Setup 6 branding, and `tag == GITHUB_SHA` CI verification (`313/313` tests).
 
-## `v1.0.0` — Stable General Availability (WinGet, Optional Companion Bridge & Core Optimization)
+## `v0.9.1` — Completed (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
+- **Dark-Mode Inno Setup 6:** native Windows 11 Dark Mode (`WizardStyle=modern dynamic` via Inno Setup `6.6+`), Welcome banner flow, clean minimal `C` emblem, and removal of raw `ASSETS_NOTICE.md` / Start Menu folder steps.
+- **Decluttered Settings & Filtered Vision Picker:** removed redundant API key inputs from **Voice & Audio** and **Vision & Companion** (linked cleanly to **API Keys Manager**), added a collapsible **Advanced (Host & System)** panel in **Interface & Host**, and upgraded **Vision model** to an editable dropdown (`gemini-3.5-flash-lite`, `gemini-3-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-flash`) with filtered `↻` discovery (`?pageSize=1000`).
+- **Token Optimization & Security Hardening:** multi-turn stale tool-output compaction with balanced untrusted XML tags, Taint Guard persistence across startup/resume/compacted sessions (`skip_compacted=False`), PNG `IHDR` pixel-bomb limits in C# & Rust with corrupt-PNG fallback, verified SHA-256 pinning for Piper TTS, and auto-create GitHub Release in `release.yml` (`316/316` tests).
+
+## `v1.0.0` — Target: January 1, 2027 (Stable General Availability)
+- **Clean-profile polish (`v0.9.x → v1.0.0`):** full end-to-end first-run verification on a fresh Windows 11 profile (Setup → Onboarding Wizard → Micro-HUD → Offline Piper TTS → Skins → MCP → API Keys Manager → In-App Updater).
+- **Refreshed showcase & docs:** updated RU/EN screenshots and demo showcasing the complete `v1.0.0` Stitch Terminal UI, API Keys Manager, Offline Voice, Skins, and MCP Manager.
+- **Contract stability & final audit:** frozen `v1` IPC, config, and backup schemas with backward-compatibility guarantees, cold-start & idle optimization, and final cross-stack security audit.
+
+## Post-`1.0` Backlog
 - **WinGet distribution:** official `winget` package manifest for one-command Windows 11 installation and upgrades alongside GitHub Releases.
 - **Optional remote companion bridge (local LAN / Telegram):** strictly opt-in bridge to message Capri from your phone while your PC is running — routed through the same local Brain and `ToolPolicyEngine`, either directly over local LAN (zero external relays) or via your own Telegram bot token through the official Telegram Bot API (no Capri-hosted relay servers).
-- **Contract stability, performance & polish:** frozen `v1` IPC, config, and backup schemas with backward-compatibility guarantees, cold-start & laptop battery/idle optimization, final security audit, and concise RU/EN User Guide.
 
 ---
 
