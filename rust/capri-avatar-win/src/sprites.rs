@@ -265,7 +265,10 @@ impl SpriteStore {
         if !entry_is_user {
             let user_dropin = self.user_dir.join(format!("{slot}.png"));
             if user_dropin.is_file() {
-                return slice_auto_sheet(&user_dropin, self.target_w, self.target_h);
+                let frames = slice_auto_sheet(&user_dropin, self.target_w, self.target_h);
+                if !frames.is_empty() {
+                    return frames;
+                }
             }
         }
 
@@ -287,15 +290,18 @@ impl SpriteStore {
                     self.resolve_sprite_path(fname, entry.base_dir.as_deref())
                 };
                 if let Some(path) = resolved_path {
-                    if let Some(fps) = entry.fps {
-                        if fps > 0.1 {
-                            let div = (60.0 / fps).round().max(1.0) as u64;
-                            self.slot_tick_divs.insert(slot.to_string(), div);
-                        }
-                    }
                     let count = entry.frames.unwrap_or(1).max(1);
                     let cw = entry.cell_w.unwrap_or(240);
-                    return slice_fixed_sheet(&path, count, cw, self.target_w, self.target_h);
+                    let frames = slice_fixed_sheet(&path, count, cw, self.target_w, self.target_h);
+                    if !frames.is_empty() {
+                        if let Some(fps) = entry.fps {
+                            if fps > 0.1 {
+                                let div = (60.0 / fps).round().max(1.0) as u64;
+                                self.slot_tick_divs.insert(slot.to_string(), div);
+                            }
+                        }
+                        return frames;
+                    }
                 }
             }
         }

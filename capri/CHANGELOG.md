@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.9.1 (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
+- **Dark Inno Setup 6 & Decluttered Settings:** native Windows 11 Dark Mode installer (`WizardStyle=modern dynamic`), cleaner Welcome flow & emblem, decluttered Voice/Vision/Host Settings with collapsible **Advanced (Host)**, and curated editable **Vision model picker** (`gemini-3.5-flash-lite` + filtered `↻`).
+- **Token Optimization & Security Polish:** stale completed-turn tool-output compaction with balanced untrusted XML tags, Taint Guard persistence across startup/resume/compacted turns, PNG `IHDR` pixel-bomb limits in C# & Rust with corrupt-PNG fallback, verified SHA-256 pinning for Piper TTS, and auto-create GitHub Release in `release.yml` (`238` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = `316/316` tests).
+
 ## v0.9.0 (Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening)
 - **Offline Piper TTS & Skins Manager:** local CPU neural Piper TTS (RU/EN) with 1-click downloader, plus live Rust avatar skin switching (`%APPDATA%\Capri\skins\<id>\`) with safe `.zip` import (nested folders, 1-frame static PNGs, graceful partial-manifest fallback) and template export.
 - **Visual MCP Manager, API Keys Manager & Security Hardening:** `Hub → MCP` live server management, dedicated **API Keys Manager** with masked tails & provider Get Key links, session-scoped prompt-injection taint guard in `ToolPolicyEngine`, `read_clipboard` always `ask`, Stitch Terminal Inno Setup 6 branding, and `tag == GITHUB_SHA` CI verification (`235` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = `313/313` tests).

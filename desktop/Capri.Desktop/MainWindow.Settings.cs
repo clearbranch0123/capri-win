@@ -248,7 +248,7 @@ public partial class MainWindow
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
             using var req = new System.Net.Http.HttpRequestMessage(
                 System.Net.Http.HttpMethod.Get,
-                "https://generativelanguage.googleapis.com/v1beta/models");
+                "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
             req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
             using var resp = await http.SendAsync(req).ConfigureAwait(true);
             if (!resp.IsSuccessStatusCode)
@@ -296,19 +296,25 @@ public partial class MainWindow
                     }
                 }
             }
-            if (ids.Count > 0)
+            var sorted = ids.Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(x => x.Contains("flash-lite", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x.Contains("flash", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (sorted.Count > 0)
             {
                 var current = VisionModelBox.Text;
                 VisionModelBox.Items.Clear();
-                foreach (var id in ids.Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderByDescending(x => x.Contains("flash-lite", StringComparison.OrdinalIgnoreCase))
-                    .ThenByDescending(x => x.Contains("flash", StringComparison.OrdinalIgnoreCase))
-                    .ThenByDescending(x => x, StringComparer.OrdinalIgnoreCase))
+                foreach (var id in sorted)
                 {
                     VisionModelBox.Items.Add(id);
                 }
-                VisionModelBox.Text = !string.IsNullOrWhiteSpace(current) ? current : ids[0];
-                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshed", ids.Count);
+                VisionModelBox.Text = !string.IsNullOrWhiteSpace(current) ? current : sorted[0];
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshed", sorted.Count);
+            }
+            else
+            {
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshed", 0);
             }
         }
         catch (Exception ex)
@@ -550,7 +556,7 @@ public partial class MainWindow
                 http.DefaultRequestHeaders.Authorization = null;
                 using var gemReq = new System.Net.Http.HttpRequestMessage(
                     System.Net.Http.HttpMethod.Get,
-                    "https://generativelanguage.googleapis.com/v1beta/models");
+                    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
                 gemReq.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
                 using var gemResp = await http.SendAsync(gemReq).ConfigureAwait(true);
                 if (!gemResp.IsSuccessStatusCode)

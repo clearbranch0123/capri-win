@@ -52,9 +52,12 @@ jobs:
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           $needUpgrade = -not (Test-Path $iscc)
           if (-not $needUpgrade) {
-            $ver = (Get-Item $iscc).VersionInfo.FileVersion
-            Write-Host "Preinstalled Inno Setup version: $ver"
-            if ([version]($ver -replace '[^0-9.].*$', '') -lt [version]'6.6.0') {
+            # ISCC.exe FileVersion is internal (51.x); ProductVersion holds the Inno Setup release (6.x.y)
+            $rawVer = (Get-Item $iscc).VersionInfo.ProductVersion
+            Write-Host "Preinstalled Inno Setup ProductVersion: $rawVer"
+            $parsedVer = $null
+            $cleanVer = ("$rawVer" -replace '[^0-9.].*$', '').Trim('.')
+            if (-not [version]::TryParse($cleanVer, [ref]$parsedVer) -or $parsedVer -lt [version]'6.6.0') {
               $needUpgrade = $true
             }
           }
@@ -222,11 +225,12 @@ jobs:
           $files += $sums
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
+            $relFlag = if ($tag -match '-') { '--prerelease' } else { '--latest' }
             $notesPath = "docs\RELEASE_NOTES_$tag.md"
             if (Test-Path $notesPath) {
-              gh release create $tag @files --title "Capri for Windows 11 $tag" --notes-file $notesPath --latest
+              gh release create $tag @files --title "Capri for Windows 11 $tag" --notes-file $notesPath $relFlag
             } else {
-              gh release create $tag @files --title "Capri for Windows 11 $tag" --generate-notes --latest
+              gh release create $tag @files --title "Capri for Windows 11 $tag" --generate-notes $relFlag
             }
           } else {
             gh release upload $tag @files --clobber

@@ -2,6 +2,15 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.9.1 (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
+
+A focused polish, optimization, and hardening release built on `v0.9.0`:
+
+- **Native Dark-Mode Inno Setup 6 (`capri_v03_setup.iss`, `wizard_small.bmp`, `release.yml`):** upgraded to Inno Setup `6.6+` (`WizardStyle=modern dynamic` following Windows 11 Dark Mode), enabled the Welcome page with Capri's Stitch Terminal banner, removed the raw `ASSETS_NOTICE.md` step and Start Menu folder page, and replaced the small corner banner with a clean minimal `C` monogram emblem.
+- **Decluttered Settings & Filtered Vision Model Picker (`MainWindow.xaml`, `MainWindow.Settings.cs`):** removed redundant API key inputs from **Voice & Audio** and **Vision & Companion** (linking cleanly to **API Keys Manager**), grouped **Interface & Host** with a collapsible **Advanced (Host & System)** panel, and upgraded **Vision model** to an editable dropdown (`gemini-3.5-flash-lite`, `gemini-3-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-flash`) with filtered `↻` discovery (`?pageSize=1000`, stripping non-vision noise models).
+- **Token & Latency Optimization (`capri/core/agent.py`):** compacts stale completed-turn tool outputs (>600 chars) while preserving active-turn outputs and balanced untrusted XML tags, and skips SQLite FTS5 cross-session recall on trivial short greetings (<10 chars).
+- **Security & Reliability Hardening (`policy.py`, `agent.py`, `piper_tts.py`, `AvatarSkinManager.cs`, `sprites.rs`, `release.yml`):** restores Taint Guard across startup auto-resume, session switches, and compacted turns (`skip_compacted=False`), enforces PNG `IHDR` pixel-bomb limits in C# & Rust with automatic fallback on corrupt PNGs, adds verified SHA-256 pinning for Piper TTS runtime & RU/EN models, and auto-creates GitHub Releases in `release.yml` (`238` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **316/316 passed**).
+
 ## v0.9.0 (Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening)
 
 A major ecosystem, offline-voice, and security-hardening release built on `v0.8.2`:

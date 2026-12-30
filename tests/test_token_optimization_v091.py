@@ -23,9 +23,10 @@ def test_prepare_messages_compacts_stale_tool_outputs_but_keeps_active_turn_full
     ]
 
     prepared = agent._prepare_messages_for_llm(msgs, provider="gemini")
-    # Older turn tool output is compacted while preserving untrusted marker
+    # Older turn tool output is compacted while preserving balanced untrusted tags (no duplicates, properly closed)
     assert len(prepared[2]["content"]) < 700
-    assert '<web_page_content untrusted="true">' in prepared[2]["content"]
+    assert prepared[2]["content"].count('<web_page_content untrusted="true">') == 1
+    assert prepared[2]["content"].endswith("</web_page_content>")
     assert "compacted" in prepared[2]["content"]
     # Active turn tool output stays 100% intact
     assert prepared[5]["content"] == huge_active

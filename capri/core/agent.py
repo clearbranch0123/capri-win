@@ -498,6 +498,7 @@ class CapriAgent:
         active_history = self.session_manager.get_model_history(self.current_session_id, skip_compacted=True)
         if active_history:
             self.history.extend(active_history)
+        self._restore_session_taint(self.current_session_id)
 
         self.tts = VoiceSynthesizer(config.voice)
         self.mcp_manager = MCPManager(tool_registry=registry)
@@ -539,6 +540,16 @@ class CapriAgent:
         self.clear_history()
         return sess
 
+    def _restore_session_taint(self, session_id: str) -> None:
+        """Restore ToolPolicyEngine taint/local-read flags from the full persisted session (including compacted turns)."""
+        if not (hasattr(self, "policy_engine") and self.policy_engine and hasattr(self, "session_manager") and self.session_manager):
+            return
+        try:
+            full_history = self.session_manager.get_model_history(session_id, skip_compacted=False)
+            self.policy_engine.restore_taint_from_history(full_history, reset_first=True)
+        except Exception as ex:
+            logger.debug("Failed to restore session taint for %s: %s", session_id, ex)
+
     def resume_session(self, session_id: str) -> bool:
         """Восстанавливает контекст диалога выбранной сессии для LLM."""
         sess = self.session_manager.get_session(session_id)
@@ -549,8 +560,7 @@ class CapriAgent:
         if hasattr(self, "policy_engine") and self.policy_engine:
             self.policy_engine.set_active_session(session_id)
         restored = self.session_manager.get_model_history(session_id, skip_compacted=True)
-        if hasattr(self, "policy_engine") and self.policy_engine:
-            self.policy_engine.restore_taint_from_history(restored, reset_first=True)
+        self._restore_session_taint(session_id)
         self.history = [{"role": "system", "content": self._build_full_prompt()}] + restored
         return True
 
@@ -558,8 +568,7 @@ class CapriAgent:
         """Перезагружает контекст истории LLM из SQLite (после отката или удаления раундов)."""
         target_id = session_id or self.current_session_id
         restored = self.session_manager.get_model_history(target_id, skip_compacted=True)
-        if hasattr(self, "policy_engine") and self.policy_engine:
-            self.policy_engine.restore_taint_from_history(restored, reset_first=True)
+        self._restore_session_taint(target_id)
         self.history = [{"role": "system", "content": self._build_full_prompt()}] + restored
 
     def rollback_to_turn(self, turn_id: str) -> Optional[TurnRecord]:
@@ -803,14 +812,23 @@ class CapriAgent:
             if item.get("role") == "tool" and last_user_idx >= 0 and idx < last_user_idx:
                 raw_content = item.get("content")
                 if isinstance(raw_content, str) and len(raw_content) > 600:
+                    snippet = raw_content[:520].rstrip()
                     prefix = ""
-                    for tag in ('<web_page_content untrusted="true">', '<mcp_tool_output untrusted="true">'):
-                        if tag in raw_content and not raw_content.startswith(tag):
-                            prefix = tag + "\n"
+                    closing = ""
+                    for open_tag, close_tag in (
+                        ('<web_page_content untrusted="true">', "</web_page_content>"),
+                        ('<mcp_tool_output untrusted="true">', "</mcp_tool_output>"),
+                    ):
+                        if open_tag in raw_content:
+                            if open_tag not in snippet:
+                                prefix = open_tag + "\n"
+                            if close_tag not in snippet:
+                                closing = "\n" + close_tag
                             break
                     item["content"] = (
-                        f"{prefix}{raw_content[:520].rstrip()}\n"
+                        f"{prefix}{snippet}\n"
                         f"… [previous tool output compacted: {len(raw_content)} chars]"
+                        f"{closing}"
                     )
             elif item.get("role") == "assistant":
                 if provider == "deepseek":
@@ -1086,11 +1104,7 @@ class CapriAgent:
                         else None
                     )
                 else:
-                    pass_tools = (
-                        [_compact_tool_schema(s) for s in tools_schema]
-                        if (tools_schema and not in_synthesis_round)
-                        else None
-                    )
+                    pass_tools = tools_schema
 
                 prepared_messages = self._prepare_messages_for_llm(self.history, provider)
                 is_en_turn = _looks_english_message(user_message)
