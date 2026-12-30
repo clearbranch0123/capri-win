@@ -53,6 +53,9 @@ public sealed class DesktopSidecarConfig
 
     [JsonPropertyName("last_update_check_utc")]
     public string? LastUpdateCheckUtc { get; set; }
+
+    [JsonPropertyName("last_known_latest_version")]
+    public string? LastKnownLatestVersion { get; set; }
 }
 
 /// <summary>

@@ -102,6 +102,16 @@ jobs:
               Write-Error "Tag version '$tagVer' (from '$tag') does not match pyproject.toml version '$ver'."
               exit 1
             }
+            git fetch --no-tags --depth=1 origin "refs/tags/${tag}:refs/tags/${tag}"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Error "Failed to fetch tag '$tag' from origin."
+              exit 1
+            }
+            $tagCommit = (git rev-parse "${tag}^{commit}").Trim()
+            if ($tagCommit -ne $env:GITHUB_SHA) {
+              Write-Error "Tag '$tag' points to commit '$tagCommit', which does not match workflow SHA '$($env:GITHUB_SHA)'."
+              exit 1
+            }
           }
 
           "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

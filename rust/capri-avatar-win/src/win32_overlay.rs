@@ -1215,7 +1215,16 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                                 && !is_unc_like
                                 && std::fs::symlink_metadata(trimmed)
                                     .map(|m| m.file_type().is_file())
-                                    .unwrap_or(false);
+                                    .unwrap_or(false)
+                                && !std::path::Path::new(trimmed)
+                                    .ancestors()
+                                    .skip(1)
+                                    .any(|anc| {
+                                        anc.parent().is_some()
+                                            && std::fs::symlink_metadata(anc)
+                                                .map(|m| m.file_type().is_symlink())
+                                                .unwrap_or(false)
+                                    });
                             if is_regular_local_file {
                                 dropped.push(trimmed.to_string());
                             }

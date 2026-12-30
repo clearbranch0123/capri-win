@@ -879,6 +879,19 @@ public partial class MainWindow
 
     public async Task RunSilentUpdateCheckIfDueAsync()
     {
+        // Immediately restore the Hub update badge from cached version if a newer release was already seen
+        var curVerNow = GetCurrentAppVersion();
+        if (!string.IsNullOrWhiteSpace(_sidecar.LastKnownLatestVersion)
+            && CapriUpdater.CompareSemVer(_sidecar.LastKnownLatestVersion, curVerNow) > 0)
+        {
+            NavHubUpdateDot.Visibility = Visibility.Visible;
+            HubUpdateStatusText.Text = UiStrings.F("Hub.UpdateAvailable", _sidecar.LastKnownLatestVersion, curVerNow);
+        }
+        else
+        {
+            NavHubUpdateDot.Visibility = Visibility.Collapsed;
+        }
+
         if (_silentUpdateCheckStarted || !IsUpdateCheckDue()) return;
         _silentUpdateCheckStarted = true;
 
@@ -897,6 +910,7 @@ public partial class MainWindow
                 if (_realClose) return;
                 _lastUpdateCheck = res;
                 _sidecar.LastUpdateCheckUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                _sidecar.LastKnownLatestVersion = res.UpdateAvailable ? res.LatestVersion : null;
                 try { DesktopSidecarStore.Save(_sidecar); } catch { }
 
                 if (res.UpdateAvailable)
@@ -948,6 +962,7 @@ public partial class MainWindow
             var res = await CapriUpdater.CheckForUpdatesAsync(curVer, AppContext.BaseDirectory).ConfigureAwait(true);
             _lastUpdateCheck = res;
             _sidecar.LastUpdateCheckUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            _sidecar.LastKnownLatestVersion = res.UpdateAvailable ? res.LatestVersion : null;
             try { DesktopSidecarStore.Save(_sidecar); } catch { }
             if (res.UpdateAvailable)
             {

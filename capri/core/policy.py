@@ -1215,6 +1215,34 @@ def _format_summary(tool_name: str, arguments: dict[str, Any]) -> str:
     return f"{tool_name}({pairs})"
 
 
+# Tools that ingest untrusted external content into the LLM context
+UNTRUSTED_INGEST_TOOLS: frozenset[str] = frozenset({
+    "fetch_web_page",
+    "web_search",
+    "capri_browser_visit",
+    "capri_browser_search",
+    "capri_browser_follow_link",
+})
+
+# Local data readers that become exfiltration risks once untrusted content is in context
+LOCAL_DATA_READ_TOOLS: frozenset[str] = frozenset({
+    "read_file",
+    "read_document",
+    "list_directory",
+    "find_files",
+    "read_clipboard",
+})
+
+# Outbound network tools that could exfiltrate local data once untrusted or local content is in context
+OUTBOUND_NETWORK_TOOLS: frozenset[str] = frozenset({
+    "fetch_web_page",
+    "web_search",
+    "capri_browser_visit",
+    "capri_browser_search",
+    "capri_browser_follow_link",
+    "open_url",
+})
+
 _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "run_bash",
     "run_shell",
@@ -1224,6 +1252,9 @@ _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "create_zip_archive",
     "trash_file",
     "schedule_pc_power",
+    "read_clipboard",
+    *LOCAL_DATA_READ_TOOLS,
+    *OUTBOUND_NETWORK_TOOLS,
 })
 
 
@@ -1241,13 +1272,25 @@ class ToolPolicyEngine:
         self._approval_handler: Optional[ApprovalHandler] = approval_handler
         self._session_approved_tools: set[str] = set()
         self._active_session_id: str = ""
+        self._session_tainted: bool = False
+        self._local_data_read: bool = False
 
     def set_active_session(self, session_id: Optional[str]) -> None:
-        """Bind approvals to the active chat session ID, clearing prior chat approvals on switch."""
+        """Bind approvals and taint state to the active chat session ID, clearing on switch."""
         sid = str(session_id or "").strip()
         if sid != self._active_session_id:
             self._session_approved_tools.clear()
+            self._session_tainted = False
+            self._local_data_read = False
             self._active_session_id = sid
+
+    def mark_untrusted_context(self) -> None:
+        """Mark the active session as having ingested external untrusted content."""
+        self._session_tainted = True
+
+    def mark_local_data_read(self) -> None:
+        """Mark the active session as having read local filesystem or clipboard data."""
+        self._local_data_read = True
 
     def approve_for_session(self, tool_name: str, session_id: Optional[str] = None) -> None:
         """Remember one non-destructive, non-shell, non-write_file tool approval for the active chat only."""
@@ -1259,6 +1302,8 @@ class ToolPolicyEngine:
 
     def clear_session_approvals(self) -> None:
         self._session_approved_tools.clear()
+        self._session_tainted = False
+        self._local_data_read = False
 
     def set_mode(self, mode: str) -> str:
         norm = (mode or "ask").strip().lower()
@@ -1340,6 +1385,20 @@ class ToolPolicyEngine:
                     "ask",
                     "destructive",
                     f"Доступ к защищённому пути (.env / SSH / профиль PowerShell / хранилище браузера или Capri) через {tool_name} требует подтверждения.",
+                    summary,
+                )
+            if self._session_tainted:
+                if self.mode == "safe":
+                    return PolicyDecision(
+                        "deny",
+                        "mutating",
+                        f"Чтение локальных файлов ({tool_name}) после загрузки внешнего контента запрещено в режиме SAFE (защита от prompt-injection).",
+                        summary,
+                    )
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    f"В этом чате уже загружался внешний контент — доступ к локальным файлам ({tool_name}) требует подтверждения (защита от prompt-injection).",
                     summary,
                 )
             return PolicyDecision("allow", "read_only", "Чтение файловой системы.", summary)
@@ -1490,6 +1549,20 @@ class ToolPolicyEngine:
             )
 
         if tool_name in READ_ONLY_TOOLS:
+            if tool_name in OUTBOUND_NETWORK_TOOLS and (self._session_tainted or self._local_data_read):
+                if self.mode == "safe":
+                    return PolicyDecision(
+                        "deny",
+                        "mutating",
+                        f"Повторный сетевой запрос ({tool_name}) после чтения локальных файлов или внешнего контента запрещён в режиме SAFE (защита от утечки данных).",
+                        summary,
+                    )
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    f"В этом чате уже читались локальные файлы или внешний контент — сетевой запрос ({tool_name}) требует подтверждения для защиты от утечки данных.",
+                    summary,
+                )
             return PolicyDecision("allow", "read_only", "Инструмент только для чтения.", summary)
 
         if tool_name in MEMORY_MUTATING_TOOLS:
@@ -1523,6 +1596,20 @@ class ToolPolicyEngine:
                     "deny",
                     "mutating",
                     f"Изменяющее действие ОС '{tool_name}' запрещено в режиме SAFE.",
+                    summary,
+                )
+            if tool_name == "read_clipboard":
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    "Чтение буфера обмена Windows может содержать пароли или токены и всегда требует подтверждения пользователя.",
+                    summary,
+                )
+            if tool_name == "open_url" and (self._session_tainted or self._local_data_read):
+                return PolicyDecision(
+                    "ask",
+                    "mutating",
+                    "Открытие внешней ссылки после чтения локальных файлов или внешнего контента требует подтверждения (защита от утечки данных).",
                     summary,
                 )
             if self.mode == "trusted":
@@ -1577,10 +1664,17 @@ class ToolPolicyEngine:
             summary,
         )
 
+    def _record_taint_after_allow(self, tool_name: str) -> None:
+        if tool_name in UNTRUSTED_INGEST_TOOLS or tool_name.startswith("mcp__"):
+            self._session_tainted = True
+        if tool_name in LOCAL_DATA_READ_TOOLS:
+            self._local_data_read = True
+
     async def authorize(self, tool_name: str, arguments: Optional[dict[str, Any]] = None) -> tuple[bool, PolicyDecision]:
         """Evaluate policy and invoke approval_handler when action == 'ask'. Fails closed without a handler."""
         decision = self.evaluate(tool_name, arguments)
         if decision.action == "allow":
+            self._record_taint_after_allow(tool_name)
             return True, decision
         if decision.action == "deny":
             return False, decision
@@ -1590,6 +1684,7 @@ class ToolPolicyEngine:
             and tool_name not in _SESSION_APPROVAL_EXCLUDED
             and tool_name in self._session_approved_tools
         ):
+            self._record_taint_after_allow(tool_name)
             return True, PolicyDecision(
                 "allow",
                 decision.risk,
@@ -1618,6 +1713,7 @@ class ToolPolicyEngine:
         else:
             approved = bool(res)
         if approved:
+            self._record_taint_after_allow(tool_name)
             return True, decision
         return False, PolicyDecision(
             "deny",

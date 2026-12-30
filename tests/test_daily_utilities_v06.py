@@ -279,10 +279,10 @@ def test_policy_engine_gates_v06_daily_utility_tools():
     for t in ("list_reminders", "list_notes", "get_brightness", "list_audio_outputs", "list_watchers"):
         assert safe_pol.evaluate(t, {}).action == "allow"
 
-    # Clipboard reads are protected against silent prompt-injection exfiltration in SAFE/ASK, seamless in TRUSTED
+    # Clipboard reads may contain passwords/tokens and require confirmation even in TRUSTED (denied in SAFE)
     assert safe_pol.evaluate("read_clipboard", {}).action == "deny"
     assert ask_pol.evaluate("read_clipboard", {}).action == "ask"
-    assert trusted_pol.evaluate("read_clipboard", {}).action == "allow"
+    assert trusted_pol.evaluate("read_clipboard", {}).action == "ask"
 
     # watch_event rejects sensitive paths in SAFE and prompts in ASK/TRUSTED
     assert safe_pol.evaluate("watch_event", {"kind": "file_ready", "target": r"C:\Users\demo\.env"}).action == "deny"

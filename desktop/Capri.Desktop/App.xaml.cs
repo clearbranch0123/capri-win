@@ -607,7 +607,22 @@ public partial class App : System.Windows.Application
                 if (!isLocalDrivePath || !File.Exists(f)) continue;
                 try
                 {
+                    var root = Path.GetPathRoot(f);
+                    if (string.IsNullOrEmpty(root) || new DriveInfo(root).DriveType == DriveType.Network) continue;
+                    // Reject reparse points on the file itself and any ancestor directory
                     if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue;
+                    var dir = Path.GetDirectoryName(f);
+                    bool ancestorReparse = false;
+                    while (!string.IsNullOrEmpty(dir) && !string.Equals(dir, root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                        {
+                            ancestorReparse = true;
+                            break;
+                        }
+                        dir = Path.GetDirectoryName(dir);
+                    }
+                    if (ancestorReparse) continue;
                 }
                 catch
                 {
