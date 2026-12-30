@@ -1292,6 +1292,35 @@ class ToolPolicyEngine:
             self._local_data_read = False
             self._active_session_id = sid
 
+    def restore_taint_from_history(self, messages: list[dict[str, Any]], *, reset_first: bool = False) -> None:
+        """Reconstruct session taint & local-read flags when resuming or rolling back persisted SQLite history."""
+        if reset_first:
+            self._session_tainted = False
+            self._local_data_read = False
+        for msg in messages or ():
+            if not isinstance(msg, dict):
+                continue
+            name = str(msg.get("name") or "").strip().lower()
+            if name in UNTRUSTED_INGEST_TOOLS or name.startswith("mcp_"):
+                self._session_tainted = True
+            if name in LOCAL_DATA_READ_TOOLS or name in ("run_bash", "run_shell"):
+                self._local_data_read = True
+            tcalls = msg.get("tool_calls")
+            if isinstance(tcalls, list):
+                for tc in tcalls:
+                    if not isinstance(tc, dict):
+                        continue
+                    fn = tc.get("function")
+                    tname = str((fn.get("name") if isinstance(fn, dict) else tc.get("name")) or "").strip().lower()
+                    if tname in UNTRUSTED_INGEST_TOOLS or tname.startswith("mcp_"):
+                        self._session_tainted = True
+                    if tname in LOCAL_DATA_READ_TOOLS or tname in ("run_bash", "run_shell"):
+                        self._local_data_read = True
+            content = msg.get("content")
+            if isinstance(content, str) and content:
+                if '<web_page_content untrusted="true">' in content or '<mcp_tool_output untrusted="true">' in content:
+                    self._session_tainted = True
+
     def mark_untrusted_context(self) -> None:
         """Mark the active session as having ingested external untrusted content."""
         self._session_tainted = True

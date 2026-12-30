@@ -6,7 +6,22 @@ namespace Capri.Desktop.Tests;
 
 public sealed class AvatarSkinManagerTests
 {
-    private static readonly byte[] MinimalPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+    // Minimal valid PNG header with 240x384 IHDR chunk
+    private static readonly byte[] MinimalPng =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+        0x00, 0x00, 0x00, 0xF0, // width = 240
+        0x00, 0x00, 0x01, 0x80, // height = 384
+    ];
+
+    private static readonly byte[] PixelBombPng =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+        0x00, 0x00, 0xC3, 0x50, // width = 50000
+        0x00, 0x00, 0xC3, 0x50, // height = 50000
+    ];
 
     [Fact]
     public void ImportAndListSkinZip_ValidatesPngAndBlocksTraversal()
@@ -44,6 +59,14 @@ public sealed class AvatarSkinManagerTests
                 using (var s = z.CreateEntry("idle.png").Open()) s.Write("not-a-png"u8);
             }
             Assert.Throws<InvalidDataException>(() => AvatarSkinManager.ImportSkinZip(fakePngZip, tmp));
+
+            // Reject PNG pixel-bomb (50000x50000 IHDR)
+            var bombZip = Path.Combine(tmp, "bomb.zip");
+            using (var z = ZipFile.Open(bombZip, ZipArchiveMode.Create))
+            {
+                using (var s = z.CreateEntry("idle.png").Open()) s.Write(PixelBombPng);
+            }
+            Assert.Throws<InvalidDataException>(() => AvatarSkinManager.ImportSkinZip(bombZip, tmp));
 
             // Export template produces valid zip
             var tplZip = Path.Combine(tmp, "template.zip");

@@ -8,6 +8,7 @@ downloads the official `rhasspy/piper` Windows binary and ONNX voice models on d
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -26,22 +27,27 @@ from ..core.config import get_user_config_dir
 logger = logging.getLogger(__name__)
 
 PIPER_BINARY_URL = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
-PIPER_BINARY_EST_BYTES = 21_000_000
+PIPER_BINARY_SHA256 = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea"
+PIPER_BINARY_EST_BYTES = 22_477_236
 
 SUPPORTED_PIPER_MODELS: dict[str, dict[str, Any]] = {
     "piper-ru": {
         "lang": "ru",
         "voice_name": "ru_RU-irina-medium",
         "onnx_url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx?download=true",
+        "onnx_sha256": "8ff38212d23da300bbe3705c645e6e5b9475f0bfde01558eb17813e22acaaaaa",
         "json_url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx.json?download=true",
-        "est_bytes": 63_200_000,
+        "json_sha256": "c2ec28bb38e2b59e93b959b3e40348c1afebbd272f30fed5d41205d08e98a9d7",
+        "est_bytes": 63_206_059,
     },
     "piper-en": {
         "lang": "en",
         "voice_name": "en_US-lessac-medium",
         "onnx_url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx?download=true",
+        "onnx_sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f",
         "json_url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true",
-        "est_bytes": 63_200_000,
+        "json_sha256": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+        "est_bytes": 63_206_179,
     },
 }
 
@@ -129,15 +135,17 @@ def _download_file_verified(
     url: str,
     dest: Path,
     *,
+    expected_sha256: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
     on_chunk: Optional[Callable[[int], None]] = None,
 ) -> tuple[bool, str]:
     if not _is_trusted_https_url(url):
         return False, "insecure_url"
     opener = urllib.request.build_opener(_SafeRedirectHandler())
-    req = urllib.request.Request(url, headers={"User-Agent": "Capri-Win/0.9.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Capri-Win/0.9.1"})
     tmp = dest.with_suffix(dest.suffix + ".part")
     written = 0
+    digest = hashlib.sha256()
     try:
         with opener.open(req, timeout=30) as resp:
             final_url = resp.geturl()
@@ -153,9 +161,15 @@ def _download_file_verified(
                     written += len(buf)
                     if written > _MAX_DOWNLOAD_BYTES:
                         return False, "archive_too_large"
+                    digest.update(buf)
                     out.write(buf)
                     if on_chunk is not None:
                         on_chunk(len(buf))
+        if expected_sha256:
+            actual = digest.hexdigest().lower()
+            if actual != expected_sha256.strip().lower():
+                logger.error("Piper SHA-256 mismatch for %s: expected=%s actual=%s", url, expected_sha256, actual)
+                return False, "sha256_mismatch"
         tmp.replace(dest)
         return True, "ok"
     except ValueError as ve:
@@ -248,7 +262,11 @@ def download_piper_pack(
         if need_bin:
             zip_file = tmp_dir / "piper_windows_amd64.zip"
             ok, st = _download_file_verified(
-                PIPER_BINARY_URL, zip_file, cancel_event=cancel_event, on_chunk=_on_chunk
+                PIPER_BINARY_URL,
+                zip_file,
+                expected_sha256=PIPER_BINARY_SHA256,
+                cancel_event=cancel_event,
+                on_chunk=_on_chunk,
             )
             if not ok:
                 return False, st
@@ -260,13 +278,21 @@ def download_piper_pack(
 
         onnx_dst, json_dst = _voice_files(model_id, models_root)
         ok_j, st_j = _download_file_verified(
-            spec["json_url"], json_dst, cancel_event=cancel_event, on_chunk=_on_chunk
+            spec["json_url"],
+            json_dst,
+            expected_sha256=spec.get("json_sha256"),
+            cancel_event=cancel_event,
+            on_chunk=_on_chunk,
         )
         if not ok_j:
             return False, st_j
 
         ok_m, st_m = _download_file_verified(
-            spec["onnx_url"], onnx_dst, cancel_event=cancel_event, on_chunk=_on_chunk
+            spec["onnx_url"],
+            onnx_dst,
+            expected_sha256=spec.get("onnx_sha256"),
+            cancel_event=cancel_event,
+            on_chunk=_on_chunk,
         )
         if not ok_m:
             return False, st_m

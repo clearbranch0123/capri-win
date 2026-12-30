@@ -25,9 +25,10 @@ AppVerName={#MyAppName} v{#MyAppVersion} (Windows 11)
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
+DisableWelcomePage=no
+DisableProgramGroupPage=yes
 AllowNoIcons=yes
 LicenseFile=..\..\LICENSE
-InfoBeforeFile=..\..\ASSETS_NOTICE.md
 OutputDir=..\..\dist
 OutputBaseFilename={#OutputName}
 SetupIconFile=..\..\capri\assets\capri.ico
@@ -37,7 +38,11 @@ WizardImageStretch=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
+#if VER >= 0x06060000
+WizardStyle=modern dynamic
+#else
 WizardStyle=modern
+#endif
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

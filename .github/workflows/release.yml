@@ -50,8 +50,16 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
+          $needUpgrade = -not (Test-Path $iscc)
+          if (-not $needUpgrade) {
+            $ver = (Get-Item $iscc).VersionInfo.FileVersion
+            Write-Host "Preinstalled Inno Setup version: $ver"
+            if ([version]($ver -replace '[^0-9.].*$', '') -lt [version]'6.6.0') {
+              $needUpgrade = $true
+            }
+          }
+          if ($needUpgrade) {
+            choco upgrade innosetup --no-progress -y
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if (-not (Test-Path $iscc)) {
@@ -212,5 +220,15 @@ jobs:
           $files = @(Get-ChildItem "dist\Capri-Win-v$($env:APP_VERSION)-*" -File | Select-Object -ExpandProperty FullName)
           $sums = (Resolve-Path "dist\SHA256SUMS-v$($env:APP_VERSION).txt").Path
           $files += $sums
-          gh release upload $tag @files --clobber
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $notesPath = "docs\RELEASE_NOTES_$tag.md"
+            if (Test-Path $notesPath) {
+              gh release create $tag @files --title "Capri for Windows 11 $tag" --notes-file $notesPath --latest
+            } else {
+              gh release create $tag @files --title "Capri for Windows 11 $tag" --generate-notes --latest
+            }
+          } else {
+            gh release upload $tag @files --clobber
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

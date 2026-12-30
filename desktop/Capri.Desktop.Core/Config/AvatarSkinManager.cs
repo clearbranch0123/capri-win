@@ -34,6 +34,28 @@ public static class AvatarSkinManager
     };
 
     private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    private const uint MaxPngWidth = 32768;
+    private const uint MaxPngHeight = 2048;
+    private const ulong MaxPngPixels = 33_554_432UL;
+
+    private static void ValidatePngDimensions(string fileName, byte[] data)
+    {
+        // PNG signature (8 bytes) + IHDR length/type (8 bytes) + width/height (8 bytes) = 24 bytes minimum
+        if (data.Length < 24 || !data.AsSpan(0, PngMagic.Length).SequenceEqual(PngMagic))
+        {
+            throw new InvalidDataException($"Invalid PNG header in '{fileName}'.");
+        }
+        if (data[12] != (byte)'I' || data[13] != (byte)'H' || data[14] != (byte)'D' || data[15] != (byte)'R')
+        {
+            throw new InvalidDataException($"Missing PNG IHDR chunk in '{fileName}'.");
+        }
+        uint width = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16, 4));
+        uint height = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20, 4));
+        if (width == 0 || height == 0 || width > MaxPngWidth || height > MaxPngHeight || (ulong)width * height > MaxPngPixels)
+        {
+            throw new InvalidDataException($"PNG dimensions ({width}x{height}) in '{fileName}' exceed safety limits.");
+        }
+    }
 
     public static string GetSkinsRoot(string? profileDir = null)
     {
@@ -157,10 +179,7 @@ public static class AvatarSkinManager
                 var data = ms.ToArray();
                 if (fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (data.Length < PngMagic.Length || !data.AsSpan(0, PngMagic.Length).SequenceEqual(PngMagic))
-                    {
-                        throw new InvalidDataException($"Invalid PNG header in '{fileName}'.");
-                    }
+                    ValidatePngDimensions(fileName, data);
                 }
                 else if (fileName.Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
                 {

@@ -184,6 +184,143 @@ public partial class MainWindow
         }
     }
 
+    private static readonly string[] DefaultVisionModels =
+    [
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+    ];
+
+    private static readonly string[] VisionModelNoiseFragments =
+    [
+        "embedding",
+        "aqa",
+        "imagen",
+        "veo",
+        "tts",
+        "audio",
+        "robotics",
+        "computer-use",
+        "deep-research",
+        "gemma",
+        "learnlm",
+        "gemini-1.",
+        "gemini-pro-vision",
+        "bisect",
+    ];
+
+    private void PopulateVisionModelChoices(string? preferredModel)
+    {
+        VisionModelBox.Items.Clear();
+        foreach (var m in DefaultVisionModels)
+        {
+            VisionModelBox.Items.Add(m);
+        }
+        var target = !string.IsNullOrWhiteSpace(preferredModel)
+            ? preferredModel.Trim()
+            : DefaultVisionModels[0];
+        if (!VisionModelBox.Items.Contains(target))
+        {
+            VisionModelBox.Items.Insert(0, target);
+        }
+        VisionModelBox.Text = target;
+    }
+
+    private void OnToggleHostAdvancedClick(object sender, RoutedEventArgs e)
+    {
+        bool open = HostAdvancedPanel.Visibility != Visibility.Visible;
+        HostAdvancedPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        HostAdvancedChevron.Text = open ? "▾" : "▸";
+    }
+
+    private async void OnRefreshVisionModelsClick(object sender, RoutedEventArgs e)
+    {
+        var apiKey = ReadSavedProviderKeyFromEnv("gemini") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            SettingsStatusText.Text = UiStrings.T("Settings.ModelsNeedKey");
+            return;
+        }
+        RefreshVisionModelsBtn.IsEnabled = false;
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var req = new System.Net.Http.HttpRequestMessage(
+                System.Net.Http.HttpMethod.Get,
+                "https://generativelanguage.googleapis.com/v1beta/models");
+            req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
+            using var resp = await http.SendAsync(req).ConfigureAwait(true);
+            if (!resp.IsSuccessStatusCode)
+            {
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshErr", $"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}");
+                return;
+            }
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var doc = JsonDocument.Parse(json);
+            var ids = new List<string>();
+            if (doc.RootElement.TryGetProperty("models", out var modelsArr) && modelsArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in modelsArr.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("name", out var nameP) || nameP.ValueKind != JsonValueKind.String) continue;
+                    var id = (nameP.GetString() ?? string.Empty).Trim();
+                    if (id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        id = id["models/".Length..];
+                    }
+                    if (!id.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (VisionModelNoiseFragments.Any(noise => id.Contains(noise, StringComparison.OrdinalIgnoreCase))) continue;
+
+                    // Keep only models that support generateContent when metadata is present
+                    if (item.TryGetProperty("supportedGenerationMethods", out var methods) && methods.ValueKind == JsonValueKind.Array)
+                    {
+                        bool canGenerate = false;
+                        foreach (var m in methods.EnumerateArray())
+                        {
+                            if (string.Equals(m.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+                            {
+                                canGenerate = true;
+                                break;
+                            }
+                        }
+                        if (!canGenerate) continue;
+                    }
+
+                    // Prefer fast/affordable Vision tiers (flash-lite, flash, helium, pro)
+                    if (id.Contains("flash", StringComparison.OrdinalIgnoreCase)
+                        || id.Contains("helium", StringComparison.OrdinalIgnoreCase)
+                        || id.Contains("pro", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ids.Add(id);
+                    }
+                }
+            }
+            if (ids.Count > 0)
+            {
+                var current = VisionModelBox.Text;
+                VisionModelBox.Items.Clear();
+                foreach (var id in ids.Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(x => x.Contains("flash-lite", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(x => x.Contains("flash", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    VisionModelBox.Items.Add(id);
+                }
+                VisionModelBox.Text = !string.IsNullOrWhiteSpace(current) ? current : ids[0];
+                SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshed", ids.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = UiStrings.F("Settings.ModelsRefreshErr", ex.Message);
+        }
+        finally
+        {
+            RefreshVisionModelsBtn.IsEnabled = true;
+        }
+    }
+
     private void OnToggleResetZoneClick(object sender, RoutedEventArgs e)
     {
         bool open = ResetZoneGrid.Visibility != Visibility.Visible;
@@ -243,9 +380,6 @@ public partial class MainWindow
                 ? provSet
                 : ReadBool(sec, "llm");
             LlmKeySetBadge.Visibility = llmIsSet ? Visibility.Visible : Visibility.Collapsed;
-            GroqKeySetBadge.Visibility = ReadBool(sec, "groq") ? Visibility.Visible : Visibility.Collapsed;
-            FishKeySetBadge.Visibility = ReadBool(sec, "fish") ? Visibility.Visible : Visibility.Collapsed;
-            ElevenKeySetBadge.Visibility = ReadBool(sec, "elevenlabs") ? Visibility.Visible : Visibility.Collapsed;
             GeminiKeySetBadge.Visibility = ReadBool(sec, "gemini") ? Visibility.Visible : Visibility.Collapsed;
         }
     }
@@ -649,7 +783,7 @@ public partial class MainWindow
 
         VisionEnabledCheck.IsChecked = snap.VisionEnabled;
         SelectComboValue(VisionProviderCombo, snap.VisionProvider);
-        VisionModelBox.Text = snap.VisionModel;
+        PopulateVisionModelChoices(snap.VisionModel);
         CompanionNameBox.Text = snap.CompanionName;
         UserNameBox.Text = snap.UserName;
         SelectComboValue(CompanionModeCombo, snap.CompanionMode);
@@ -786,34 +920,6 @@ public partial class MainWindow
             {
                 lastSecretResult = (await _brain.SetSecretAsync(ConfigPatchBuilder.ProviderSecretKey(_settingsSnap.LlmProvider), llmKey).ConfigureAwait(true)).Result;
                 LlmApiKeyBox.Clear();
-            }
-
-            var groqKey = GroqApiKeyBox.Password.Trim();
-            if (!string.IsNullOrEmpty(groqKey))
-            {
-                lastSecretResult = (await _brain.SetSecretAsync("GROQ_API_KEY", groqKey).ConfigureAwait(true)).Result;
-                GroqApiKeyBox.Clear();
-            }
-
-            var fishKey = FishApiKeyBox.Password.Trim();
-            if (!string.IsNullOrEmpty(fishKey))
-            {
-                lastSecretResult = (await _brain.SetSecretAsync("FISH_AUDIO_API_KEY", fishKey).ConfigureAwait(true)).Result;
-                FishApiKeyBox.Clear();
-            }
-
-            var elevenKey = ElevenApiKeyBox.Password.Trim();
-            if (!string.IsNullOrEmpty(elevenKey))
-            {
-                lastSecretResult = (await _brain.SetSecretAsync("ELEVENLABS_API_KEY", elevenKey).ConfigureAwait(true)).Result;
-                ElevenApiKeyBox.Clear();
-            }
-
-            var geminiKey = GeminiApiKeyBox.Password.Trim();
-            if (!string.IsNullOrEmpty(geminiKey))
-            {
-                lastSecretResult = (await _brain.SetSecretAsync("GEMINI_API_KEY", geminiKey).ConfigureAwait(true)).Result;
-                GeminiApiKeyBox.Clear();
             }
 
             if (lastSecretResult.HasValue)

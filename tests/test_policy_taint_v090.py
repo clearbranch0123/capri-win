@@ -79,3 +79,22 @@ def test_taint_gates_shell_screen_and_sink_tools_in_trusted():
     assert eng.evaluate("take_screenshot", {}).action == "ask"
     assert eng.evaluate("send_desktop_notification", {"title": "a", "message": "b"}).action == "ask"
     assert eng.evaluate("open_app", {"app_name": "notepad"}).action == "ask"
+
+
+def test_restore_taint_from_resumed_history_and_rollback():
+    eng = ToolPolicyEngine(mode="trusted")
+    eng.set_active_session("sess-resumed")
+
+    # Resuming a session whose history contains an untrusted web tag restores taint
+    eng.restore_taint_from_history(
+        [
+            {"role": "user", "content": "summarize page"},
+            {"role": "tool", "name": "fetch_web_page", "content": '<web_page_content untrusted="true">hi</web_page_content>'},
+        ],
+        reset_first=True,
+    )
+    assert eng.evaluate("read_file", {"path": r"C:\temp\a.txt"}).action == "ask"
+
+    # Rolling back to clean history resets taint
+    eng.restore_taint_from_history([{"role": "user", "content": "hello"}], reset_first=True)
+    assert eng.evaluate("read_file", {"path": r"C:\temp\a.txt"}).action == "allow"

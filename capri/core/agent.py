@@ -549,6 +549,8 @@ class CapriAgent:
         if hasattr(self, "policy_engine") and self.policy_engine:
             self.policy_engine.set_active_session(session_id)
         restored = self.session_manager.get_model_history(session_id, skip_compacted=True)
+        if hasattr(self, "policy_engine") and self.policy_engine:
+            self.policy_engine.restore_taint_from_history(restored, reset_first=True)
         self.history = [{"role": "system", "content": self._build_full_prompt()}] + restored
         return True
 
@@ -556,6 +558,8 @@ class CapriAgent:
         """Перезагружает контекст истории LLM из SQLite (после отката или удаления раундов)."""
         target_id = session_id or self.current_session_id
         restored = self.session_manager.get_model_history(target_id, skip_compacted=True)
+        if hasattr(self, "policy_engine") and self.policy_engine:
+            self.policy_engine.restore_taint_from_history(restored, reset_first=True)
         self.history = [{"role": "system", "content": self._build_full_prompt()}] + restored
 
     def rollback_to_turn(self, turn_id: str) -> Optional[TurnRecord]:
@@ -708,10 +712,11 @@ class CapriAgent:
             except Exception:
                 pass
 
-        # Cross-session associative recall via SQLite FTS5 + BM25 (safe untrusted wrapper + secret redaction)
+        # Cross-session associative recall via SQLite FTS5 + BM25 (skip trivial short acks/greetings)
         cross_session_block = ""
         if (
             user_query
+            and len(user_query.strip()) >= 10
             and hasattr(self, "session_manager")
             and self.session_manager
             and getattr(self, "current_session_id", None)
@@ -786,9 +791,28 @@ class CapriAgent:
             for m in messages
         )
 
-        for m in messages:
+        # Find the last user turn so older completed-turn tool outputs can be compacted
+        # without ever truncating tool outputs from the active turn.
+        last_user_idx = -1
+        for idx, m in enumerate(messages):
+            if m.get("role") == "user":
+                last_user_idx = idx
+
+        for idx, m in enumerate(messages):
             item = dict(m)
-            if item.get("role") == "assistant":
+            if item.get("role") == "tool" and last_user_idx >= 0 and idx < last_user_idx:
+                raw_content = item.get("content")
+                if isinstance(raw_content, str) and len(raw_content) > 600:
+                    prefix = ""
+                    for tag in ('<web_page_content untrusted="true">', '<mcp_tool_output untrusted="true">'):
+                        if tag in raw_content and not raw_content.startswith(tag):
+                            prefix = tag + "\n"
+                            break
+                    item["content"] = (
+                        f"{prefix}{raw_content[:520].rstrip()}\n"
+                        f"… [previous tool output compacted: {len(raw_content)} chars]"
+                    )
+            elif item.get("role") == "assistant":
                 if provider == "deepseek":
                     if has_reasoning:
                         rc = str(item.get("reasoning_content", "")).strip()
@@ -1062,7 +1086,11 @@ class CapriAgent:
                         else None
                     )
                 else:
-                    pass_tools = tools_schema
+                    pass_tools = (
+                        [_compact_tool_schema(s) for s in tools_schema]
+                        if (tools_schema and not in_synthesis_round)
+                        else None
+                    )
 
                 prepared_messages = self._prepare_messages_for_llm(self.history, provider)
                 is_en_turn = _looks_english_message(user_message)

@@ -317,10 +317,23 @@ impl SpriteStore {
 }
 
 fn decode_png_pixmap(path: &Path) -> Option<Pixmap> {
+    const MAX_PNG_W: u32 = 32768;
+    const MAX_PNG_H: u32 = 2048;
+    const MAX_PNG_PIXELS: u64 = 33_554_432; // 32M pixels (~128 MB RGBA cap, allows up to 60x240x384 sheets)
+
     let file = File::open(path).ok()?;
     let mut decoder = png::Decoder::new(BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
+    let header = reader.info();
+    if header.width == 0
+        || header.height == 0
+        || header.width > MAX_PNG_W
+        || header.height > MAX_PNG_H
+        || (header.width as u64).saturating_mul(header.height as u64) > MAX_PNG_PIXELS
+    {
+        return None;
+    }
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let raw = &buf[..info.buffer_size()];
