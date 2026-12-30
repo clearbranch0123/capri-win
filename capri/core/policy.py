@@ -1342,7 +1342,8 @@ class ToolPolicyEngine:
                 )
             if self.allow_shell_read_only and is_safe_readonly_shell_command(cmd):
                 if self._session_tainted:
-                    first_tok = (cmd.split(None, 1)[0] if cmd.split() else "").strip().lower().removesuffix(".exe")
+                    ro_tokens = _tokenize_windows_shell(cmd, split_operators=False)
+                    first_tok = _normalize_exe_name(ro_tokens[0]) if ro_tokens else ""
                     if first_tok in _ENUM_COMMANDS or first_tok in _SAFE_PATH_CHECK_COMMANDS or first_tok == "git":
                         if self.mode == "safe":
                             return PolicyDecision(
@@ -1377,6 +1378,24 @@ class ToolPolicyEngine:
                             "ask",
                             "mutating",
                             "Сетевая shell-команда после чтения локальных файлов или внешнего контента требует подтверждения (защита от утечки данных).",
+                            summary,
+                        )
+                if self._session_tainted:
+                    all_tokens = _tokenize_windows_shell(cmd, split_operators=True) or []
+                    stmt_heads: list[str] = []
+                    expect_head = True
+                    for tok in all_tokens:
+                        if tok in ("|", ";", "&&", "||"):
+                            expect_head = True
+                            continue
+                        if expect_head:
+                            stmt_heads.append(_normalize_exe_name(tok))
+                            expect_head = False
+                    if any(h in _ENUM_COMMANDS or h in _SAFE_PATH_CHECK_COMMANDS or h == "git" for h in stmt_heads):
+                        return PolicyDecision(
+                            "ask",
+                            "mutating",
+                            "В этом чате уже загружался внешний контент — shell-команда чтения файлов/репозитория требует подтверждения.",
                             summary,
                         )
                 return PolicyDecision(

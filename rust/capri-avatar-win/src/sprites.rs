@@ -405,12 +405,13 @@ fn slice_fixed_sheet(path: &Path, count: u32, cell_w: u32, target_w: u32, target
     let Some(sheet) = decode_png_pixmap(path) else {
         return Vec::new();
     };
-    let req_count = count.max(1);
-    let (actual_count, cw) = if cell_w > 0 && cell_w * req_count <= sheet.width() {
+    let req_count = count.clamp(1, 256).min(sheet.width().max(1));
+    let needed_w = cell_w.saturating_mul(req_count);
+    let (actual_count, cw) = if cell_w > 0 && needed_w <= sheet.width() {
         (req_count, cell_w)
-    } else if cell_w > 0 && sheet.width() < cell_w * req_count {
+    } else if cell_w > 0 && sheet.width() < needed_w {
         // Gracefully handle static 1-frame PNGs (e.g. 240x384) even if manifest.json kept a higher frame count
-        let fit = (sheet.width() / cell_w).max(1);
+        let fit = (sheet.width() / cell_w).clamp(1, 256);
         (fit, (sheet.width() / fit).max(1))
     } else {
         (req_count, (sheet.width() / req_count).max(1))

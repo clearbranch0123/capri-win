@@ -2,6 +2,16 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.9.0 (Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening)
+
+A major ecosystem, offline-voice, and security-hardening release built on `v0.8.2`:
+
+- **Offline Piper TTS (`capri/voice/piper_tts.py`, `tts.py`, `MainWindow.Voice.cs`):** fast local CPU neural voice synthesis for **Russian & English** with 1-click on-demand download in **Settings → Voice & Audio**, HTTPS host allowlist, zip-bomb & symlink protection, atomic staging, per-language readiness indicators, and zero silent cloud fallback.
+- **Avatar Skins / Sprite-Pack Manager (`AvatarSkinManager.cs`, `sprites.rs`, `MainWindow.Settings.cs`):** import custom `.zip` sprite packs and switch avatar looks live in Rust (`%APPDATA%\Capri\skins\<id>\`), with nested ZIP folder unwrapping, 1-frame static `240×384` PNG support, graceful fallback for partial `manifest.json` packs, PNG magic validation, stale-file cleanup, and 1-click skin template export.
+- **Visual MCP Manager (`Hub → MCP`, `MainWindow.Hub.cs`, `handlers_config.py`, `mcp_client.py`):** enable/disable MCP, add/toggle/delete external MCP servers with quote-aware argument parsing, live connection status badges, automatic IPC secret redaction, serialized hot-reload with timeout, and error rollback.
+- **Dedicated API Keys Manager (`ApiKeysWindow.xaml/.cs`, `handlers_config.py`):** grouped **Saved Keys** / **Available Providers** dialog in Settings showing safe masked tails (`••••xxxx`), 1-click per-key delete or inline replace without editing `.env`, accurate per-provider `● SET` badges, Gemini native `/v1beta/models` refresh fallback, and direct **Get key ↗** links to official provider consoles.
+- **Security Hardening & Stitch Installer (`policy.py`, `win32_overlay.rs`, `capri_v03_setup.iss`, `release.yml`):** session-scoped prompt-injection taint guard blocking cross-boundary exfiltration chains (including quoted/piped shell commands, screen/web/MCP ingest, writes, and clipboard), `read_clipboard` always requiring confirmation (`ask` even in `trusted`), `DriveType.Network` + fail-closed ancestor symlink checks on avatar Drag & Drop, cached `LastKnownLatestVersion` update dot, `tag == GITHUB_SHA` release check, and Stitch Terminal Inno Setup 6 branding (`235` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **313/313 passed**).
+
 ## v0.8.2 (Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export)
 
 A focused usability, polish, and distribution-trust release built on `v0.8.1`:

@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v0.9.0 (Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening)
+- **Offline Piper TTS & Skins Manager:** local CPU neural Piper TTS (RU/EN) with 1-click downloader, plus live Rust avatar skin switching (`%APPDATA%\Capri\skins\<id>\`) with safe `.zip` import (nested folders, 1-frame static PNGs, graceful partial-manifest fallback) and template export.
+- **Visual MCP Manager, API Keys Manager & Security Hardening:** `Hub → MCP` live server management, dedicated **API Keys Manager** with masked tails & provider Get Key links, session-scoped prompt-injection taint guard in `ToolPolicyEngine`, `read_clipboard` always `ask`, Stitch Terminal Inno Setup 6 branding, and `tag == GITHUB_SHA` CI verification (`235` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = `313/313` tests).
+
 ## v0.8.2 (Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export)
 - **Avatar Drag & Drop (`avatar_drop_files`):** drop local files directly onto the Rust 2D avatar to attach them in Micro-HUD (strictly drive-rooted local files; blocks UNC, `\??\`, and NTFS symlinks).
 - **Build Provenance, Quiet 24h Update Badge, Care Check-Ins UI & Markdown Export:** Sigstore `actions/attest-build-provenance@v2` in `release.yml`, silent 24h update check with Hub dot badge, `companion.care_checkins_enabled` toggle + **Edit `check_ins.md`** button, and `↓ .md` chat export in Micro-HUD (`229` Python + `2` Rust E2E IPC + `57` C# + `18` Rust = `306/306` tests).

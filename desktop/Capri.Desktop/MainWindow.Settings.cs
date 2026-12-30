@@ -412,6 +412,8 @@ public partial class MainWindow
                 && parsedUri.Host.Equals("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(apiKey))
             {
+                // Native Gemini /v1beta/models treats Authorization: Bearer as OAuth2 and returns 401 for API keys
+                http.DefaultRequestHeaders.Authorization = null;
                 using var gemReq = new System.Net.Http.HttpRequestMessage(
                     System.Net.Http.HttpMethod.Get,
                     "https://generativelanguage.googleapis.com/v1beta/models");

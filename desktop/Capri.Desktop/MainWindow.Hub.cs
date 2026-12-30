@@ -946,7 +946,7 @@ public partial class MainWindow
             return info.Split('+')[0].Trim();
         }
         var ver = asm.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.8.2";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.9.0";
     }
 
     private async void OnHubCheckUpdateClick(object sender, RoutedEventArgs e)
@@ -1199,10 +1199,27 @@ public partial class MainWindow
         return result;
     }
 
-    private async Task PersistMcpConfigAsync()
+    private (bool Enabled, List<McpServerSnapshot> Servers) CaptureMcpSnapshot() =>
+        (
+            _settingsSnap.McpEnabled,
+            _settingsSnap.McpServers.Select(s => new McpServerSnapshot
+            {
+                Name = s.Name,
+                Command = s.Command,
+                Args = new List<string>(s.Args),
+                Enabled = s.Enabled,
+            }).ToList()
+        );
+
+    private async Task PersistMcpConfigAsync((bool Enabled, List<McpServerSnapshot> Servers)? rollback = null)
     {
         if (!_brain.IsConnected || _savingMcp)
         {
+            if (rollback.HasValue)
+            {
+                _settingsSnap.McpEnabled = rollback.Value.Enabled;
+                _settingsSnap.McpServers = rollback.Value.Servers;
+            }
             RefreshMcpServersList();
             return;
         }
@@ -1238,6 +1255,11 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            if (rollback.HasValue)
+            {
+                _settingsSnap.McpEnabled = rollback.Value.Enabled;
+                _settingsSnap.McpServers = rollback.Value.Servers;
+            }
             HubMcpStatusText.Text = ex.Message;
             RefreshMcpServersList();
         }
@@ -1258,8 +1280,9 @@ public partial class MainWindow
             RefreshMcpServersList();
             return;
         }
+        var prev = CaptureMcpSnapshot();
         _settingsSnap.McpEnabled = HubMcpEnabledCheck.IsChecked == true;
-        await PersistMcpConfigAsync().ConfigureAwait(true);
+        await PersistMcpConfigAsync(prev).ConfigureAwait(true);
     }
 
     private async void OnHubMcpAddClick(object sender, RoutedEventArgs e)
@@ -1272,6 +1295,7 @@ public partial class MainWindow
         var rawArgs = (HubMcpArgsBox.Text ?? string.Empty).Trim();
         var args = TokenizeMcpArgs(rawArgs);
 
+        var prev = CaptureMcpSnapshot();
         _settingsSnap.McpServers.RemoveAll(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
         _settingsSnap.McpServers.Add(new McpServerSnapshot
         {
@@ -1283,7 +1307,7 @@ public partial class MainWindow
         HubMcpNameBox.Text = string.Empty;
         HubMcpCmdBox.Text = string.Empty;
         HubMcpArgsBox.Text = string.Empty;
-        await PersistMcpConfigAsync().ConfigureAwait(true);
+        await PersistMcpConfigAsync(prev).ConfigureAwait(true);
     }
 
     private async void OnHubMcpToggleServerClick(object sender, RoutedEventArgs e)
@@ -1296,15 +1320,17 @@ public partial class MainWindow
         }
         var found = _settingsSnap.McpServers.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
         if (found is null) return;
+        var prev = CaptureMcpSnapshot();
         found.Enabled = cb.IsChecked == true;
-        await PersistMcpConfigAsync().ConfigureAwait(true);
+        await PersistMcpConfigAsync(prev).ConfigureAwait(true);
     }
 
     private async void OnHubMcpDeleteServerClick(object sender, RoutedEventArgs e)
     {
         if (!_brain.IsConnected || _savingMcp) return;
         if (sender is not System.Windows.Controls.Button { Tag: string name }) return;
+        var prev = CaptureMcpSnapshot();
         _settingsSnap.McpServers.RemoveAll(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
-        await PersistMcpConfigAsync().ConfigureAwait(true);
+        await PersistMcpConfigAsync(prev).ConfigureAwait(true);
     }
 }

@@ -67,9 +67,12 @@ def test_taint_gates_shell_screen_and_sink_tools_in_trusted():
     ok, _ = asyncio.run(eng.authorize("read_screen", {}))
     assert ok is True
 
-    # Once tainted, even read-only shell enum, network recon, writes, and clipboard writes require confirmation
+    # Once tainted, even read-only shell enum, quoted/piped variants, network recon, writes, and clipboard writes require confirmation
     assert eng.evaluate("run_bash", {"command": "dir"}).action == "ask"
+    assert eng.evaluate("run_bash", {"command": '"dir" C:\\temp'}).action == "ask"
     assert eng.evaluate("run_bash", {"command": "git status"}).action == "ask"
+    assert eng.evaluate("run_bash", {"command": '"git" log'}).action == "ask"
+    assert eng.evaluate("run_bash", {"command": "git log | Out-String"}).action == "ask"
     assert eng.evaluate("run_bash", {"command": "nslookup evil.example"}).action == "ask"
     assert eng.evaluate("write_file", {"path": r"C:\temp\out.txt", "content": "hi"}).action == "ask"
     assert eng.evaluate("write_clipboard", {"text": "exfil"}).action == "ask"
