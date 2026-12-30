@@ -8,6 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
 [![Assets Notice](https://img.shields.io/badge/Assets-Noncommercial-e8ad52.svg?style=for-the-badge)](ASSETS_NOTICE.md)
+[![Telegram](https://img.shields.io/badge/Telegram-@capri__win-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/capri_win)
 
 **Capri** is a free, lightweight **Windows 11 desktop AI companion** with a live 60 FPS 2D hologram avatar, voice & screen vision, everyday desktop tools, and a sleek dark **Cyberdeck** console.
 

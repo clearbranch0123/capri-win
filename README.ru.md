@@ -8,6 +8,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-5294e2.svg?style=for-the-badge)](packaging/windows/)
 [![Code License](https://img.shields.io/badge/Code%20License-MIT-4ed8e8.svg?style=for-the-badge)](LICENSE)
 [![Assets Notice](https://img.shields.io/badge/Assets-Noncommercial-e8ad52.svg?style=for-the-badge)](ASSETS_NOTICE.md)
+[![Telegram](https://img.shields.io/badge/Telegram-@capri__win-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/capri_win)
 
 **Capri** — бесплатный нативный **AI-компаньон для Windows 11** с живым 2D-голограмма аватаром (60 FPS), голосом, зрением экрана, повседневными инструментами и тёмной консолью **Cyberdeck**.
 
