@@ -13,23 +13,21 @@
 
 ## What's New in `v1.0.0`
 
-**Capri for Windows 11 `v1.0.0`** marks the first stable General Availability release of the 3-process native Windows 11 companion (**.NET 10 WPF** · **Zero-Qt Python Brain** · **60 FPS Rust Win32 2D Avatar**), following a multi-pass full-stack audit across security, runtime stability, UI, and packaging.
+### 1. Security & Tool Policy
+- **`open_app`:** blocked script interpreters (`powershell`, `cmd`, `python`, `mshta`, `rundll32`, `shutdown`, etc.) and CLI flags (`-`/`/`); multi-word Start Menu apps (`Google Chrome`, `OBS Studio`, `Telegram Desktop`) launch normally. Excluded `open_app`, `close_app`, `window_action`, `mcp__*`, and memory-mutating tools from session auto-approval.
+- **Chat attachments & Taint Guard:** wrapped attached PDF/DOCX/XLSX/TXT/image content in `<attachment_content untrusted="true">` with Taint Guard persistence across restarts; blocked UNC paths, symlinks, and sensitive files (`.env`, SSH, browser stores) before reading.
+- **Shell & network allowlists:** switched `git branch` to a strict read-only flag allowlist (blocking `-f` and branch creation), blocked `winget --proxy/--header`, `sort.exe /O`, and diagnostic remote-host flags (`-ComputerName`, `/S`, `/SERVER`), and added `get_weather` to Taint Guard with `<web_page_content untrusted="true">`.
+- **Secrets & archives:** blocked `\r`/`\n`/`\x00` in `.env`, scrubbed `mcp.servers[*].env` literals from backups, switched `doc_reader.py` to bounded streaming ZIP reads, and wrapped non-dict MCP outputs in `<mcp_tool_output untrusted="true">`.
 
-### 1. Deep Security & Policy Hardening
-- **`open_app` Hardening:** blocks script interpreters (`powershell`, `cmd`, `python`, `mshta`, `rundll32`, `shutdown`, etc.) and CLI flags (`-`/`/`) while keeping multi-word Start Menu app launches (`Google Chrome`, `OBS Studio`, `Telegram Desktop`) working smoothly; excluded `open_app`, `close_app`, `window_action`, `mcp__*`, and memory-mutating tools from session auto-approval.
-- **Attachments & Taint Guard:** wraps attached PDF/DOCX/XLSX/TXT/image content in `<attachment_content untrusted="true">` with full Taint Guard persistence across restarts/compacted sessions; rejects UNC paths, symlinks, and sensitive files (`.env`, SSH, browser stores) before reading.
-- **Shell & Network Policy:** strict read-only allowlist for `git branch` (blocking `-f` and branch creation), blocked `winget --proxy/--header`, `sort.exe /O`, and diagnostic remote-host flags (`-ComputerName`, `/S`, `/SERVER`, aliases & Unicode dashes) across all policy modes; added `get_weather` to Taint Guard with `<web_page_content untrusted="true">` framing.
-- **Secrets & Archive Defense:** blocks `\r`/`\n`/`\x00` newline injection in `.env`, scrubs `mcp.servers[*].env` literals from backups, enforces bounded streaming ZIP reads in `doc_reader.py`, and wraps non-dict MCP tool outputs in `<mcp_tool_output untrusted="true">`.
+### 2. Core, Voice & Storage Fixes
+- **Groq `429` OTPM retry:** automatically caps `max_tokens` from Groq's `Limit`/`Used` budget and retries cleanly.
+- **History & abort safety:** rolls back incomplete tool-call turns cleanly on errors and mid-tool aborts without leaving dangling `tool_calls` in SQLite; strips stale `tool_calls` on HTTP 400 fallback.
+- **Memory, reminders & voice:** fixed `MemoryStore.load()` handling of `"entries"` keys and malformed records, added reminder TTS wake-word echo suppression + avatar `idle` reset + task cancellation on exit, cleaned up Fish TTS temp `.mp3` files on cancel, and fixed wake-word thread generation checks.
 
-### 2. Agent, Voice & Storage Reliability
-- **Groq `429` OTPM Auto-Retry:** automatically parses `Limit` and `Used` output-token budgets on Groq `429` responses and retries cleanly with a safe capped `max_tokens`.
-- **Clean History Rollback:** truncates dangling `assistant(tool_calls)` / `role="tool"` entries on multi-iteration errors and mid-tool aborts without losing the user's turn; strips stale `tool_calls` on HTTP 400 fallback.
-- **Memory, Reminders & Voice:** resilient `MemoryStore.load()` (safe against `"entries"` keys and malformed entries), reminder TTS wake-word echo suppression & avatar `idle` reset + clean task cancellation on shutdown, Fish TTS temp `.mp3` cleanup, and wake-word thread generation safety.
-
-### 3. WPF, Rust Avatar & Installer Stability
-- **Rust Avatar (`sprites.rs`):** clamped `slice_auto_sheet` to `1..=256` frames (preventing wide-PNG OOM) and added explicit bundled-sprite fallback when a custom skin PNG is corrupted.
-- **Micro-HUD & Cyberdeck:** fixed `AnchorTo()` overwriting Micro-HUD's `500px` expand (`↕`) and `320px` passive height ceilings, guarded `OnHudAttachFileClick` with `_modalDialogOpen`, and added `try/catch` protection to `Restart Avatar` and `ApiKeysWindow.DragMove()`.
-- **Updater & Dark Inno Setup 6:** strips UTF-8 BOM in `CapriUpdater.ParseSha256Sums`, writes BOM-free `SHA256SUMS`, adds `[InstallDelete]` for clean `sc ↔ fd` upgrades, and enforces `publish_mode='both'` for GitHub Release uploads.
+### 3. WPF UI, Rust Avatar & Installer Fixes
+- **Rust Avatar (`sprites.rs`):** clamped `slice_auto_sheet` to `1..=256` frames and added bundled-sprite fallback when a custom skin PNG is corrupted.
+- **Micro-HUD & Cyberdeck:** fixed `AnchorTo()` overwriting Micro-HUD's `500px` expand (`↕`) and `320px` passive heights, guarded file-attach dialog with `_modalDialogOpen`, and added error handling to `Restart Avatar` and `ApiKeysWindow.DragMove()`.
+- **Updater & Installer:** stripped UTF-8 BOM in `CapriUpdater.ParseSha256Sums`, switched `SHA256SUMS` output to BOM-free UTF-8, added Inno Setup `[InstallDelete]` for clean `sc ↔ fd` upgrades, and required `publish_mode='both'` for release uploads.
 
 ---
 
@@ -41,8 +39,6 @@
 
 ## Кратко по-русски
 
-**`v1.0.0` (1 января 2027)** — первый стабильный релиз **Capri для Windows 11** после двух раундов независимого аудита по всем трём стекам:
-
-- **Безопасность:** закрыты обходы `open_app` (интерпретаторы/CLI-флаги), `git branch -f`, `winget`/`sort.exe`/remote-флаги (NTLMv2), вложения обёрнуты в `<attachment_content untrusted="true">` с Taint Guard, защищены `.env` (от newline-инъекций), `doc_reader` (от ZIP-бомб) и бэкапы (очистка `mcp.servers[*].env`).
-- **Надёжность ядра и голоса:** авто-ретрай Groq `429` OTPM по `max_tokens`, чистый откат истории при сбое/отмене tool-вызовов, устойчивый `MemoryStore.load()`, сброс аватара в `idle` и подавление эха после напоминаний, чистка temp-файлов Fish TTS.
-- **WPF, Rust и установщик:** починен `500px` expand в Micro-HUD, фоллбэк и защита от OOM в `sprites.rs`, `SHA256SUMS` без BOM и чистые апгрейды `[InstallDelete]` в тёмном Inno Setup 6 (**317/317 тестов**).
+- **Безопасность:** в `open_app` заблокированы интерпретаторы и CLI-флаги (обычные многословные приложения вроде Google Chrome / OBS Studio запускаются штатно), закрыты `git branch -f`, `winget --proxy/--header`, `sort.exe /O` и remote-флаги (NTLMv2); вложения обёрнуты в `<attachment_content untrusted="true">` с Taint Guard и защитой от UNC/симлинков/`.env`; закрыты newline-инъекции в `.env`, ZIP-бомбы в `doc_reader` и утечка `mcp.servers[*].env` в бэкапах.
+- **Ядро, память и голос:** добавлен авто-ретрай Groq `429` OTPM по `max_tokens`, починен откат истории при ошибке/отмене во время tool-вызовов, исправлен `MemoryStore.load()`, добавлены подавление эха и сброс аватара в `idle` после напоминаний, чистка temp-файлов Fish TTS.
+- **UI, Rust и установщик:** починен `500px` expand (`↕`) и пассивный лимит `320px` в Micro-HUD, добавлены фоллбэк и лимит `1..=256` кадров в `sprites.rs`, `SHA256SUMS` без BOM и `[InstallDelete]` для чистых апгрейдов в Inno Setup (**317/317 тестов**).
