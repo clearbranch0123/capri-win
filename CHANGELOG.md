@@ -2,6 +2,14 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v1.0.0 (Stable General Availability — January 1, 2027)
+
+The first **1.0 General Availability** release of **Capri for Windows 11** — completing the 3-process native architecture (**.NET 10 WPF** · **Zero-Qt Python Brain** · **Rust Win32 2D Avatar**), Stitch Terminal UI, Offline Piper TTS, Skins Manager, Visual MCP Manager, API Keys Manager, and multi-pass security & reliability hardening:
+
+- **Deep Security & Policy Hardening (`policy.py`, `desktop.py`, `attachments.py`, `doc_reader.py`, `config.py`, `mcp_client.py`, `web.py`):** blocked script interpreters and CLI flags in `open_app` while keeping multi-word Start Menu app launches working, excluded `open_app`/`close_app`/`window_action`/`mcp__*`/`MEMORY_MUTATING_TOOLS` from session auto-approval, added strict `git branch` read-only allowlisting, blocked `winget --proxy/--header`, `sort.exe /O`, and diagnostic remote-host flags (`-ComputerName`/`/S`/`/SERVER`) across all policy modes, wrapped chat attachments & `get_weather` / non-dict MCP outputs in `untrusted="true"` XML tags with Taint Guard persistence, blocked UNC/symlink/sensitive-file attachments, rejected `.env` newline injection, added bounded streaming ZIP decompression in `doc_reader`, and scrubbed `mcp.servers[*].env` literals from backups.
+- **Agent, Voice & Storage Reliability (`agent.py`, `memory.py`, `living_loop.py`, `sessions.py`, `tts.py`, `wake.py`):** added Groq `429` OTPM `max_tokens` auto-retry (accounting for both `Limit` and `Used`), clean turn rollback on multi-iteration errors and mid-tool aborts, HTTP 400 fallback stripping stale `tool_calls`, resilient `MemoryStore.load()` (safe against `"entries"` keys and malformed items), reminder TTS wake-word echo suppression & avatar `idle` reset, Fish TTS temp cleanup, and wake-word thread generation safety.
+- **WPF, Rust Avatar & Installer Polish (`sprites.rs`, `QuickAskWindow.xaml.cs`, `MainWindow.Hub.cs`, `ApiKeysWindow.xaml.cs`, `CapriUpdater.cs`, `capri_v03_setup.iss`, `build_v03_release.ps1`, `release.yml`):** clamped `slice_auto_sheet` to `1..=256` frames and added bundled-only fallback for corrupt user skin PNGs, fixed Micro-HUD `500px` expand and `320px` passive height ceilings in `AnchorTo()`, guarded `OnHudAttachFileClick` with `_modalDialogOpen`, added `try/catch` in `Restart Avatar` & `ApiKeysWindow.DragMove()`, stripped UTF-8 BOM in `CapriUpdater.ParseSha256Sums` & wrote BOM-free `SHA256SUMS`, added Inno Setup `[InstallDelete]` for clean `sc ↔ fd` upgrades, and guarded CI release uploads (`239` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **317/317 passed**).
+
 ## v0.9.1 (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
 
 A focused polish, optimization, and hardening release built on `v0.9.0`:

@@ -959,7 +959,7 @@ public partial class MainWindow
             return info.Split('+')[0].Trim();
         }
         var ver = asm.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.9.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.0.0";
     }
 
     private async void OnHubCheckUpdateClick(object sender, RoutedEventArgs e)

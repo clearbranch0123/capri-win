@@ -6,14 +6,15 @@ Security fixes are applied to the active `capri-win` Windows 11 release line on 
 
 | Version | Supported |
 | ------- | --------- |
-| `0.9.x` | Yes |
-| `0.8.x` | Legacy (upgrade to `0.9.x`) |
-| `0.7.x` | Legacy (upgrade to `0.9.x`) |
-| `0.6.x` | Legacy (upgrade to `0.9.x`) |
-| `0.5.x` | Legacy (upgrade to `0.9.x`) |
-| `0.4.x` | Legacy (upgrade to `0.9.x`) |
-| `0.3.x` | Legacy (upgrade to `0.9.x`) |
-| `0.2.x` | Legacy (upgrade to `0.9.x`) |
+| `1.0.x` | Yes |
+| `0.9.x` | Legacy (upgrade to `1.0.x`) |
+| `0.8.x` | Legacy (upgrade to `1.0.x`) |
+| `0.7.x` | Legacy (upgrade to `1.0.x`) |
+| `0.6.x` | Legacy (upgrade to `1.0.x`) |
+| `0.5.x` | Legacy (upgrade to `1.0.x`) |
+| `0.4.x` | Legacy (upgrade to `1.0.x`) |
+| `0.3.x` | Legacy (upgrade to `1.0.x`) |
+| `0.2.x` | Legacy (upgrade to `1.0.x`) |
 
 ## Reporting a Vulnerability (Private Disclosure)
 
@@ -59,5 +60,5 @@ All tool executions pass through `ToolPolicyEngine` (fail-closed by default when
 
 - Official Windows release artifacts (`Capri.Desktop.exe`, `capri-brain.exe`, `capri-avatar-win.exe`, `Capri-Win-*-Setup.exe`, and `Capri-Win-*-Portable.zip`) are built via `.github/workflows/release.yml` (running `packaging/windows/build_v03_release.ps1 -LockedSync`) from commits that pass the automated test suite (`.github/workflows/ci.yml`).
 - Only repository **maintainers / committers** (`clearbranch0123`) are authorized to trigger release builds and manage code-signing configuration.
-- Current release artifacts (`v0.9.1`) are built on GitHub Actions with **Sigstore Build Provenance Attestations** (`actions/attest-build-provenance`, verifiable via `gh attestation verify`) and SHA-256 integrity verification (`SHA256SUMS-v0.9.1.txt`, checked automatically by the in-app updater), though they are not yet Authenticode-signed by a commercial/OSS CA certificate. Trusted CA code signing via GitHub Actions is planned once a commercial/OSS CA certificate is available.
+- Current release artifacts (`v1.0.0`) are built on GitHub Actions with **Sigstore Build Provenance Attestations** (`actions/attest-build-provenance`, verifiable via `gh attestation verify`) and SHA-256 integrity verification (`SHA256SUMS-v1.0.0.txt`, checked automatically by the in-app updater), though they are not yet Authenticode-signed by a commercial/OSS CA certificate. Trusted CA code signing via GitHub Actions is planned once a commercial/OSS CA certificate is available.
 - **Privacy guarantee:** Capri for Windows 11 collects zero telemetry, zero analytics, and transmits zero user data to any external server unless the user explicitly configures a cloud LLM/TTS/STT/Vision API key or invokes an opt-in web/MCP tool.

@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <RootNamespace>Capri.Desktop.Core</RootNamespace>
-    <Version>0.9.1</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
 </Project>

@@ -2,6 +2,10 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
+## v1.0.0 (Stable General Availability — January 1, 2027)
+- **Full-Stack Security & Policy Hardening:** hardened `open_app` against script interpreters & CLI flags, strict `git branch` allowlist, blocked `winget`/`sort.exe`/remote-host NTLMv2 bypasses, `<attachment_content untrusted="true">` framing + Taint Guard persistence, bounded ZIP reads in `doc_reader`, `.env` newline rejection, and `mcp.servers[*].env` backup scrubbing.
+- **Runtime, Voice, WPF, Rust & Installer Polish:** Groq 429 OTPM `max_tokens` auto-retry, clean mid-tool error/abort history rollback, resilient `MemoryStore.load()`, reminder TTS wake-word & avatar `idle` cleanup, Micro-HUD `500px` expand fix, Rust corrupt-PNG bundled fallback & `slice_auto_sheet` OOM clamp, BOM-free `SHA256SUMS`, and Inno Setup `[InstallDelete]` (`239` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = `317/317` tests).
+
 ## v0.9.1 (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
 - **Dark Inno Setup 6 & Decluttered Settings:** native Windows 11 Dark Mode installer (`WizardStyle=modern dynamic`), cleaner Welcome flow & emblem, decluttered Voice/Vision/Host Settings with collapsible **Advanced (Host)**, and curated editable **Vision model picker** (`gemini-3.5-flash-lite` + filtered `↻`).
 - **Token Optimization & Security Polish:** stale completed-turn tool-output compaction with balanced untrusted XML tags, Taint Guard persistence across startup/resume/compacted turns, PNG `IHDR` pixel-bomb limits in C# & Rust with corrupt-PNG fallback, verified SHA-256 pinning for Piper TTS, and auto-create GitHub Release in `release.yml` (`238` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = `316/316` tests).

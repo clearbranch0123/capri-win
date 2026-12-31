@@ -2,6 +2,14 @@
 
 🇬🇧 **[English](CHANGELOG.md)** · 🇷🇺 **Русский**
 
+## v1.0.0 (Стабильный релиз General Availability — 1 января 2027)
+
+Первый стабильный релиз **`1.0`** **Capri для Windows 11** — завершённая 3-процессная нативная архитектура (**.NET 10 WPF** · **Zero-Qt Python Brain** · **Rust Win32 2D-аватар**), интерфейс Stitch Terminal, офлайн Piper TTS, менеджер скинов, визуальный MCP-менеджер, менеджер API-ключей и многоступенчатый аудит безопасности и стабильности:
+
+- **Усиление безопасности и политики инструментов (`policy.py`, `desktop.py`, `attachments.py`, `doc_reader.py`, `config.py`, `mcp_client.py`, `web.py`):** в `open_app` заблокированы системные интерпретаторы и CLI-флаги (при сохранении запуска многословных программ вроде Google Chrome / OBS Studio), `open_app`/`close_app`/`window_action`/`mcp__*` и мутации памяти исключены из авто-одобрения на чат, введён строгий allowlist для `git branch`, заблокированы `winget --proxy/--header`, `sort.exe /O` и remote-флаги (`-ComputerName`/`/S`/`/SERVER`) во всех режимах политики, вложения и `get_weather`/non-dict MCP обёрнуты в `untrusted="true"` с сохранением Taint Guard, заблокированы UNC/симлинки/чувствительные файлы во вложениях, newline-инъекция в `.env`, ZIP-бомбы в `doc_reader` и утечка `mcp.servers[*].env` в бэкапах.
+- **Надёжность агента, голоса и памяти (`agent.py`, `memory.py`, `living_loop.py`, `sessions.py`, `tts.py`, `wake.py`):** авто-ретрай Groq `429` OTPM по `max_tokens` с учётом `Limit` и `Used`, чистый откат истории при ошибке/отмене во время tool-вызовов, устойчивый `MemoryStore.load()`, подавление эха Wake-Word и сброс аватара в `idle` после напоминаний, очистка temp-файлов Fish TTS и защита потоков `wake.py`.
+- **Полировка WPF, Rust-аватара и инсталлятора (`sprites.rs`, `QuickAskWindow.xaml.cs`, `MainWindow.Hub.cs`, `ApiKeysWindow.xaml.cs`, `CapriUpdater.cs`, `capri_v03_setup.iss`, `build_v03_release.ps1`, `release.yml`):** кламп `1..=256` кадров в `slice_auto_sheet` и фоллбэк на встроенные спрайты при битом PNG, починено расширение Micro-HUD до `500px` и пассивный лимит `320px`, защита `_modalDialogOpen` при прикреплении файлов, `try/catch` в `Restart Avatar` и `DragMove()`, `SHA256SUMS` без UTF-8 BOM, `[InstallDelete]` для чистых апгрейдов `sc ↔ fd` и защита от неполных релиз-загрузок в CI (`239` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **317/317 passed**).
+
 ## v0.9.1 (Тёмный Inno Setup 6, разгрузка Настроек + выбор Vision-моделей, оптимизация токенов и фиксы безопасности)
 
 Релиз полировки, оптимизации и усиления безопасности поверх `v0.9.0`:
