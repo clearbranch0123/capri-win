@@ -1194,8 +1194,8 @@ class CapriAgent:
                         limit_val = int(otpm_match.group(1))
                         used_m = re.search(r"used\s+(\d+)", err_low)
                         remaining = limit_val - int(used_m.group(1)) if used_m else limit_val
-                        capped_max = max(128, min(remaining - 64, cur_max - 1))
-                        if capped_max < cur_max:
+                        capped_max = min(remaining - 64, cur_max - 1)
+                        if 128 <= capped_max < cur_max:
                             request_kwargs["max_tokens"] = capped_max
                             response = await client.chat.completions.create(**request_kwargs)
                         else:
@@ -1523,9 +1523,9 @@ class CapriAgent:
                         }
                     )
                 if self._abort_requested:
-                    # Clean up any dangling assistant(tool_calls) without matching tool outputs
-                    if len(self.history) > turn_start_idx:
-                        del self.history[turn_start_idx:]
+                    # Clean up dangling assistant(tool_calls)/tool entries while keeping the turn's user message
+                    if len(self.history) > turn_start_idx + 1:
+                        del self.history[turn_start_idx + 1:]
                     break
                 # Loop breaker: stop duplicate (name, args) back-to-back calls or 3x consecutive spam of one tool
                 if (_is_tool_loop(turn_tools) or iteration >= max_tool_iterations) and not synthesis_round_used:

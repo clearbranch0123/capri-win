@@ -1060,14 +1060,33 @@ def _is_trusted_shell_segment(tokens: list[str]) -> bool:
             for a in args
         )
 
-    # Block remote-host flags on diagnostic binaries/cmdlets to prevent outbound SMB/RPC NTLMv2 leaks
-    if exe in ("get-service", "get-process", "tasklist", "systeminfo", "driverquery", "get-hotfix", "qprocess"):
-        for a in args:
-            low = a.split("=", 1)[0].split(":", 1)[0].lower()
-            if low in ("-computername", "-cn", "/s", "/server") or low.startswith("-computer"):
-                return False
+    if _has_remote_host_flag(exe, args):
+        return False
 
     return exe in SAFE_READONLY_BINARIES or exe in TRUSTED_EXTRA_SHELL_BINARIES
+
+
+_REMOTE_HOST_DIAG_BINARIES: frozenset[str] = frozenset({
+    "get-service", "gsv", "get-process", "gps", "ps",
+    "tasklist", "systeminfo", "driverquery", "get-hotfix", "qprocess",
+})
+
+
+def _has_remote_host_flag(exe: str, args: list[str]) -> bool:
+    """Return True if a diagnostic cmdlet/binary carries remote-host flags (-ComputerName/-Co/-Cn, /S, /SERVER)."""
+    if exe not in _REMOTE_HOST_DIAG_BINARIES:
+        return False
+    for a in args:
+        if not a:
+            continue
+        # Normalize Unicode dashes (U+2013/2014/2015) to ASCII '-'
+        norm = a
+        if norm[0] in _PS_DASH_CHARS:
+            norm = "-" + norm[1:]
+        low = norm.split("=", 1)[0].split(":", 1)[0].lower()
+        if low in ("-cn", "/s", "/server") or low.startswith("-co"):
+            return True
+    return False
 
 
 def _split_top_level_semicolons(command: str) -> Optional[list[str]]:
@@ -1226,6 +1245,9 @@ def is_safe_readonly_shell_command(command: str) -> bool:
 
     if exe in _SAFE_PATH_CHECK_COMMANDS:
         return _validate_path_check_args(args)
+
+    if _has_remote_host_flag(exe, args):
+        return False
 
     return exe in SAFE_READONLY_BINARIES
 

@@ -221,13 +221,22 @@ async def open_app(app_name: str) -> str:
         "taskkill", "format", "diskpart", "bcdedit", "icacls", "takeown",
     })
     raw_bin_stem = Path(parts[0].strip('"\'')).stem.lower()
-    if raw_bin_stem in _BLOCKED_OPEN_APP_BINARIES or len(parts) > 1:
+    if raw_bin_stem in _BLOCKED_OPEN_APP_BINARIES:
         return (
-            f"Запуск системных интерпретаторов или передача CLI-аргументов через open_app запрещены ('{app_name}'). "
+            f"Запуск системных интерпретаторов через open_app запрещён ('{app_name}'). "
             "Для запуска обычных приложений укажи только название программы."
         )
 
-    exe = shutil.which(parts[0])
+    has_cli_flags = any(p.startswith(("-", "/")) for p in parts[1:])
+    if has_cli_flags:
+        return (
+            f"Передача CLI-аргументов через open_app запрещена ('{app_name}'). "
+            "Укажи только название программы."
+        )
+
+    # Only launch via PATH when a single token was given (so multi-word names like "Google Chrome" /
+    # "OBS Studio" fall through cleanly to Start Menu .lnk discovery via `_resolve_windows_app_target`).
+    exe = shutil.which(parts[0]) if len(parts) == 1 else None
     try:
         if exe:
             creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
@@ -240,7 +249,7 @@ async def open_app(app_name: str) -> str:
             )
             return f"Приложение '{app_name}' успешно запущено."
 
-        resolved = _resolve_windows_app_target(parts[0])
+        resolved = _resolve_windows_app_target(target_cmd if len(parts) > 1 else parts[0])
         if resolved is not None:
             if resolved.name.lower() == "update.exe" and "discord" in str(resolved).lower():
                 creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
