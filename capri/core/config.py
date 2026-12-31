@@ -321,6 +321,24 @@ def scrub_config_secrets(data: dict) -> dict:
         cleaned["voice"]["fish_audio_api_key"] = ""
         cleaned["voice"]["elevenlabs_api_key"] = ""
         cleaned["voice"]["gemini_api_key"] = ""
+        if "groq_api_key" in cleaned["voice"]:
+            cleaned["voice"]["groq_api_key"] = ""
+    if isinstance(cleaned.get("mcp"), dict) and isinstance(cleaned["mcp"].get("servers"), list):
+        mcp_copy = dict(cleaned["mcp"])
+        scrubbed_servers = []
+        for srv in mcp_copy["servers"]:
+            if isinstance(srv, dict):
+                srv_copy = dict(srv)
+                if isinstance(srv_copy.get("env"), dict):
+                    srv_copy["env"] = {
+                        str(k): (str(v) if (str(v).startswith("${") and str(v).endswith("}")) else "")
+                        for k, v in srv_copy["env"].items()
+                    }
+                scrubbed_servers.append(srv_copy)
+            else:
+                scrubbed_servers.append(srv)
+        mcp_copy["servers"] = scrubbed_servers
+        cleaned["mcp"] = mcp_copy
     return cleaned
 
 
@@ -430,6 +448,9 @@ def load_config(config_path: Optional[Path] = None) -> AppConfig:
 
 def update_env_value(key: str, value: str, env_path: Optional[Path] = None) -> bool:
     """Безопасно сохраняет или обновляет переменную окружения в файле .env и в os.environ."""
+    if any(c in str(key) for c in ("\r", "\n", "\x00", "=")) or any(c in str(value) for c in ("\r", "\n", "\x00")):
+        logger.error("Rejected unsafe characters (newline/NUL) in .env key/value (%s)", key)
+        return False
     if env_path is None:
         env_path = _resolve_writable_env_path()
     try:

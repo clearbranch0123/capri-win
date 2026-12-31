@@ -545,7 +545,7 @@ class WakeWordListener:
                     dtype="int16",
                     channels=1,
                 ) as stream:
-                    while self.running and not self._paused:
+                    while _still_active() and not self._paused:
                         data, _ = stream.read(block_size)
                         if not data:
                             continue

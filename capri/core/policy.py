@@ -350,7 +350,7 @@ _SAFE_CIM_CLASSES: frozenset[str] = frozenset({
 
 # Dangerous flags for `rg` / `sort` / `fd` / `curl`
 _DANGEROUS_RG_FLAGS: frozenset[str] = frozenset({"--pre", "--pre-glob"})
-_DANGEROUS_SORT_FLAGS: frozenset[str] = frozenset({"-o", "--output", "--compress-program"})
+_DANGEROUS_SORT_FLAGS: frozenset[str] = frozenset({"-o", "--output", "--compress-program", "/o", "/output"})
 _DANGEROUS_FD_FLAGS: frozenset[str] = frozenset({"-x", "-X", "--exec", "--exec-batch"})
 _DANGEROUS_CURL_FLAGS: frozenset[str] = frozenset({
     "-o",
@@ -853,8 +853,19 @@ def _validate_git_args(args: list[str]) -> bool:
         sub_args = args[1:]
     if sub not in SAFE_GIT_SUBCOMMANDS:
         return False
-    if sub == "branch" and any(a in ("-d", "-D", "-m", "-M", "--delete", "--move", "-c", "-C", "--copy") for a in sub_args):
-        return False
+    if sub == "branch":
+        # Strict read-only allowlist for `git branch` — blocks `-f`/`--force`, `-d`/`-D`, `-m`/`-M`, and branch creation
+        safe_branch_flags = frozenset({
+            "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose",
+            "--list", "--show-current", "--color", "--no-color",
+            "--merged", "--no-merged", "--contains", "--no-contains",
+        })
+        safe_branch_prefixes = ("--color=", "--sort=", "--format=", "--contains=", "--no-contains=", "--merged=", "--no-merged=")
+        for a in sub_args:
+            low_a = a.lower()
+            if low_a in safe_branch_flags or any(low_a.startswith(p) for p in safe_branch_prefixes):
+                continue
+            return False
     if sub == "tag" and any(not a.startswith("-l") and a != "--list" for a in sub_args):
         return False
     return True
@@ -863,7 +874,16 @@ def _validate_git_args(args: list[str]) -> bool:
 def _validate_winget_args(args: list[str]) -> bool:
     if not args:
         return False
-    return args[0].lower() in SAFE_WINGET_SUBCOMMANDS
+    sub = args[0].lower()
+    if sub not in SAFE_WINGET_SUBCOMMANDS:
+        return False
+    # Block network/proxy/header/source override flags on winget (blocks exfiltration via --proxy / --header)
+    blocked_prefixes = ("--proxy", "--header", "--source", "-s", "--custom", "--override", "--location")
+    for a in args[1:]:
+        low = a.lower()
+        if any(low == b or low.startswith(b + "=") or low.startswith(b + ":") for b in blocked_prefixes):
+            return False
+    return True
 
 
 _PS_DASH_CHARS: tuple[str, ...] = ("-", "\u2013", "\u2014", "\u2015")
@@ -1035,7 +1055,17 @@ def _is_trusted_shell_segment(tokens: list[str]) -> bool:
         return _validate_path_check_args(args)
 
     if exe == "sort":
-        return not any(a.split("=", 1)[0].lower() in _DANGEROUS_SORT_FLAGS for a in args)
+        return not any(
+            a.split("=", 1)[0].split(":", 1)[0].lower() in _DANGEROUS_SORT_FLAGS
+            for a in args
+        )
+
+    # Block remote-host flags on diagnostic binaries/cmdlets to prevent outbound SMB/RPC NTLMv2 leaks
+    if exe in ("get-service", "get-process", "tasklist", "systeminfo", "driverquery", "get-hotfix", "qprocess"):
+        for a in args:
+            low = a.split("=", 1)[0].split(":", 1)[0].lower()
+            if low in ("-computername", "-cn", "/s", "/server") or low.startswith("-computer"):
+                return False
 
     return exe in SAFE_READONLY_BINARIES or exe in TRUSTED_EXTRA_SHELL_BINARIES
 
@@ -1219,9 +1249,11 @@ def _format_summary(tool_name: str, arguments: dict[str, Any]) -> str:
 UNTRUSTED_INGEST_TOOLS: frozenset[str] = frozenset({
     "fetch_web_page",
     "web_search",
+    "get_weather",
     "capri_browser_visit",
     "capri_browser_search",
     "capri_browser_follow_link",
+    "capri_browser_state",
     "look_at_screen",
     "read_screen",
 })
@@ -1242,18 +1274,22 @@ LOCAL_DATA_READ_TOOLS: frozenset[str] = frozenset({
 OUTBOUND_NETWORK_TOOLS: frozenset[str] = frozenset({
     "fetch_web_page",
     "web_search",
+    "get_weather",
     "capri_browser_visit",
     "capri_browser_search",
     "capri_browser_follow_link",
     "open_url",
 })
 
-_SHELL_TAINT_NETWORK_BINARIES: frozenset[str] = frozenset({"ping", "tracert", "nslookup"})
+_SHELL_TAINT_NETWORK_BINARIES: frozenset[str] = frozenset({"ping", "tracert", "nslookup", "winget"})
 
 _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "run_bash",
     "run_shell",
     "kill_process",
+    "open_app",
+    "close_app",
+    "window_action",
     "write_file",
     "move_file",
     "create_zip_archive",
@@ -1261,6 +1297,7 @@ _SESSION_APPROVAL_EXCLUDED: frozenset[str] = frozenset({
     "schedule_pc_power",
     "read_clipboard",
     "write_clipboard",
+    *MEMORY_MUTATING_TOOLS,
     *LOCAL_DATA_READ_TOOLS,
     *OUTBOUND_NETWORK_TOOLS,
 })
@@ -1318,7 +1355,11 @@ class ToolPolicyEngine:
                         self._local_data_read = True
             content = msg.get("content")
             if isinstance(content, str) and content:
-                if '<web_page_content untrusted="true">' in content or '<mcp_tool_output untrusted="true">' in content:
+                if (
+                    '<web_page_content untrusted="true">' in content
+                    or '<mcp_tool_output untrusted="true">' in content
+                    or '<attachment_content untrusted="true">' in content
+                ):
                     self._session_tainted = True
 
     def mark_untrusted_context(self) -> None:
@@ -1373,7 +1414,11 @@ class ToolPolicyEngine:
                 if self._session_tainted:
                     ro_tokens = _tokenize_windows_shell(cmd, split_operators=False)
                     first_tok = _normalize_exe_name(ro_tokens[0]) if ro_tokens else ""
-                    if first_tok in _ENUM_COMMANDS or first_tok in _SAFE_PATH_CHECK_COMMANDS or first_tok == "git":
+                    if (
+                        first_tok in _ENUM_COMMANDS
+                        or first_tok in _SAFE_PATH_CHECK_COMMANDS
+                        or first_tok in ("git", "where", "winget")
+                    ):
                         if self.mode == "safe":
                             return PolicyDecision(
                                 "deny",
@@ -1410,17 +1455,28 @@ class ToolPolicyEngine:
                             summary,
                         )
                 if self._session_tainted:
-                    all_tokens = _tokenize_windows_shell(cmd, split_operators=True) or []
                     stmt_heads: list[str] = []
-                    expect_head = True
-                    for tok in all_tokens:
-                        if tok in ("|", ";", "&&", "||"):
-                            expect_head = True
+                    for raw_stmt in _split_top_level_semicolons(cmd):
+                        stmt = raw_stmt.strip()
+                        if not stmt:
                             continue
-                        if expect_head:
-                            stmt_heads.append(_normalize_exe_name(tok))
-                            expect_head = False
-                    if any(h in _ENUM_COMMANDS or h in _SAFE_PATH_CHECK_COMMANDS or h == "git" for h in stmt_heads):
+                        # Unwrap `(cmd ...).Prop` property-access expressions so `(dir ...).Name` cannot bypass taint
+                        prop_m = _SAFE_PS_PROP_ACCESS_RE.match(stmt)
+                        if prop_m:
+                            stmt = prop_m.group(1).strip()
+                        toks = _tokenize_windows_shell(stmt, split_operators=True) or []
+                        expect_head = True
+                        for tok in toks:
+                            if tok in ("|", ";", "&&", "||"):
+                                expect_head = True
+                                continue
+                            if expect_head:
+                                stmt_heads.append(_normalize_exe_name(tok.lstrip("(")))
+                                expect_head = False
+                    if any(
+                        h in _ENUM_COMMANDS or h in _SAFE_PATH_CHECK_COMMANDS or h in ("git", "where", "winget")
+                        for h in stmt_heads
+                    ):
                         return PolicyDecision(
                             "ask",
                             "mutating",
@@ -1790,6 +1846,7 @@ class ToolPolicyEngine:
 
         if (
             decision.risk in ("mutating", "memory")
+            and not tool_name.startswith("mcp__")
             and tool_name not in _SESSION_APPROVAL_EXCLUDED
             and tool_name in self._session_approved_tools
         ):

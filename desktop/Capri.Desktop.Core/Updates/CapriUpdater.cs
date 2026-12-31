@@ -169,9 +169,9 @@ public static class CapriUpdater
         {
             return map;
         }
-        foreach (var rawLine in content.Split('\n'))
+        foreach (var rawLine in content.TrimStart('\uFEFF').Split('\n'))
         {
-            var line = rawLine.Trim();
+            var line = rawLine.Trim().TrimStart('\uFEFF');
             if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
             var parts = line.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length != 2) continue;

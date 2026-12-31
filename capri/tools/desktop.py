@@ -210,12 +210,29 @@ async def open_app(app_name: str) -> str:
     if not parts or parts[0].startswith("-"):
         return f"Некорректное имя исполняемого файла: '{app_name}'."
 
+    # Block arbitrary CLI arguments and script interpreters / privileged system binaries in open_app
+    # (shell/script execution must go through policy-gated run_bash/run_shell, never open_app).
+    _BLOCKED_OPEN_APP_BINARIES = frozenset({
+        "powershell", "pwsh", "cmd", "command", "bash", "sh", "wsl",
+        "python", "python3", "pythonw", "py", "node", "deno", "bun", "ruby", "perl",
+        "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec",
+        "shutdown", "reboot", "reg", "regedit", "sc", "net", "net1", "netsh",
+        "schtasks", "wmic", "certutil", "bitsadmin", "curl", "wget", "ssh", "scp", "ftp",
+        "taskkill", "format", "diskpart", "bcdedit", "icacls", "takeown",
+    })
+    raw_bin_stem = Path(parts[0].strip('"\'')).stem.lower()
+    if raw_bin_stem in _BLOCKED_OPEN_APP_BINARIES or len(parts) > 1:
+        return (
+            f"Запуск системных интерпретаторов или передача CLI-аргументов через open_app запрещены ('{app_name}'). "
+            "Для запуска обычных приложений укажи только название программы."
+        )
+
     exe = shutil.which(parts[0])
     try:
         if exe:
             creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
             subprocess.Popen(
-                [exe] + parts[1:],
+                [exe],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,

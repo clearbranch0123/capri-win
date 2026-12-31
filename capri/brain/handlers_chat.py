@@ -178,6 +178,8 @@ class ChatHandlersMixin:
                         else:
                             skipped_names.append(os.path.basename(str(att_path)) or "file")
                     if items:
+                        if hasattr(self.agent, "policy_engine") and self.agent.policy_engine:
+                            self.agent.policy_engine.mark_untrusted_context()
                         prompt_text = await build_prompt_with_attachments(
                             params["text"],
                             items,

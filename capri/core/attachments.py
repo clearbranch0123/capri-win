@@ -90,9 +90,30 @@ def validate_image_limits(
 
 def classify_attachment(file_path: Path | str) -> Optional[AttachmentItem]:
     """Validate and classify a local file path into an image or text AttachmentItem."""
-    p = Path(file_path).expanduser()
-    if not p.exists() or not p.is_file():
+    from .policy import _touches_sensitive_path, is_unsafe_windows_fs_path
+
+    raw_str = str(file_path or "").strip()
+    if not raw_str:
         return None
+    unsafe, _reason = is_unsafe_windows_fs_path(raw_str)
+    if unsafe:
+        return None
+    if _touches_sensitive_path(raw_str):
+        return None
+
+    p = Path(raw_str).expanduser()
+    # Reject symlinks/reparse points before reading
+    try:
+        if p.is_symlink():
+            return None
+        resolved = p.resolve(strict=True)
+    except OSError:
+        return None
+    if _touches_sensitive_path(str(resolved)):
+        return None
+    if not resolved.is_file():
+        return None
+    p = resolved
     ext = p.suffix.lower()
     size = p.stat().st_size
 
@@ -191,6 +212,7 @@ async def build_prompt_with_attachments(
         return user_text
 
     from ..tools.screen import analyze_image_file
+    from ..tools.web import escape_untrusted_tag
 
     sections: list[str] = []
     base_text = (user_text or "").strip()
@@ -208,7 +230,11 @@ async def build_prompt_with_attachments(
             except Exception as e:
                 logger.warning(f"Image attachment analysis failed for {att.display_name}: {e}")
                 analysis = f"(Не удалось проанализировать изображение: {e})"
-            sections.append(f"[Прикреплённое изображение: {att.display_name}]\n{analysis}")
+            safe_body = escape_untrusted_tag(analysis, "attachment_content")
+            sections.append(
+                f"[Прикреплённое изображение: {att.display_name}]\n"
+                f'<attachment_content untrusted="true">\n{safe_body}\n</attachment_content>'
+            )
         elif att.kind == "document":
             try:
                 import asyncio
@@ -220,7 +246,11 @@ async def build_prompt_with_attachments(
                     max_chars=MAX_TEXT_CHARS_IN_PROMPT,
                 )
                 body = doc_text.strip() or "(Документ не содержит извлекаемого текстового слоя.)"
-                sections.append(f"[Прикреплённый документ: {att.display_name}]\n{body}")
+                safe_body = escape_untrusted_tag(body, "attachment_content")
+                sections.append(
+                    f"[Прикреплённый документ: {att.display_name}]\n"
+                    f'<attachment_content untrusted="true">\n{safe_body}\n</attachment_content>'
+                )
             except Exception as e:
                 sections.append(f"[Прикреплённый документ: {att.display_name}]\n(Ошибка чтения документа: {e})")
         else:
@@ -231,7 +261,11 @@ async def build_prompt_with_attachments(
                     raw = raw[:MAX_TEXT_CHARS_IN_PROMPT]
                     truncated = f"\n... [обрезано до {MAX_TEXT_CHARS_IN_PROMPT} символов]"
                 lang = att.path.suffix.lstrip(".").lower()
-                sections.append(f"[Прикреплённый файл: {att.display_name}]\n```{lang}\n{raw}{truncated}\n```")
+                safe_body = escape_untrusted_tag(f"```{lang}\n{raw}{truncated}\n```", "attachment_content")
+                sections.append(
+                    f"[Прикреплённый файл: {att.display_name}]\n"
+                    f'<attachment_content untrusted="true">\n{safe_body}\n</attachment_content>'
+                )
             except Exception as e:
                 sections.append(f"[Прикреплённый файл: {att.display_name}]\n(Ошибка чтения файла: {e})")
 

@@ -1109,7 +1109,8 @@ public partial class QuickAskWindow : Window
 
             var target = bounds ?? _lastBounds;
             var dpi = VisualTreeHelper.GetDpi(this);
-            double maxH = BubbleAnchorLayout.ComputeMaxHudHeight(target, BubbleAnchorLayout.DefaultMicroHudMaxHeight, dpi.DpiScaleY);
+            double desiredCeiling = _passiveMode ? 320.0 : InteractiveHudHeight;
+            double maxH = BubbleAnchorLayout.ComputeMaxHudHeight(target, desiredCeiling, dpi.DpiScaleY);
             if (Math.Abs(MaxHeight - maxH) > 1.0)
             {
                 MaxHeight = maxH;
@@ -1607,13 +1608,21 @@ public partial class QuickAskWindow : Window
             Multiselect = true,
             Filter = "Supported files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.pdf;*.docx;*.xlsx;*.txt;*.md;*.json;*.py;*.cs;*.rs;*.log|All files|*.*",
         };
-        if (dlg.ShowDialog(this) == true)
+        _modalDialogOpen = true;
+        try
         {
-            foreach (var f in dlg.FileNames)
+            if (dlg.ShowDialog(this) == true)
             {
-                AttachFile(f);
+                foreach (var f in dlg.FileNames)
+                {
+                    AttachFile(f);
+                }
+                QueryBox.Focus();
             }
-            QueryBox.Focus();
+        }
+        finally
+        {
+            _modalDialogOpen = false;
         }
     }
 

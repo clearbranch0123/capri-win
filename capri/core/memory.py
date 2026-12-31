@@ -603,12 +603,26 @@ class MemoryStore:
                 with open(self.file_path, "r", encoding="utf-8") as f:
                     raw_data = json.load(f)
                     if isinstance(raw_data, dict):
-                        items = raw_data.get("entries", raw_data)
-                        self.entries = {}
+                        # Only unwrap legacy `{"entries": {...}}` wrapper when it is NOT a user fact keyed "entries"
+                        maybe_wrapped = raw_data.get("entries")
+                        if (
+                            len(raw_data) == 1
+                            and isinstance(maybe_wrapped, dict)
+                            and "fact" not in maybe_wrapped
+                        ):
+                            items = maybe_wrapped
+                        else:
+                            items = raw_data
+                        loaded: dict[str, MemoryEntry] = {}
                         for k, v in items.items():
                             clean_k = str(k).lower().strip()[:64]
-                            if clean_k:
-                                self.entries[clean_k] = MemoryEntry.from_dict(clean_k, v)
+                            if not clean_k:
+                                continue
+                            try:
+                                loaded[clean_k] = MemoryEntry.from_dict(clean_k, v)
+                            except Exception as item_ex:
+                                logger.warning("Skipping malformed memory entry '%s': %s", clean_k, item_ex)
+                        self.entries = loaded
             except Exception as ex:
                 logger.warning(f"Failed to load memory store: {ex}")
 

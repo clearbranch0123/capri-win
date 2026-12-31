@@ -185,7 +185,11 @@ class MCPToolSpec:
 def format_mcp_call_result(result: Any, max_chars: int = 4000) -> str:
     """Extract clean readable text from an MCP `tools/call` response object."""
     if not isinstance(result, dict):
-        return str(result)
+        raw = str(result).strip() or "(пустой ответ MCP)"
+        if len(raw) > max_chars:
+            raw = raw[:max_chars].rstrip() + "\n... [обрезано]"
+        raw = _escape_mcp_output_tags(raw)
+        return f'<mcp_tool_output untrusted="true">\n{raw}\n</mcp_tool_output>'
     is_err = bool(result.get("isError", False))
     blocks = result.get("content")
     parts: list[str] = []

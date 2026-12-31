@@ -71,6 +71,12 @@ russian.DotNetStillMissing=Microsoft .NET 10 Desktop Runtime (x64) всё ещё
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AutostartGroup}"; Flags: unchecked
 
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\brain\_internal"
+#if RequireDotNetDesktop10 == "1"
+Type: files; Name: "{app}\coreclr.dll"
+#endif
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

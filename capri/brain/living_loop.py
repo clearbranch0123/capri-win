@@ -391,6 +391,8 @@ class LivingCompanionController:
                         ) -> None:
                             if ag is not None:
                                 ag._tts_active = True
+                                if hasattr(ag, "_emit_tts_state"):
+                                    ag._emit_tts_state(True)
                             try:
                                 await asyncio.wait_for(engine.speak(phrase), timeout=25.0)
                             except Exception:
@@ -398,6 +400,14 @@ class LivingCompanionController:
                             finally:
                                 if ag is not None and my_gen == getattr(ag, "_tts_gen", my_gen):
                                     ag._tts_active = False
+                                    if hasattr(ag, "_emit_tts_state"):
+                                        ag._emit_tts_state(False)
+                                    try:
+                                        from ..ui.client import notify_avatar
+                                        mood_now = str(getattr(getattr(ag, "emotions", None), "mood", "neutral") or "neutral")
+                                        await asyncio.to_thread(notify_avatar, "idle", None, {"mood": mood_now})
+                                    except Exception:
+                                        pass
 
                         rem_task = asyncio.create_task(_speak_rem())
                         self._rem_tts_task = rem_task
@@ -549,6 +559,14 @@ class LivingCompanionController:
             notify_task.cancel()
             try:
                 await notify_task
+            except asyncio.CancelledError:
+                pass
+        rem_task = getattr(self, "_rem_tts_task", None)
+        self._rem_tts_task = None
+        if rem_task is not None and not rem_task.done():
+            rem_task.cancel()
+            try:
+                await rem_task
             except asyncio.CancelledError:
                 pass
 

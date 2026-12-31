@@ -199,8 +199,21 @@ public partial class MainWindow
     private async void OnHubRestartAvatarClick(object sender, RoutedEventArgs e)
     {
         if (_supervisor is null) return;
-        await _supervisor.RestartChildAsync(ManagedChildKind.Avatar).ConfigureAwait(true);
-        HubStatusText.Text = UiStrings.T("Hub.StatusAvatarRestartRequested");
+        var btn = sender as System.Windows.Controls.Button;
+        if (btn is not null) btn.IsEnabled = false;
+        try
+        {
+            await _supervisor.RestartChildAsync(ManagedChildKind.Avatar).ConfigureAwait(true);
+            HubStatusText.Text = UiStrings.T("Hub.StatusAvatarRestartRequested");
+        }
+        catch (Exception ex)
+        {
+            HubStatusText.Text = UiStrings.F("Hub.StatusBrainRestartError", ex.Message);
+        }
+        finally
+        {
+            if (btn is not null) btn.IsEnabled = true;
+        }
     }
 
     private async void OnHubBugReportClick(object sender, RoutedEventArgs e)

@@ -490,6 +490,8 @@ class CapriAgent:
         )
         self.policy_engine.set_active_session(self.current_session_id)
         self._situational_context_provider: Optional[Callable[[], str]] = None
+        if hasattr(self, "initiative_engine") and self.initiative_engine:
+            self.initiative_engine.settings.enabled = bool(getattr(config.companion, "proactive_enabled", True))
         self.system_prompt = get_system_prompt(config)
         self.history: List[dict] = [
             {"role": "system", "content": self._build_full_prompt()}
@@ -593,10 +595,12 @@ class CapriAgent:
                 pass
 
     def is_speaking(self) -> bool:
-        """Возвращает True, если фоновая озвучка TTS ещё воспроизводится."""
+        """Возвращает True, если фоновая или потоковая озвучка TTS ещё воспроизводится."""
+        tts = getattr(self, "tts", None)
         return bool(
             getattr(self, "_tts_active", False)
             or (self._bg_tts_task is not None and not self._bg_tts_task.done())
+            or (tts is not None and getattr(tts, "_active_stream_session", None) is not None)
         )
 
     def stop_speaking(self, *, notify_idle: bool = True) -> bool:
@@ -879,6 +883,8 @@ class CapriAgent:
         if safety_cfg and hasattr(self, "policy_engine") and self.policy_engine:
             self.policy_engine.set_mode(getattr(safety_cfg, "tool_policy", "ask"))
             self.policy_engine.allow_shell_read_only = bool(getattr(safety_cfg, "allow_shell_read_only", True))
+        if hasattr(self, "initiative_engine") and self.initiative_engine:
+            self.initiative_engine.settings.enabled = bool(getattr(config.companion, "proactive_enabled", True))
         self.system_prompt = get_system_prompt(config)
         self.history[0] = {"role": "system", "content": self._build_full_prompt()}
         self.tts = VoiceSynthesizer(config.voice)
@@ -1178,7 +1184,23 @@ class CapriAgent:
                     response = await client.chat.completions.create(**request_kwargs)
                 except Exception as tool_exc:
                     err_low = str(tool_exc).lower()
-                    if "tool_choice" in request_kwargs and (
+                    otpm_match = (
+                        re.search(r"limit\s+(\d+)", err_low)
+                        if ("output tokens" in err_low or "otpm" in err_low or "reduce max_tokens" in err_low)
+                        else None
+                    )
+                    if otpm_match:
+                        cur_max = int(request_kwargs.get("max_tokens") or 1024)
+                        limit_val = int(otpm_match.group(1))
+                        used_m = re.search(r"used\s+(\d+)", err_low)
+                        remaining = limit_val - int(used_m.group(1)) if used_m else limit_val
+                        capped_max = max(128, min(remaining - 64, cur_max - 1))
+                        if capped_max < cur_max:
+                            request_kwargs["max_tokens"] = capped_max
+                            response = await client.chat.completions.create(**request_kwargs)
+                        else:
+                            raise
+                    elif "tool_choice" in request_kwargs and (
                         "tool_choice" in err_low
                         or "does not support" in err_low
                         or "unsupported" in err_low
@@ -1195,11 +1217,11 @@ class CapriAgent:
                         # Synthesize cleanly from already-executed tool results without raw tool_calls/tools.
                         request_kwargs.pop("tools", None)
                         request_kwargs.pop("tool_choice", None)
+                        clean_msgs = [
+                            m for m in (request_kwargs.get("messages") or [])
+                            if m.get("role") != "tool" and not m.get("tool_calls")
+                        ]
                         if turn_tools:
-                            clean_msgs = [
-                                m for m in (request_kwargs.get("messages") or [])
-                                if m.get("role") != "tool" and not m.get("tool_calls")
-                            ]
                             summary_lines = [
                                 f"- {t.get('name', 'tool')}: {str(t.get('result', ''))[:1200]}"
                                 for t in turn_tools
@@ -1214,7 +1236,7 @@ class CapriAgent:
                                 clean_msgs[0] = sys_copy
                             else:
                                 clean_msgs.insert(0, {"role": "system", "content": tool_summary_note.strip()})
-                            request_kwargs["messages"] = clean_msgs
+                        request_kwargs["messages"] = clean_msgs
                         response = await client.chat.completions.create(**request_kwargs)
                     elif "tools" in request_kwargs and (
                         "does not support tools" in err_low
@@ -1238,9 +1260,9 @@ class CapriAgent:
                     else:
                         raise
             except Exception as e:
-                # Откатываем последнее сообщение пользователя при ошибке LLM, чтобы не ломать диалог
-                if self.history and self.history[-1].get("role") == "user":
-                    self.history.pop()
+                # Откатываем весь текущий незавершённый ход (включая возможные tool_calls/tool), чтобы не сломать историю
+                if len(self.history) > turn_start_idx:
+                    del self.history[turn_start_idx:]
                 if stream_tts_session is not None:
                     stream_tts_session.cancel()
                     stream_tts_session = None
@@ -1501,6 +1523,9 @@ class CapriAgent:
                         }
                     )
                 if self._abort_requested:
+                    # Clean up any dangling assistant(tool_calls) without matching tool outputs
+                    if len(self.history) > turn_start_idx:
+                        del self.history[turn_start_idx:]
                     break
                 # Loop breaker: stop duplicate (name, args) back-to-back calls or 3x consecutive spam of one tool
                 if (_is_tool_loop(turn_tools) or iteration >= max_tool_iterations) and not synthesis_round_used:

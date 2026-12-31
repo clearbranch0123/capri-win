@@ -221,17 +221,17 @@ async def fetch_web_page(url: str, max_chars: int = 3000) -> str:
 
 @tool(description="Текущая погода и прогноз для города city (например 'Москва', 'Алматы') или текущей локации.")
 async def get_weather(city: str = "") -> str:
-    city_param = city.strip().replace(" ", "+")
+    city_param = urllib.parse.quote(city.strip(), safe="")
     url = f"https://wttr.in/{city_param}?format=%l:+%c+%t,+ветер+%w,+влажность+%h&lang=ru"
     if not city_param:
         url = "https://wttr.in/?format=%l:+%c+%t,+ветер+%w,+влажность+%h&lang=ru"
 
     try:
-        async with httpx.AsyncClient(timeout=6.0) as client:
+        async with httpx.AsyncClient(timeout=6.0, trust_env=False) as client:
             resp = await client.get(url, headers={"User-Agent": "curl/8.0"})
             if resp.status_code == 200:
-                text = resp.text.strip()
-                return f"Погода: {text}"
+                text = escape_untrusted_tag(resp.text.strip()[:500], "web_page_content")
+                return f'Погода:\n<web_page_content untrusted="true">\n{text}\n</web_page_content>'
             else:
                 return f"Не удалось получить погоду (код {resp.status_code})."
     except Exception as e:

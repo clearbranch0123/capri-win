@@ -215,6 +215,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if ("$($env:VALIDATED_PUBLISH_MODE)".Trim() -ne 'both') {
+            Write-Error "Publishing to a GitHub Release tag requires publish_mode='both' so SHA256SUMS includes all flavors."
+            exit 1
+          }
           $tag = "$($env:VALIDATED_TAG)".Trim()
           if ($tag -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
             Write-Error "Invalid validated tag: '$tag'"

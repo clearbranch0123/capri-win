@@ -553,20 +553,23 @@ def test_trusted_usability_game_mode_v2_and_relic_win11(monkeypatch):
     assert eng_safe.evaluate("remember", {"key": "k", "fact": "v"}).action == "deny"
 
     eng_ask.set_active_session("chat-A")
-    eng_ask.approve_for_session("open_app", session_id="chat-A")
+    eng_ask.approve_for_session("media_control", session_id="chat-A")
+    eng_ask.approve_for_session("open_app", session_id="chat-A")    # Excluded from session approval (v1.0.0 hardening)
     eng_ask.approve_for_session("run_bash", session_id="chat-A")    # Must be ignored for shell
     eng_ask.approve_for_session("write_file", session_id="chat-A")  # Must be ignored for write_file
+    ok_media, _ = asyncio.run(eng_ask.authorize("media_control", {"action": "play_pause"}))
     ok_app, _ = asyncio.run(eng_ask.authorize("open_app", {"app_name": "notepad"}))
     ok_sh, _ = asyncio.run(eng_ask.authorize("run_bash", {"command": "echo hi; whoami"}))
     ok_wf, _ = asyncio.run(eng_ask.authorize("write_file", {"path": r"C:\Temp\other.txt", "content": "x"}))
-    assert ok_app is True
+    assert ok_media is True
+    assert ok_app is False
     assert ok_sh is False
     assert ok_wf is False
 
     # Switching to another chat MUST reset chat-scoped approvals
     eng_ask.set_active_session("chat-B")
-    ok_app_after_switch, _ = asyncio.run(eng_ask.authorize("open_app", {"app_name": "notepad"}))
-    assert ok_app_after_switch is False
+    ok_media_after_switch, _ = asyncio.run(eng_ask.authorize("media_control", {"action": "play_pause"}))
+    assert ok_media_after_switch is False
 
     # 3. Windows 11 Game Mode v2: steamapps path detection, no browser F11 false positives, working QUNS + CPU%
     assert win._kernel32.GetSystemTimes.argtypes is not None

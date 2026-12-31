@@ -227,6 +227,6 @@ foreach ($art in $artifacts) {
     }
 }
 $sumsPath = Join-Path $DistDir "SHA256SUMS-v$Version.txt"
-$hashLines | Set-Content -Path $sumsPath -Encoding UTF8
+[System.IO.File]::WriteAllLines($sumsPath, $hashLines, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "v$Version build pipeline complete!" -ForegroundColor Green
 $hashLines | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }

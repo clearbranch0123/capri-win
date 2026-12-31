@@ -1084,6 +1084,14 @@ class SessionManager:
             ).fetchone()
             if not r:
                 return None
+            try:
+                tools_parsed = json.loads(r["tools_json"] or "[]")
+            except Exception:
+                tools_parsed = []
+            try:
+                msgs_parsed = json.loads(r["model_messages_json"] or "[]")
+            except Exception:
+                msgs_parsed = []
             return TurnRecord(
                 id=r["id"],
                 session_id=r["session_id"],
@@ -1092,8 +1100,8 @@ class SessionManager:
                 user_text=r["user_text"],
                 assistant_text=r["assistant_text"],
                 thought=r["thought"] or "",
-                tools=json.loads(r["tools_json"] or "[]"),
-                model_messages=json.loads(r["model_messages_json"] or "[]"),
+                tools=tools_parsed,
+                model_messages=msgs_parsed,
                 status=r["status"] or "completed",
             )
 

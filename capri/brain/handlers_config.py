@@ -275,6 +275,9 @@ class ConfigHandlersMixin:
             if key not in _ALLOWED_SECRET_KEYS:
                 send_fn(make_error(request_id, "invalid_secret_key", f"Unsupported secret key: {key}"))
                 return True
+            if any(c in value for c in ("\r", "\n", "\x00")):
+                send_fn(make_error(request_id, "invalid_secret_value", "Secret value must not contain newline or NUL characters"))
+                return True
 
             env_path = self._env_file_path()
             ok = update_env_value(key, value, env_path) if value else delete_env_value(key, env_path)

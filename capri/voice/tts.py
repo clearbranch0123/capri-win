@@ -1585,6 +1585,13 @@ class VoiceSynthesizer:
             for t in fetch_tasks:
                 if not t.done():
                     t.cancel()
+                else:
+                    try:
+                        leftover = t.result()
+                        if isinstance(leftover, str) and leftover and os.path.exists(leftover):
+                            os.remove(leftover)
+                    except Exception:
+                        pass
             self._current_process = None
             try:
                 from ..ui.client import notify_avatar

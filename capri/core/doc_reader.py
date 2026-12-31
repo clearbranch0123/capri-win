@@ -31,10 +31,18 @@ def _safe_zip_read(zf: zipfile.ZipFile, member_name: str) -> bytes:
     info = zf.getinfo(member_name)
     if info.file_size > MAX_ARCHIVE_MEMBER_BYTES:
         raise ValueError(f"XML member '{member_name}' exceeds {MAX_ARCHIVE_MEMBER_BYTES // (1024 * 1024)} MB safety limit")
-    data = zf.read(member_name)
-    if len(data) > MAX_ARCHIVE_MEMBER_BYTES:
-        raise ValueError(f"Decompressed '{member_name}' exceeds safety limit")
-    return data
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as stream:
+        while True:
+            buf = stream.read(65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > MAX_ARCHIVE_MEMBER_BYTES:
+                raise ValueError(f"Decompressed '{member_name}' exceeds safety limit")
+            chunks.append(buf)
+    return b"".join(chunks)
 
 
 def _parse_xml_safe(xml_bytes: bytes, *, source_name: str = "xml") -> ET.Element:

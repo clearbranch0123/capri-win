@@ -308,13 +308,28 @@ impl SpriteStore {
 
         if let Some(&(_, fname, count, cw)) = CORE_SPECS.iter().find(|&&(k, _, _, _)| k == slot) {
             if let Some(path) = self.resolve_sprite_path(fname, None) {
-                return slice_fixed_sheet(&path, count, cw, self.target_w, self.target_h);
+                let frames = slice_fixed_sheet(&path, count, cw, self.target_w, self.target_h);
+                if !frames.is_empty() {
+                    return frames;
+                }
+            }
+            // Explicit bundled fallback if a corrupt user PNG shadowed the bundled default
+            let bundled_path = self.bundled_dir.join(fname);
+            if bundled_path.is_file() {
+                return slice_fixed_sheet(&bundled_path, count, cw, self.target_w, self.target_h);
             }
         }
 
         if let Some(&(_, fname)) = OPTIONAL_SLOTS.iter().find(|&&(k, _)| k == slot) {
             if let Some(path) = self.resolve_sprite_path(fname, None) {
-                return slice_auto_sheet(&path, self.target_w, self.target_h);
+                let frames = slice_auto_sheet(&path, self.target_w, self.target_h);
+                if !frames.is_empty() {
+                    return frames;
+                }
+            }
+            let bundled_path = self.bundled_dir.join(fname);
+            if bundled_path.is_file() {
+                return slice_auto_sheet(&bundled_path, self.target_w, self.target_h);
             }
         }
 
@@ -450,7 +465,7 @@ fn slice_auto_sheet(path: &Path, target_w: u32, target_h: u32) -> Vec<Pixmap> {
     };
     let h = sheet.height().max(1);
     let approx_cell = ((h as f32) * (240.0 / 384.0)).round().max(1.0) as u32;
-    let count = (sheet.width() / approx_cell).max(1);
+    let count = (sheet.width() / approx_cell).clamp(1, 256);
     let cw = (sheet.width() / count).max(1);
     let mut out = Vec::with_capacity(count as usize);
     for i in 0..count {
