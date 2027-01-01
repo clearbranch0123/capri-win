@@ -192,7 +192,7 @@ jobs:
           Get-Content $sums
 
       - name: Attest build provenance (Sigstore / GitHub Attestations)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/Capri-Win-v${{ env.APP_VERSION }}-*.exe
