@@ -2,15 +2,15 @@
 
 🇬🇧 **English** · 🇷🇺 **[Русский](CHANGELOG.ru.md)**
 
-## v1.0.0 (Stable General Availability — January 1, 2027)
+## v1.0.0 — Stable General Availability (2027-01-01)
 
-The first **1.0 General Availability** release of **Capri for Windows 11** — completing the 3-process native architecture (**.NET 10 WPF** · **Zero-Qt Python Brain** · **Rust Win32 2D Avatar**), Stitch Terminal UI, Offline Piper TTS, Skins Manager, Visual MCP Manager, API Keys Manager, and multi-pass security & reliability hardening:
+The first **1.0 General Availability** release of **Capri for Windows 11** — completing the 3-process native architecture (**.NET 10 WPF** · **Zero-Qt Python Brain** · **Rust Win32 2D Avatar**), Stitch Terminal UI, Offline Piper TTS, Skins Manager, Visual MCP Manager, API Keys Manager, and security & reliability hardening:
 
 - **Deep Security & Policy Hardening (`policy.py`, `desktop.py`, `attachments.py`, `doc_reader.py`, `config.py`, `mcp_client.py`, `web.py`):** blocked script interpreters and CLI flags in `open_app` while keeping multi-word Start Menu app launches working, excluded `open_app`/`close_app`/`window_action`/`mcp__*`/`MEMORY_MUTATING_TOOLS` from session auto-approval, added strict `git branch` read-only allowlisting, blocked `winget --proxy/--header`, `sort.exe /O`, and diagnostic remote-host flags (`-ComputerName`/`/S`/`/SERVER`) across all policy modes, wrapped chat attachments & `get_weather` / non-dict MCP outputs in `untrusted="true"` XML tags with Taint Guard persistence, blocked UNC/symlink/sensitive-file attachments, rejected `.env` newline injection, added bounded streaming ZIP decompression in `doc_reader`, and scrubbed `mcp.servers[*].env` literals from backups.
 - **Agent, Voice & Storage Reliability (`agent.py`, `memory.py`, `living_loop.py`, `sessions.py`, `tts.py`, `wake.py`):** added Groq `429` OTPM `max_tokens` auto-retry (accounting for both `Limit` and `Used`), clean turn rollback on multi-iteration errors and mid-tool aborts, HTTP 400 fallback stripping stale `tool_calls`, resilient `MemoryStore.load()` (safe against `"entries"` keys and malformed items), reminder TTS wake-word echo suppression & avatar `idle` reset, Fish TTS temp cleanup, and wake-word thread generation safety.
 - **WPF, Rust Avatar & Installer Polish (`sprites.rs`, `QuickAskWindow.xaml.cs`, `MainWindow.Hub.cs`, `ApiKeysWindow.xaml.cs`, `CapriUpdater.cs`, `capri_v03_setup.iss`, `build_v03_release.ps1`, `release.yml`):** clamped `slice_auto_sheet` to `1..=256` frames and added bundled-only fallback for corrupt user skin PNGs, fixed Micro-HUD `500px` expand and `320px` passive height ceilings in `AnchorTo()`, guarded `OnHudAttachFileClick` with `_modalDialogOpen`, added `try/catch` in `Restart Avatar` & `ApiKeysWindow.DragMove()`, stripped UTF-8 BOM in `CapriUpdater.ParseSha256Sums` & wrote BOM-free `SHA256SUMS`, added Inno Setup `[InstallDelete]` for clean `sc ↔ fd` upgrades, and guarded CI release uploads (`239` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **317/317 passed**).
 
-## v0.9.1 (Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish)
+## v0.9.1 — Dark Inno Setup 6, Decluttered Settings + Vision Picker, Token Optimization & Security Polish
 
 A focused polish, optimization, and hardening release built on `v0.9.0`:
 
@@ -19,7 +19,7 @@ A focused polish, optimization, and hardening release built on `v0.9.0`:
 - **Token & Latency Optimization (`capri/core/agent.py`):** compacts stale completed-turn tool outputs (>600 chars) while preserving active-turn outputs and balanced untrusted XML tags, and skips SQLite FTS5 cross-session recall on trivial short greetings (<10 chars).
 - **Security & Reliability Hardening (`policy.py`, `agent.py`, `piper_tts.py`, `AvatarSkinManager.cs`, `sprites.rs`, `release.yml`):** restores Taint Guard across startup auto-resume, session switches, and compacted turns (`skip_compacted=False`), enforces PNG `IHDR` pixel-bomb limits in C# & Rust with automatic fallback on corrupt PNGs, adds verified SHA-256 pinning for Piper TTS runtime & RU/EN models, and auto-creates GitHub Releases in `release.yml` (`238` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **316/316 passed**).
 
-## v0.9.0 (Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening)
+## v0.9.0 — Offline Piper TTS, Avatar Skins Manager, Visual MCP Manager, API Keys Manager & Security Hardening
 
 A major ecosystem, offline-voice, and security-hardening release built on `v0.8.2`:
 
@@ -29,7 +29,7 @@ A major ecosystem, offline-voice, and security-hardening release built on `v0.8.
 - **Dedicated API Keys Manager (`ApiKeysWindow.xaml/.cs`, `handlers_config.py`):** grouped **Saved Keys** / **Available Providers** dialog in Settings showing safe masked tails (`••••xxxx`), 1-click per-key delete or inline replace without editing `.env`, accurate per-provider `● SET` badges, Gemini native `/v1beta/models` refresh fallback, and direct **Get key ↗** links to official provider consoles.
 - **Security Hardening & Stitch Installer (`policy.py`, `win32_overlay.rs`, `capri_v03_setup.iss`, `release.yml`):** session-scoped prompt-injection taint guard blocking cross-boundary exfiltration chains (including quoted/piped shell commands, screen/web/MCP ingest, writes, and clipboard), `read_clipboard` always requiring confirmation (`ask` even in `trusted`), `DriveType.Network` + fail-closed ancestor symlink checks on avatar Drag & Drop, cached `LastKnownLatestVersion` update dot, `tag == GITHUB_SHA` release check, and Stitch Terminal Inno Setup 6 branding (`235` Python + `2` Rust E2E IPC + `58` C# + `18` Rust = **313/313 passed**).
 
-## v0.8.2 (Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export)
+## v0.8.2 — Avatar Drag & Drop, Build Provenance Attestations, Quiet Auto-Update Badge, Care Check-Ins UI & Markdown Export
 
 A focused usability, polish, and distribution-trust release built on `v0.8.1`:
 
@@ -39,7 +39,7 @@ A focused usability, polish, and distribution-trust release built on `v0.8.1`:
 - **Care Check-Ins Settings UI & Toggle (`MainWindow.xaml`, `MainWindow.Settings.cs`, `config.py`, `living_loop.py`):** added a dedicated **Care check-ins** toggle (`companion.care_checkins_enabled`) and **Edit `check_ins.md`** button under **Settings → Companion & Vision** (creating a byte-exact localized template if missing).
 - **Export Chat to Markdown (`QuickAskWindow.xaml/.cs`):** added a compact `↓ .md` export button inside the Micro-HUD sessions drawer (`☰`) with modal-dialog protection against avatar-motion auto-hide (`229` Python + `2` Rust E2E IPC + `57` C# + `18` Rust = **306/306 passed**).
 
-## v0.8.1 (Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins)
+## v0.8.1 — Live Avatar Sizing, Procedural UI SFX, Animated Micro-HUD & Editable Care Check-Ins
 
 A focused polish and quality-of-life release refining the `v0.8.0` Stitch Terminal & 2D Avatar experience across Rust, WPF, and Python:
 
@@ -55,7 +55,7 @@ A focused polish and quality-of-life release refining the `v0.8.0` Stitch Termin
 ### Editable Care Check-Ins & Backup Integration (`care_checkins.py`, `living_loop.py`, `backup.py`)
 - **Local `%APPDATA%\Capri\check_ins.md`:** Gentle, non-spammy wellbeing reminders (water, 20-20-20 eyes, stretch, late night) editable in plain Markdown, gated by Quiet/Focus modes, Game Mode, screen lock, and active calls, with live `ru ↔ en` default template sync (never overwriting custom user edits), UTF-8 BOM tolerance, warm avatar mood, and full inclusion in **Profile Backup & Restore** (`229` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = **305/305 passed**).
 
-## v0.8.0 (Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands)
+## v0.8.0 — Stitch Terminal Redesign, Redesigned 2D Avatar, Profile Backup, In-App Updater & Zero-LLM Fast Commands
 
 A major visual, architectural, and reliability release uniting the entire Windows 11 experience under the **Stitch Terminal** design language while adding verified In-App Updates, Full Profile Backup & Restore, Zero-LLM Fast Commands, and a cleaner redesigned 2D Capri avatar:
 
@@ -75,7 +75,7 @@ A major visual, architectural, and reliability release uniting the entire Window
 - **Zero-LLM Fast Commands (~15 ms, 0 tokens):** local execution for unambiguous media, volume/brightness, window snapping, app open/close/focus (with typo-tolerant Russian/English alias resolution and Windows OEM stderr decoding), and avatar movement — still gated by `ToolPolicyEngine`, with seamless fallback to the LLM when an app/process isn't found locally.
 - **Live Model Refresh (`↻`), Current Date Prompt & Gemini Fixes:** fetch live model lists from providers (safely using `.env` keys on matching HTTPS/loopback hosts), strip Google's `models/` prefix on Gemini refresh, recover cleanly from Gemini OpenAI-compat `HTTP 400` / `thought_signature` errors after tool calls, inject current local date/weekday into prompts, and harden `policy.py` rules (`223` Python + `2` Rust E2E IPC + `56` C# + `18` Rust = **299/299 passed**).
 
-## v0.7.2 (Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability)
+## v0.7.2 — Reliable Provider Switching, Auto-Fill Settings & Groq/Local LLM Tool Stability
 
 A focused reliability and UX patch based on live multi-provider testing (**DeepSeek**, **Groq**, and **Custom / Local OpenAI-compatible 7B models**):
 
@@ -87,7 +87,7 @@ A focused reliability and UX patch based on live multi-provider testing (**DeepS
 - **Compact Intent-Matched Tool Schemas:** for **Groq** (tight free-tier 6k–8k ITPM limits) and **local/custom models** (`ollama`, `lmstudio`, `local`, `custom`), Capri sends a compact core + intent-matched subset of up to 16 tools (~700–1,050 tokens instead of ~6,500 tokens for all 67 schemas), eliminating `413 Request too large` errors on Groq and preventing context overload on 7B/8B local models.
 - **Automatic `413` Fallback & Tool Loop Breaker:** added automatic retry without tools (or with trimmed history) on `413` / `context_length_exceeded`, plus a back-to-back repeated-tool loop breaker that forces clean final text synthesis (`166` Python · `47` C# · `18` Rust tests = **231/231 passed**).
 
-## v0.7.1 (Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD)
+## v0.7.1 — Inline Chat Image Previews, Hardened Vision AI & Streamlined 3-Tab Micro-HUD
 
 A focused UX, Vision, and reliability release refining `v0.7.0` based on live desktop testing: real inline screenshot previews inside chat bubbles, a removable thumbnail strip above the Micro-HUD & Cyberdeck composer, bare image & `.pdf`/`.docx`/`.xlsx` sends without canned prompt templates, hardened Gemini Vision AI (`x-goog-api-key` header, thinking-part filtering & multi-model fallback), side-first `Left`/`Right` Micro-HUD anchoring, and a cleaner 3-tab Micro-HUD (**Chat · Tasks · Controls**, `Ctrl+1..3`).
 
@@ -99,7 +99,7 @@ A focused UX, Vision, and reliability release refining `v0.7.0` based on live de
 - **Hardened Gemini Vision (`capri/tools/screen.py`):** moved `GEMINI_API_KEY` to the `x-goog-api-key` header, skipped internal `thought` parts on Gemini 2.5/3.x models, localized optical-sensor prompts (`RU`/`EN`), extended timeout to `25s`, and added automatic model fallback (`configured → gemini-2.5-flash → gemini-2.5-flash-lite → gemini-2.0-flash`).
 - **3-Tab Micro-HUD & Side-First Anchoring:** retired the redundant Quick Actions tab (`Chat · Tasks · Controls`), prioritized `Left`/`Right` placement beside Capri over above-head placement, restored clip-safe hover/press scale animations across all HUD & `Stop` buttons, fixed modal `RegionCaptureWindow` transparency capture, and surfaced proactive notices cleanly when Tethered Cyberdeck is open (`165` Python · `47` C# · `18` Rust tests = **230/230 passed**).
 
-## v0.7.0 (Avatar-First Micro-HUD & Tethered Cyberdeck Projection)
+## v0.7.0 — Avatar-First Micro-HUD & Tethered Cyberdeck Projection
 
 A landmark UX overhaul putting Capri's living desktop avatar at the center of everyday interaction: a unified 4-tab **Capri Micro-HUD** (**Chat · Tasks · Actions · Controls**), a **Tethered Cyberdeck** projection with a directional neon tail and `Micro ↔ Full` switching, subtle Rust `nudge` micro-reactions, and atomic `move_file(overwrite=True)` safety.
 
@@ -113,7 +113,7 @@ A landmark UX overhaul putting Capri's living desktop avatar at the center of ev
 - **Subtle Rust `nudge` Micro-Reaction:** non-destructive holographic squash & aura pulse when interacting with Micro-HUD (respecting `Reduced Motion`, `Game Mode`, and `sleep`).
 - **Atomic `move_file(overwrite=True)` Safety (`capri/tools/fs.py`):** atomic `os.replace` on same-volume overwrites and staged `.capri_bak_*.tmp` backup with full rollback on cross-drive copy failures (`160` Python · `50` C# · `18` Rust tests = **228/228 passed**).
 
-## v0.6.0 (Daily Companion & 30-Second Onboarding)
+## v0.6.0 — Daily Companion & 30-Second Onboarding
 
 A major usability and daily-productivity release modularizing the Python Brain & WPF host, adding a 30-second First-Run Onboarding Wizard, introducing everyday Windows 11 companion tools (reminders, To-Do, clipboard, safe Recycle Bin file sorting, audio/brightness/power controls, background watchers, and `.pdf`/`.docx`/`.xlsx` readers), adding a symmetric 2×2 Capabilities Overview & compact Organizer inside **Hub**, and shipping a separate context-aware **Quick Actions** HUD palette.
 
@@ -137,7 +137,7 @@ A major usability and daily-productivity release modularizing the Python Brain &
 - **Foreground Window Classifier (`QuickActionModels.cs`, `ForegroundWindowNative.cs`):** classifies the active external Windows 11 window into **Code / Terminal**, **Browser**, **Documents**, **Game / Media**, or **Desktop** without losing focus when clicking Capri's avatar or tray.
 - **Separate `QuickActionsWindow` Palette:** 1-click contextual actions (debug/explain clipboard, snip & analyze, summarize/translate, save clipboard to To-Do, 25m Focus Timer, 15m reminder, Game Mode toggle) accessible from the avatar RMB menu, system tray, and Quick Ask header (`160` Python · `48` C# · `18` Rust tests total).
 
-## v0.5.3 (Living Conflict Emotion Engine & Sharp Capricorn Persona)
+## v0.5.3 — Living Conflict Emotion Engine & Sharp Capricorn Persona
 
 A focused behavioral and emotional accuracy patch fixing emotion/trust desynchronization under provocation and sharpening Capri's Project Capricorn persona so she bites back authentically instead of reciting passive corporate boundary scripts.
 
@@ -150,7 +150,7 @@ A focused behavioral and emotional accuracy patch fixing emotion/trust desynchro
 - **Authentic Project Capricorn gestalt voice (RU & EN):** removed passive "set boundaries" phrasing that triggered HR-style lectures, added Bad→Good conflict examples, and tightened `<appraisal>` rules for `RUDE`.
 - **Expanded unit tests (`tests/test_emotions.py`):** added tests for `annoyed`-with-zero-deltas consistency, sustained provocation escalation, and blocked trust drift (`137` Python tests total).
 
-## v0.5.2 (Capri HUD UI, Docked Cyberdeck & Smooth Avatar Controls)
+## v0.5.2 — Capri HUD UI, Docked Cyberdeck & Smooth Avatar Controls
 
 A visual and UX overhaul unifying the speech bubble, Cyberdeck, approval dialog, and quick menu under a sharp chamfered cyberpunk HUD design system, docking Cyberdeck cleanly beside Capri, and polishing avatar interaction.
 
@@ -165,7 +165,7 @@ A visual and UX overhaul unifying the speech bubble, Cyberdeck, approval dialog,
 - **Compact 5-action RMB quick menu & 1-click tray:** streamlined `AvatarContextMenuWindow` (`Cyberdeck`, `To Window` / `Home`, `Pin Here`, `Game Mode`, `Quit`) with smooth 60 FPS animations; single LMB click on the system tray icon opens the Docked Cyberdeck.
 - **Smooth LMB avatar tap (`win32_overlay.rs`):** delayed `begin_grab` past a `5 px` drag threshold so normal LMB taps never trigger grab twitching while preserving drag/throw and `Shift` pin.
 
-## v0.5.1 (Native RU/EN Persona Overhaul, Smart Chat Titles & ApprovalDialog Polish)
+## v0.5.1 — Native RU/EN Persona Overhaul, Smart Chat Titles & ApprovalDialog Polish
 
 A focused quality and personality release rebuilding Capri's system prompt into lean native Russian and English versions, adding smart topic auto-titling and inline chat renaming, and hardening the `ApprovalDialog` and keyboard focus visuals.
 
@@ -183,7 +183,7 @@ A focused quality and personality release rebuilding Capri's system prompt into 
 - **Pinned `ApprovalDialog` footer:** switched payload card to `Height="*"` with bounded `ScrollViewer` on `ReasonText` and shell command deduplication so long `run_bash` commands never push `Deny` / `Allow Once` off-screen.
 - **Clean keyboard focus rings & modal animations:** replaced WPF's default dashed focus rectangle (`FocusVisualStyle="{x:Null}"`) with rounded `IsKeyboardFocused` borders across all `App.xaml` and `ApprovalDialog.xaml` buttons, plus 60 FPS button scale and modal fade-in animations.
 
-## v0.5.0 (Zero-Qt Core, Chat Message Management & Continuous Wake-Word Voice)
+## v0.5.0 — Zero-Qt Core, Chat Message Management & Continuous Wake-Word Voice
 
 A major foundation and usability release completing the transition to a 100% Zero-Qt Python Brain, introducing full chat message controls across SQLite and Cyberdeck, shipping verified continuous Wake-Word voice with a live local/cloud microphone indicator, and polishing Cyberdeck UI animations and avatar visor, lip-sync, and speech-bubble behavior.
 
@@ -201,7 +201,7 @@ A major foundation and usability release completing the transition to a 100% Zer
 - **100% Zero-Qt Python codebase:** removed legacy `PySide6` dependency, 20 legacy `capri/ui/*` modules, unused `capri/assets/sprites/*` & `3d/*` & `icons/*` packs, and obsolete scripts (`-24,429` lines net); updated `ASSETS_NOTICE.md`, `CONTRIBUTING.md`, `capri_brain.spec`, and `doctor` diagnostics.
 - **Visor, mouth & speech-bubble polish:** fixed furrowed upper eyelids lingering after `sarcastic` replies, unified vector speaking mouth across `idle` and `perch` with natural silent pauses, sanitized/clamped avatar speech bubbles inside visible screen bounds, and aligned upper-screen window perch teleports.
 
-## v0.4.2 (Original Capri 2D Avatar Model, Live Visor Eyes & Cyberdeck Tool/Approval Polish)
+## v0.4.2 — Original Capri 2D Avatar Model, Live Visor Eyes & Cyberdeck Tool/Approval Polish
 
 A visual and UX milestone replacing the primary desktop avatar (`sprites_v2`) with an original digital-construct character model, live visor eye tracking, smooth 2D limb animations, and redesigned Cyberdeck tool cards and tool approval modal.
 
@@ -221,14 +221,14 @@ A visual and UX milestone replacing the primary desktop avatar (`sprites_v2`) wi
 - **Direct avatar pose control:** updated system prompt guidance so pose requests call `capri_self_control` directly instead of running shell searches.
 - **CI stability:** hardened Windows Named Pipe readiness retries in `tests/test_rust_avatar_win_e2e_ipc.py`.
 
-## v0.4.1 (Full English & Russian UI Parity)
+## v0.4.1 — Full English & Russian UI Parity
 
 - **Full RU/EN localization across the entire .NET 10 WPF Desktop Host:** unified localization catalog (`UiStrings`) powering live `DynamicResource` switching with zero restart across Cyberdeck (Chat, Hub, Memory & Reset, 4-tab Settings), Quick Ask & Speech Island, Avatar right-click menu, System Tray & balloons, `ASK` Tool Approval dialog, and Screen Region Capture.
 - **First-run Windows language auto-detection:** fresh installs on non-Russian Windows 11 automatically launch in English (syncing `ui.language = "en"` and `voice.stt_language = "en"` without overriding existing `%APPDATA%\Capri\config.yaml` profiles).
 - **Bilingual Inno Setup installer (`english` / `russian`):** localized all custom tasks, shortcuts, launch prompts, and `.NET 10 Desktop Runtime` preflight dialogs.
 - **Bilingual Changelog:** English [`CHANGELOG.md`](CHANGELOG.md) alongside Russian [`CHANGELOG.ru.md`](CHANGELOG.ru.md).
 
-## v0.4.0 (Living Companion, Unified Cyberdeck, Memory & Speech Island)
+## v0.4.0 — Living Companion, Unified Cyberdeck, Memory & Speech Island
 
 A major interface and companion behavior upgrade: Capri launches directly on your desktop with calm living presence, Cyberdeck is redesigned into a unified borderless 4-tab window with Memory & Reset management, and quick interaction beside the avatar works via a synced Quick Ask bubble and floating Speech Island.
 
@@ -250,7 +250,7 @@ A major interface and companion behavior upgrade: Capri launches directly on you
 - **Non-blocking background TTS & instant Stop:** speech playback no longer stalls Quick Ask after finishing; **Stop**, cancel, or voice setting changes interrupt audio cleanly.
 - **Reliable Brain restart:** restarting Python Brain from Hub cleanly reconnects Named Pipe IPC without restarting the entire app.
 
-## v0.3.0-beta (Native .NET 10 WPF Desktop Host & Zero-Qt Architecture)
+## v0.3.0-beta — Native .NET 10 WPF Desktop Host & Zero-Qt Architecture
 
 Major architectural release moving the desktop UI from PySide6 to native **.NET 10 WPF** and isolating the AI agent into a standalone Zero-Qt headless Brain process.
 
@@ -259,14 +259,14 @@ Major architectural release moving the desktop UI from PySide6 to native **.NET 
 - **Single Process Supervisor (`Win32JobObject`) & Fail-Closed Named Pipes (`v1`):** owner-only SDDL ACLs (`OW`/`BA`/`SY`), `PIPE_REJECT_REMOTE_CLIENTS`, and zero orphan processes on exit.
 - **Two Windows 11 distribution modes:** all-in-one self-contained Setup/Portable (`sc`) and lightweight framework-dependent Setup/Portable (`fd`) with automatic `.NET 10 Desktop Runtime` preflight.
 
-## v0.2.0-beta (Native Rust 2D Avatar for Windows 11)
+## v0.2.0-beta — Native Rust 2D Avatar for Windows 11
 
 - **Native Rust 2D Avatar (`rust/capri-avatar-win/`, ~1.0 MB binary, ~27 MB RAM):** native Win32 `WS_EX_LAYERED` + `UpdateLayeredWindow` BGRA32 renderer (`tiny-skia` + `fontdue`), throw physics, mid-air catch hitbox, real window shelves, 3 window layers (`topmost` / `normal` / `desktop`), native Game Mode, and `v1` Named Pipe IPC.
 
-## v0.1.1-beta (Fast Startup & Lightweight Installer)
+## v0.1.1-beta — Fast Startup & Lightweight Installer
 
 - Lazy-loaded heavy imports (`openai`, `PIL`, `vosk`) off the startup path and moved the optional offline Vosk model (~87 MiB) into an on-demand download with SHA-256 verification.
 
-## v0.1.0-beta (Windows 11 Native Edition)
+## v0.1.0-beta — Windows 11 Native Edition
 
 - Initial public beta of Capri for Windows 11 featuring desktop 2D hologram avatar, Windows SMTC & Core Audio integration, automatic Game Mode, streaming TTS/STT voice, SQLite FTS5 sessions, long-term memory, SSRF-guarded web browsing, MCP support, and fail-closed `ToolPolicyEngine` (`SAFE` / `ASK` / `TRUSTED`).

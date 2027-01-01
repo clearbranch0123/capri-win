@@ -1,4 +1,4 @@
-# CAPRI-WIN v1.0.0 — Stable General Availability (January 1, 2027)
+# CAPRI-WIN v1.0.0 — Stable General Availability
 
 > **Download the recommended all-in-one installer:** `Capri-Win-v1.0.0-sc-Setup.exe` (includes `.NET 10`, installs per-user without admin rights).
 > **Lightweight option** (if `.NET 10 Desktop Runtime` is already installed): `Capri-Win-v1.0.0-fd-Setup.exe`. Portable `.zip` builds and `SHA256SUMS-v1.0.0.txt` are attached below.
